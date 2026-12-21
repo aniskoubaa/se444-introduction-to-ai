@@ -1,0 +1,102 @@
+% =====================================================================
+% Shared preamble for SE 444 Lecture 11a and 11b. It loads L10's shared
+% file (Part divider with \partq, chips, flowchart and pseudocode macros,
+% joint table, belief panels) and adds the Bayesian-network drawing.
+% Input it from a deck folder: \input{../l11_shared}
+% Every number drawn here is checked by ../verify_l11.py.
+% =====================================================================
+\input{../../L10_uncertainty/l10_shared}
+\usepackage{cancel}
+\renewcommand{\CancelColor}{\color{danger}}
+
+% ---- Variables of the rescue network ----------------------------------
+\newcommand{\Fir}{\p{Fire}}
+\newcommand{\Smo}{\p{Smoke}}
+\newcommand{\Ala}{\p{Alarm}}
+\newcommand{\fir}{\p{fire}}
+\newcommand{\smo}{\p{smoke}}
+\newcommand{\ala}{\p{alarm}}
+\newcommand{\nfir}{\neg\p{fire}}
+\newcommand{\nsmo}{\neg\p{smoke}}
+\newcommand{\nala}{\neg\p{alarm}}
+\newcommand{\Par}{\mathit{Parents}}
+\newcommand{\ci}{\perp}
+\newcommand{\nci}{\not\perp}
+% clinic
+\newcommand{\dd}{\p{d}}
+\newcommand{\tp}{\p{t}}
+\newcommand{\icF}{\faFire}
+\newcommand{\icS}{\faCloud}
+\newcommand{\icA}{\faBell}
+
+% ---- Network nodes and arrows -----------------------------------------
+\tikzset{
+  bnv/.style={chip,font=\footnotesize\bfseries,minimum width=1.85cm,
+    minimum height=0.62cm,thick},
+  bnobs/.style={bnv,draw=warning!80!black,fill=warning!35},      % observed (evidence)
+  bnq/.style={bnv,draw=secondary,fill=secondary!15,line width=1.2pt}, % the query
+  bnd/.style={bnv,draw=primary!22,fill=primary!4,text=primary!40},  % not involved
+  bng/.style={bnv,draw=success!65!black,fill=success!15},          % parent / shield
+  bnarr/.style={->,>=Stealth,thick,primary!70},
+  bnhot/.style={->,>=Stealth,line width=2.2pt,warning!85!black},     % belief flows
+  bncut/.style={->,>=Stealth,line width=2.2pt,danger!70,dash pattern=on 3pt off 2pt},
+  cpt/.style={draw=primary!35,fill=white,rounded corners=2pt,font=\scriptsize,
+    inner sep=2pt,align=center},
+  nbadge/.style={circle,fill=secondary,text=white,font=\scriptsize\bfseries,
+    inner sep=0pt,minimum size=0.42cm},
+}
+% \rnet{F}{P}{S}{A}{H}{V}: the six rescue nodes, each with a style name
+% (bnv, bnobs, bnq, bnd, bng). Arrows: \rnetedges.
+\newcommand{\rnet}[6]{%
+  \node[#1] (F) at (0,2) {{\color{danger!80!black}\icF}\ Fire};
+  \node[#2] (P) at (3.4,2) {{\color{danger!75!black}\icP}\ Person};
+  \node[#3] (S) at (-1.3,0.6) {{\color{primary!55}\icS}\ Smoke};
+  \node[#4] (A) at (-1.3,-0.8) {{\color{warning!80!black}\icA}\ Alarm};
+  \node[#5] (H) at (1.7,0.6) {{\color{warning!80!black}\icH}\ Heat};
+  \node[#6] (V) at (4.7,0.6) {{\color{secondary}\icV}\ Voice};}
+\newcommand{\rnetedges}{%
+  \draw[bnarr] (F) -- (S); \draw[bnarr] (S) -- (A);
+  \draw[bnarr] (F) -- (H); \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);}
+
+% ---- Belief bar: 0..1 over 4.4 cm --------------------------------------
+% \beliefbar{y}{value}{label}{colour}
+\newcommand{\beliefbar}[4]{%
+  \fill[primary!7] (0,#1-0.18) rectangle (4.4,#1+0.18);
+  \fill[#4] (0,#1-0.18) rectangle ({4.4*#2},#1+0.18);
+  \draw[primary!35] (0,#1-0.18) rectangle (4.4,#1+0.18);
+  \node[font=\footnotesize\bfseries,anchor=west] at (4.48,#1) {#2};
+  \node[font=\scriptsize\bfseries,text=primary!75,anchor=south west] at (0,#1+0.18) {#3};}
+
+% \stepline{overlay}{text}: one answer line of a practice frame
+\newcommand{\stepline}[2]{\item<#1-> #2}
+
+% ---- Recipe and math style (moved from L11a, 2026-11-29; shared by L11a and L11b)
+% ---- One executed step: appears at click #1, is highlighted while it is
+% the current step, then stays visible in white. #2 = step label.
+\newcommand{\xstep}[3]{%
+  \uncover<#1->{\setlength{\fboxsep}{2.2pt}%
+  \alt<#1| handout:0>{\colorbox{warning!30}}{\colorbox{white}}{%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}\small\raggedright\mathon
+  \stepb{#2}\ #3\end{minipage}}\par\vspace{1.5pt}}}
+% ---- Math stands apart from prose (Anis, 2026-11-23): every formula is
+% printed in a dark blue ink, and every displayed formula or computation
+% sits in its own tinted box with a blue rule on the left (\fml).
+\usepackage{adjustbox}
+\definecolor{mathink}{RGB}{29,64,175}
+\colorlet{mathbg}{secondary!9}
+\newcommand{\mathon}{\everymath{\color{mathink}}\everydisplay{\color{mathink}}}
+\newcommand{\fml}[1]{\par\vspace{1pt}\noindent
+  {\setlength{\fboxsep}{0pt}\colorbox{mathbg}{%
+  \color{secondary!80!black}\vrule width 1.6pt
+  \hspace{3pt}\begin{minipage}{\dimexpr\linewidth-4.6pt-6pt\relax}
+  \vspace{2pt}\centering\color{mathink}\mathon
+  \adjustbox{max width=\linewidth}{\begin{tabular}{@{}c@{}}#1\end{tabular}}\par\vspace{2pt}\end{minipage}\hspace{3pt}}}%
+  \par\vspace{1pt}}
+\addtobeamertemplate{block begin}{}{\mathon}
+\addtobeamertemplate{block alerted begin}{}{\mathon}
+\addtobeamertemplate{block example begin}{}{\mathon}
+% the reason for a step, on its own line, in a quieter colour
+\newcommand{\why}[1]{\par{\scriptsize\color{primary!72}\textit{Why:} #1}}
+% recipe tag used in block titles: \rtag{Formula}
+\newcommand{\rtag}[1]{\textbf{#1}}
+

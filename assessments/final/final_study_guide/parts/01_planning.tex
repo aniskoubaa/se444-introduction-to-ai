@@ -1,0 +1,125 @@
+% ================================================================ CHAPTER 1: PLANNING
+\section{Planning: states, actions and plans}\label{sec:planning}
+\textit{Lectures L09a (the planning language) and L09b (finding the plan).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item A planning problem has three inputs: the \textbf{initial state}, the \textbf{action schemas} and the \textbf{goal}. The planner returns a \textbf{plan}: a sequence of actions that turns the initial state into a state where the goal holds.
+\item A \textbf{state} is a set of ground facts (facts with constants only, no variables). \textbf{Closed world}: a fact that is not in the set is \textbf{false}. A \textbf{goal} is a \emph{partial} state: $s$ satisfies $G$ when $G\subseteq s$. Many states can satisfy one goal.
+\item An action $a$ is \textbf{applicable} in $s$ when $\PRE(a)\subseteq s$. Then
+\(\Res(s,a)=(s-\DEL(a))\cup\ADD(a)\). Every fact not in the two lists stays as it was.
+\item \textbf{Forward search} starts at $s_0$ and applies applicable actions. \textbf{Backward search} starts at the goal $g$ and uses \textbf{relevant} actions: an action that \textbf{adds at least one fact of $g$} and \textbf{deletes no fact of $g$}. The new goal is $(g-\ADD)\cup\PRE$. The actions are found last-first, so the plan is read in reverse.
+\item $h^{*}(s)$ is the length of a shortest plan from $s$. A heuristic $h$ is \textbf{admissible} when $h(s)\le h^{*}(s)$ in every state. \textbf{Ignoring preconditions} never overestimates, because it only removes rules. When each action adds \emph{at most one} goal fact, that relaxation gives the \textbf{goal-count} heuristic: the number of goal facts not true in $s$.
+\item \textbf{SATPlan} translates a planning problem into Boolean constraints for a fixed planning horizon $T$: every fact and every action gets a time index, and a SAT solver searches for a satisfying assignment. If no satisfying assignment exists at that horizon, only plans of exactly $T$ steps are ruled out; a longer plan may still exist. The algorithm therefore tries $T=0,1,2,\ldots$, and, with one action per step, the first $T$ that works gives a shortest plan.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Calling a missing fact ``unknown''. In classical planning it is false.
+\item Forgetting the delete list: the robot ends up in two places at once.
+\item Using goal count when one action adds \emph{two} goal facts. Then goal count can overestimate (worked example, part (e)).
+\item Calling an action relevant because it is useful. Relevance is a test on the lists only: adds a goal fact, deletes none.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: the coffee robot}
+A robot serves Arabic coffee in a house in Al-Khobar. It moves between the \textbf{Kitchen} and the \textbf{Majlis} (the guest room).
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+Action & \PRE & \ADD & \DEL\\\midrule
+$\p{Move}(a,b)$, $a\neq b$ & $\p{At}(a)$ & $\p{At}(b)$ & $\p{At}(a)$\\
+$\p{Fill}$ & $\p{At}(\mathrm{Kitchen})$, $\p{PotEmpty}$ & $\p{PotFull}$ & $\p{PotEmpty}$\\
+$\p{Light}$ & $\p{At}(\mathrm{Kitchen})$ & $\p{StoveOn}$ & ---\\
+$\p{Brew}$ & $\p{At}(\mathrm{Kitchen})$, $\p{PotFull}$, $\p{StoveOn}$ & $\p{CoffeeReady}$ & $\p{PotFull}$\\
+$\p{Serve}$ & $\p{At}(\mathrm{Majlis})$, $\p{CoffeeReady}$ & $\p{Served}$, $\p{GuestHappy}$ & $\p{CoffeeReady}$\\\bottomrule
+\end{tabular}
+\end{center}
+Start: $s_0=\{\p{At}(\mathrm{Majlis}),\ \p{PotEmpty}\}$. \quad Goal: $G=\{\p{Served},\ \p{GuestHappy},\ \p{At}(\mathrm{Majlis})\}$. Every action costs 1.
+
+\textbf{Questions.} (a) List every applicable action in $s_0$. (b) Compute the state after $\p{Move}(\mathrm{Majlis},\mathrm{Kitchen})$ then $\p{Fill}$. (c) Find a shortest plan and explain why no shorter plan exists. (d) Do one step of backward search from $G$. (e) Is goal count admissible here?
+
+\begin{worked}
+\Step{(a) Read.} Applicable means: every precondition fact is in $s_0$. Test each action, fact by fact.
+\begin{itemize}[itemsep=0pt]
+\item $\p{Move}(\mathrm{Majlis},\mathrm{Kitchen})$: needs $\p{At}(\mathrm{Majlis})\in s_0$. \Result{Applicable.}
+\item $\p{Move}(\mathrm{Kitchen},\mathrm{Majlis})$: needs $\p{At}(\mathrm{Kitchen})$. Not in $s_0$, so false (closed world). Not applicable.
+\item $\p{Fill}$, $\p{Light}$, $\p{Brew}$: all need $\p{At}(\mathrm{Kitchen})$. Not applicable.
+\item $\p{Serve}$: needs $\p{CoffeeReady}$. Not applicable.
+\end{itemize}
+Only \Result{$\p{Move}(\mathrm{Majlis},\mathrm{Kitchen})$}. \Key{Check:} $\p{Move}(\mathrm{Majlis},\mathrm{Majlis})$ is excluded by $a\neq b$.
+
+\Step{(b) Apply \Res\ twice.}
+\[s_1=(s_0-\{\p{At}(\mathrm{Majlis})\})\cup\{\p{At}(\mathrm{Kitchen})\}=\{\p{At}(\mathrm{Kitchen}),\ \p{PotEmpty}\}.\]
+$\p{Fill}$ is applicable in $s_1$ (both facts present). $s_2=(s_1-\{\p{PotEmpty}\})\cup\{\p{PotFull}\}=$ \Result{$\{\p{At}(\mathrm{Kitchen}),\ \p{PotFull}\}$}.
+
+\FigCoffeeStates
+
+\Step{(c) Reason backwards from the goal, then count.}
+$\p{Served}$ is added only by $\p{Serve}$, so the plan needs $\p{Serve}$. $\p{Serve}$ needs $\p{CoffeeReady}$, added only by $\p{Brew}$. $\p{Brew}$ needs $\p{PotFull}$ (only $\p{Fill}$ adds it) and $\p{StoveOn}$ (only $\p{Light}$ adds it), and it needs the Kitchen. So the plan contains at least $\p{Fill}$, $\p{Light}$, $\p{Brew}$, $\p{Serve}$, plus one move to the Kitchen and one move back to the Majlis: at least 6 actions. A 6-action plan exists:
+\[\p{Move}(\mathrm{Majlis},\mathrm{Kitchen}),\ \p{Fill},\ \p{Light},\ \p{Brew},\ \p{Move}(\mathrm{Kitchen},\mathrm{Majlis}),\ \p{Serve}.\]
+So $h^{*}(s_0)=$ \Result{6}. \Key{Check:} swapping $\p{Fill}$ and $\p{Light}$ gives a second shortest plan. Both work because neither action deletes a precondition of the other.
+
+\Step{(d) Backward search.}
+Which actions are relevant for $G$? $\p{Serve}$ adds $\p{Served}$ and $\p{GuestHappy}$ and deletes only $\p{CoffeeReady}\notin G$: \Result{relevant}. $\p{Move}(\mathrm{Kitchen},\mathrm{Majlis})$ adds $\p{At}(\mathrm{Majlis})\in G$ and deletes $\p{At}(\mathrm{Kitchen})\notin G$: \Result{relevant}. $\p{Fill}$ adds nothing of $G$: not relevant.
+Regress through $\p{Serve}$: $(G-\{\p{Served},\p{GuestHappy}\})\cup\{\p{At}(\mathrm{Majlis}),\p{CoffeeReady}\}=$ \Result{$\{\p{At}(\mathrm{Majlis}),\ \p{CoffeeReady}\}$}. In words: ``to finish with one $\p{Serve}$, be in the Majlis with coffee ready.''
+
+\FigForwardBackward
+
+\Step{(e) Test the heuristic against the true cost.}
+$h(s_0)=2$ ($\p{Served}$ and $\p{GuestHappy}$ are missing) and $h^{*}(s_0)=6$, so $h\le h^{*}$ here. But look at $s=\{\p{At}(\mathrm{Majlis}),\ \p{CoffeeReady}\}$: $h(s)=2$, while one $\p{Serve}$ reaches the goal, so $h^{*}(s)=1$. \Result{$h(s)>h^{*}(s)$: not admissible.} The reason: $\p{Serve}$ adds \emph{two} goal facts, so ``one action per missing fact'' counts one action too many.
+
+\Step{Check.} One counter-example state is enough to show that a heuristic is not admissible. To show that it \emph{is} admissible, you need an argument for every state, such as the counting rule.
+\end{worked}
+
+\begin{turnbox}
+\Turn{1.1: the school security robot.}
+At night a robot locks the two gates of a school in Madinah, then arms the alarm from the office.
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+Action & \PRE & \ADD & \DEL\\\midrule
+$\p{Move}(a,b)$, $a\neq b$ & $\p{At}(a)$ & $\p{At}(b)$ & $\p{At}(a)$\\
+$\p{Lock}(g)$ & $\p{At}(g)$, $\p{Unlocked}(g)$ & $\p{Locked}(g)$ & $\p{Unlocked}(g)$\\
+$\p{Arm}$ & $\p{At}(\mathrm{Office})$, $\p{Locked}(\mathrm{GateA})$, $\p{Locked}(\mathrm{GateB})$ & $\p{Armed}$ & ---\\\bottomrule
+\end{tabular}
+\end{center}
+Places: Office, GateA, GateB. Start: $s_0=\{\p{At}(\mathrm{Office}),\ \p{Unlocked}(\mathrm{GateA}),\ \p{Unlocked}(\mathrm{GateB})\}$.\\ Goal: $G=\{\p{Locked}(\mathrm{GateA}),\ \p{Locked}(\mathrm{GateB}),\ \p{Armed}\}$.
+\begin{enumerate}[label=(\alph*)]
+\item List every ground action applicable in $s_0$. Explain why $\p{Arm}$ is not one of them.
+\item Write $s_2$, the state after $\p{Move}(\mathrm{Office},\mathrm{GateA})$ then $\p{Lock}(\mathrm{GateA})$.
+\item Find a shortest plan. Give a reason why no shorter plan exists.
+\item Which of these actions are relevant for $G$: $\p{Arm}$, $\p{Lock}(\mathrm{GateA})$, $\p{Move}(\mathrm{Office},\mathrm{GateA})$? Regress $G$ through $\p{Arm}$.
+\item Give $h(s_0)$ for goal count. Explain why goal count is admissible in this domain, although it was not for the coffee robot.
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{1.2: true or false? Give a one-line reason.}
+\begin{enumerate}[label=(\roman*)]
+\item A goal must list every fact of the final state.
+\item With goal count, $h(s)=0$ means that $s$ satisfies the goal.
+\item Ignoring every precondition can make the shortest plan longer.
+\item Breadth-first forward search with unit costs returns a shortest plan.
+\end{enumerate}
+\end{turnbox}
+
+\needspace{16\baselineskip}
+\begin{turnbox}
+\Turn{1.3: shared resources.}
+A laboratory has one printer shared by several students. A fact $\p{PrinterFree}$ says the printer is free; $s$ stands for a student.
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+Action & \PRE & \ADD & \DEL\\\midrule
+$\p{StartPrint}(s)$ & $\p{PrinterFree}$, $\p{Waiting}(s)$ & $\p{Printing}(s)$ & $\p{PrinterFree}$, $\p{Waiting}(s)$\\
+$\p{FinishPrint}(s)$ & $\p{Printing}(s)$ & $\p{Printed}(s)$, $\p{PrinterFree}$ & $\p{Printing}(s)$\\\bottomrule
+\end{tabular}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Can two students be printing at the same time, that is, can $\p{Printing}(\mathrm{Sara})$ and $\p{Printing}(\mathrm{Omar})$ both be true in one state? Explain using preconditions and effects.
+\item What happens if the programmer forgets to put $\p{PrinterFree}$ in the delete list of $\p{StartPrint}$?
+\item How could you change the model to represent two printers?
+\end{enumerate}
+\end{turnbox}
+\newpage

@@ -1,0 +1,157 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 2 --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 2 --- Male Section}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\textbf{Topics:} & Constraint satisfaction (L06); knowledge-based agents and propositional logic (L07)\\
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item There are 10 multiple-choice questions (MCQ). Each question has exactly one correct answer.
+\item Each question carries one mark. There is no penalty for a wrong answer.
+\item Symbols: $\neg$ not, $\land$ and, $\lor$ or, $\Rightarrow$ implies, $\models$ entails.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ}
+A university wants to build an exam timetable. Each exam must get one time slot. Two exams that have a student in common cannot be in the same slot. How do we write this problem as a CSP?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Variables are the time slots; domains are the exams; constraints say each time slot holds exactly one exam.
+\item Variables are the students; domains are their exams; constraints say each student must take every exam.
+\item Variables are the exams; domains are the time slots; constraints say exams with a common student get different slots.
+\item Variables are the common students; domains are the time slots; constraints say the slots must be in order.
+\item Variables are the exams; domains are the students; constraints say each exam gets at most one student.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} A variable is a thing that needs a value: each exam needs a slot. The domain holds the possible values, which are the time slots. Each constraint is one rule between two variables: two exams with a common student must get different slots.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MCQ}
+We colour the Saudi map. Eight regions are already coloured, and forward checking has updated the domains. The table shows the five regions that are not coloured yet. The solver picks the next region with MRV. When MRV gives a tie, it uses the degree heuristic. Which region does it colour next?
+\begin{center}\begin{tabular}{@{}lcc@{}}\toprule
+\textbf{Region} & \textbf{Values left} & \textbf{Uncoloured neighbours}\\\midrule
+JZN & \{R, G, B, Y\} & 2\\
+ASR & \{R, G\} & 3\\
+BAH & \{R, G, B, Y\} & 2\\
+MKH & \{R, G, Y\} & 4\\
+MDN & \{R, G\} & 1\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item ASR, because ASR and MDN have the fewest values left, and ASR has more uncoloured neighbours.
+\item MKH, because it has the most uncoloured neighbours, so it is the most constrained region.
+\item MDN, because ASR and MDN have the fewest values left, and MDN comes later in the table.
+\item JZN, because it still has all four values, so colouring it now cannot cause a failure.
+\item BAH, because it has four values and only two neighbours, so it is the easiest region now.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} MRV comes first. ASR and MDN each have 2 values left; every other region has 3 or 4. The degree heuristic only breaks this tie: ASR has 3 uncoloured neighbours (JZN, BAH, MKH) and MDN has 1 (MKH), so the solver takes ASR. MKH has the largest degree, but it has 3 values, so MRV never reaches it. (Coloured: TBK yellow, JOF green, NBR red, EST green, NJR yellow, HAL blue, QSM yellow, RYD blue.)}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ}
+Three variables X, Y, Z each have the domain \{1, 2, 3, 4\}. The constraints are X \ensuremath{<} Y and Y \ensuremath{<} Z. We run AC-3 until the queue is empty. What are the final domains?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item X = \{1, 2, 3\}, Y = \{2, 3\}, Z = \{3, 4\}
+\item X = \{1\}, Y = \{2\}, Z = \{3\}
+\item X = \{1, 2, 3\}, Y = \{2, 3, 4\}, Z = \{2, 3, 4\}
+\item X = \{1, 2\}, Y = \{2, 3\}, Z = \{3, 4\}
+\item X = \{2\}, Y = \{3\}, Z = \{4\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} X \ensuremath{\to} Y removes 4 from X, since no Y is bigger than 4. Y \ensuremath{\to} X removes 1 from Y. Y \ensuremath{\to} Z removes 4 from Y, since no Z is bigger. Z \ensuremath{\to} Y removes 1 and 2 from Z. Y has changed, so AC-3 puts X \ensuremath{\to} Y back in the queue. X = 3 now has no support, because Y is at most 3, and it is removed. The result is X = \{1, 2\}, Y = \{2, 3\}, Z = \{3, 4\}. Option A forgets to re-check X after Y shrinks. Options B and E are single solutions, but AC-3 only removes values; it does not choose values.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MCQ}
+We colour a map with backtracking and forward checking. Some regions are already coloured. Makkah (MKH) and Madinah (MDN) are not coloured yet. After forward checking, each of them has only one value left: \{green\}. MKH and MDN share a border. No domain is empty. What is true at this moment?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Forward checking reports a failure now, because two neighbouring regions have the same single value left in their domains.
+\item Forward checking does not detect this conflict between the two uncoloured regions. AC-3 would detect it now.
+\item Forward checking removes green from MDN, because MKH can only be green. Then MDN's domain is empty, so the search backtracks.
+\item Neither forward checking nor AC-3 can see this problem. It appears only when one of the two regions gets its colour.
+\item The whole map has no solution, so the search must stop now and report failure without trying any other branch.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} Forward checking only compares the variable that was just assigned with its neighbours. It never compares two uncoloured regions with each other, so it does not see the conflict between MKH and MDN. AC-3 checks the arc MKH \ensuremath{\to} MDN: green for MKH has no different value in MDN, so MKH's domain becomes empty and the conflict is found now. The map may still have a solution, because backtracking can change an earlier colour.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ}
+MRV picks the variable with the fewest values left (fail first). LCV picks the value that removes the fewest values from the neighbours (fail last). Why does the solver use opposite ideas for variables and for values?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item MRV is used only with forward checking, and LCV is used only with AC-3, so the two rules never run in the same search.
+\item Both rules exist to save memory. The running time is the same for every order of variables and every order of values.
+\item MRV makes backtracking complete, and LCV makes it optimal. Without both rules, backtracking may return a wrong answer.
+\item LCV chooses which variable to undo when backtracking happens. It does not choose which value to try first.
+\item Every variable needs a value, so find a failure early. Each variable needs only one value, so try the most promising value first.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} All variables must be assigned in the end, so if one is going to fail, it is best to find out early (fail first). For values the goal is different: one good value is enough, so we try first the value that leaves the neighbours the most choices (fail last). Backtracking is complete with any order; the heuristics change only its speed.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MCQ}
+A knowledge-based agent explores the monster cave. The designer forgot one rule: ``a square next to the monster has a smell''. In the declarative approach, how does the designer fix this?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Rewrite the inference procedure so that it knows how to handle facts about smells.
+\item Add one new if-then line to the agent program for every square that may smell.
+\item TELL the new sentence to the knowledge base. The inference procedure stays the same.
+\item Replace the knowledge base with a database table that lists every square with a smell.
+\item Retrain the agent on many cave games, so it learns the smell rule from examples.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} In the declarative approach we tell the agent what it needs to know, as sentences in the knowledge base. The inference procedure is general and does not depend on the domain, so adding knowledge means one more TELL. Nothing in the code changes.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ}
+In the monster cave, squares are written (column, row). The agent starts at (1,1) and senses nothing. It moves north to (1,2) and senses a smell, but no wind. The agent asks: is (2,2) safe? Which answer does Ask return?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Unknown. No wind proves that (2,2) has no hole, but the monster may be at (2,2) or at (1,3).
+\item Yes. There is no wind at (1,2), so no hole is next door, and (2,2) is safe to enter.
+\item No. The smell at (1,2) proves that the monster is at (2,2), so the agent must not enter it.
+\item Unknown. The agent has never visited (2,2), so the knowledge base cannot say anything about that square.
+\item No. Squares that are not proved safe count as unsafe, so Ask returns No for (2,2).
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} The neighbours of (1,2) are (1,1), (1,3) and (2,2), and (1,1) is safe. No wind at (1,2) proves there is no hole in (1,3) or (2,2). The smell proves the monster is in (1,3) or (2,2), but not which one. So (2,2) has no hole, and the monster may or may not be there: neither Safe nor its opposite follows, and Ask answers Unknown. Option D gives the right word for the wrong reason: the knowledge base does know something about (2,2), namely that it has no hole.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MCQ}
+In the monster cave, squares are written (column, row). The agent starts at (1,1) and senses nothing. At (1,2) it senses a wind and no smell. It goes back through (1,1) to (2,1), where it senses a smell and no wind. Combine the percepts. What can the agent prove?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The hole is at (2,2) and the monster is at (3,1). The square (1,3) is safe for the agent to enter.
+\item The hole is at (1,3) and the monster is at (2,2). The square (3,1) is safe for the agent to enter.
+\item The hole is at (1,3), but the monster may be at (2,2) or at (3,1). The square (2,2) is still unknown.
+\item Nothing about (1,3), (2,2) or (3,1) can be proved, because the agent has never stood on any of them.
+\item The hole is at (1,3), the monster is at (3,1), and (2,2) is safe. Each fact uses percepts from two squares.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Wind at (1,2): a hole is in (1,3) or (2,2), since (1,1) is safe. No smell at (1,2): no monster in (1,3) or (2,2). Smell at (2,1): the monster is in (3,1) or (2,2); (2,2) is already removed, so the monster is at (3,1). No wind at (2,1): no hole in (3,1) or (2,2); so the hole is at (1,3). (2,2) has no hole and no monster, so it is safe. Each conclusion needs one percept from (1,2) and one from (2,1).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ}
+A clinic database stores three rows: Fever(Sara), Cough(Sara), and a text field that holds the rule ``fever \ensuremath{\land} cough \ensuremath{\Rightarrow} flu''. The system has no reasoner. A doctor asks: does Sara have flu? What can this system give back?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Yes. The rule is stored next to the two facts, so the database already holds the answer Flu(Sara).
+\item Only what was stored. Flu(Sara) follows from the rows, but the system never derives it, because nothing applies the rule.
+\item Unknown. A knowledge base with the same rows and rule would also answer Unknown, since the facts do not settle it.
+\item Yes. Storing a rule turns any database into a knowledge base, so the rule is applied when the query runs.
+\item Nothing at all, because a database can hold only numbers and strings, and a rule can never be stored in a table.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} A database returns what was put in. A knowledge base returns what was put in plus what follows from it. Two things turn data into knowledge: the meaning of the records, and a reasoner that applies the rules. Here the rule is stored only as text and nothing applies it, so Flu(Sara) is never derived. Option C is the trap: a knowledge base with these sentences would answer Yes, because Fever(Sara), Cough(Sara) and the rule together entail Flu(Sara).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MCQ}
+A knowledge-based agent runs the same program at every time step t. Which description of one time step is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Ask for an action first, then Tell the percept. The agent must act before the knowledge base records anything new.
+\item Tell the percept, then Ask for an action. Actions are not stored, because the knowledge base holds only facts.
+\item Tell the percept and Ask for an action. The knowledge base is then cleared, so each step starts with empty memory.
+\item Tell the percept, Ask for an action, then Tell the action. The last Tell lets later steps reason about what it did.
+\item Ask what the percept means, then Tell the action. Percepts are not stored, because they change at every step.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} KB-Agent does three things per step: Tell(KB, percept sentence), action ← Ask(KB, action query), Tell(KB, action sentence), then t ← t + 1. The knowledge base is never cleared; it keeps growing. The agent records its own action so that later steps can reason about what it already did and what it already tried.}\par\medskip
+\end{document}

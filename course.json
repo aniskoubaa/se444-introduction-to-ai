@@ -1,0 +1,1196 @@
+{
+ "code": "SE 444",
+ "title": "Introduction to Artificial Intelligence",
+ "term": "Fall 2026",
+ "university": "Alfaisal University",
+ "college": "College of Engineering",
+ "instructor": "Prof. Anis Koubaa",
+ "repo": "https://github.com/aniskoubaa/se444-introduction-to-ai",
+ "pages": "https://aniskoubaa.github.io/se444-introduction-to-ai/",
+ "playlist": "https://www.youtube.com/playlist?list=PLSKV4IeiGjrE",
+ "license": "CC BY-NC 4.0",
+ "final_released": false,
+ "previous": [
+  {
+   "label": "Fall 2025 course page and interactive demos",
+   "url": "https://aniskoubaa.org/se444/fall2025.html"
+  },
+  {
+   "label": "Fall 2025 repository",
+   "url": "https://github.com/aniskoubaa/introduction_to_ai_course"
+  }
+ ],
+ "units": [
+  {
+   "name": "Foundations",
+   "lectures": [
+    {
+     "id": "L00",
+     "title": "Course Overview",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L00_course_overview/SE444_L00_course_overview.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L00_course_overview/SE444_L00_course_overview.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L00_course_overview/SE444_L00_course_overview.pdf"
+     },
+     "materials": [],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/YzFPiMrjqr8"
+      }
+     ]
+    },
+    {
+     "id": "L01",
+     "title": "Introduction to AI",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L01_introduction_to_ai/SE444_L01_introduction_to_ai.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L01_introduction_to_ai/SE444_L01_introduction_to_ai.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L01_introduction_to_ai/SE444_L01_introduction_to_ai.pdf"
+     },
+     "materials": [],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/7ly77phRBQA"
+      }
+     ]
+    },
+    {
+     "id": "L02",
+     "title": "Intelligent Agents",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L02_intelligent_agents/SE444_L02_intelligent_agents.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L02_intelligent_agents/SE444_L02_intelligent_agents.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L02_intelligent_agents/SE444_L02_intelligent_agents.pdf"
+     },
+     "materials": [
+      {
+       "label": "Review worksheet (L01–L02)",
+       "path": "lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q.pdf"
+      },
+      {
+       "label": "Review worksheet — solutions",
+       "path": "lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q_solutions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q_solutions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L02_intelligent_agents/assessments/review_l01_l02/SE444_L01_L02_review_worksheet_5q_solutions.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/wWd_USFdhJA"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/czQRYrF-XKo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Search",
+   "lectures": [
+    {
+     "id": "L03a",
+     "title": "Problem Formulation and Uninformed Search",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L03_search_algorithms/SE444_L03a_uninformed_search.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/SE444_L03a_uninformed_search.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/SE444_L03a_uninformed_search.pdf"
+     },
+     "materials": [],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture03-search/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/g2Og8-iFMEM"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/hQCFR0lpvQ0"
+      }
+     ]
+    },
+    {
+     "id": "L03b",
+     "title": "Informed Search: Heuristics, Greedy and A*",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L03_search_algorithms/SE444_L03b_informed_search.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/SE444_L03b_informed_search.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/SE444_L03b_informed_search.pdf"
+     },
+     "materials": [
+      {
+       "label": "Search cheat sheet",
+       "path": "lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_cheatsheet.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_cheatsheet.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_cheatsheet.pdf"
+      },
+      {
+       "label": "Exercise session",
+       "path": "lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_student.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_student.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_student.pdf"
+      },
+      {
+       "label": "Exercise session — solutions",
+       "path": "lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_solutions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_solutions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/exercise_session_l03/SE444_L03_exercise_session_solutions.pdf"
+      },
+      {
+       "label": "Review question bank",
+       "path": "lectures/L03_search_algorithms/assessments/review_l03/SE444_L03_review_question_bank_student.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/review_l03/SE444_L03_review_question_bank_student.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/review_l03/SE444_L03_review_question_bank_student.pdf"
+      },
+      {
+       "label": "Coding lab worksheet",
+       "path": "lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_worksheet.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_worksheet.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_worksheet.pdf"
+      },
+      {
+       "label": "Coding lab — solutions",
+       "path": "lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_solutions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_solutions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L03_search_algorithms/assessments/skeleton_lab/SE444_L03_skeleton_lab_solutions.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture03-search/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/6P6OgqYCbXg"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/CWLY6rKaoFo"
+      }
+     ]
+    },
+    {
+     "id": "L04a",
+     "title": "Local Search: Hill Climbing and Simulated Annealing",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L04_local_search/SE444_L04a_local_search.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L04_local_search/SE444_L04a_local_search.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L04_local_search/SE444_L04a_local_search.pdf"
+     },
+     "materials": [],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture04-local/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video (L04)",
+       "lang": "en",
+       "url": "https://youtu.be/MmRrrikY_uk"
+      },
+      {
+       "label": "Lecture video (L04)",
+       "lang": "ar",
+       "url": "https://youtu.be/-Hq5Cc2nj3U"
+      }
+     ]
+    },
+    {
+     "id": "L04b",
+     "title": "Genetic Algorithms",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L04_local_search/SE444_L04b_genetic_algorithms.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L04_local_search/SE444_L04b_genetic_algorithms.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L04_local_search/SE444_L04b_genetic_algorithms.pdf"
+     },
+     "materials": [],
+     "links": [],
+     "videos": []
+    },
+    {
+     "id": "L05",
+     "title": "Adversarial Search: Minimax and Alpha-Beta",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L05_adversarial_search/SE444_L05_adversarial_search.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L05_adversarial_search/SE444_L05_adversarial_search.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L05_adversarial_search/SE444_L05_adversarial_search.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L05_adversarial_search/study_guide/SE444_Adversarial_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture05-adversarial-search/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/VGgE-bakXRY"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/ZZBQx9sGRIA"
+      }
+     ]
+    },
+    {
+     "id": "L06",
+     "title": "Constraint Satisfaction Problems",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L06_constraint_satisfaction/SE444_L06_constraint_satisfaction.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L06_constraint_satisfaction/SE444_L06_constraint_satisfaction.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L06_constraint_satisfaction/SE444_L06_constraint_satisfaction.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "assessments/mid2/review_notes/SE444_CSP_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/review_notes/SE444_CSP_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/review_notes/SE444_CSP_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "assessments/mid2/review_notes/SE444_CSP_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/review_notes/SE444_CSP_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/review_notes/SE444_CSP_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture06-csp/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/LS_3ZjWV76I"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/j4TaLtdwY64"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Logic and Knowledge",
+   "lectures": [
+    {
+     "id": "L07a",
+     "title": "Knowledge-Based Agents",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L07_propositional_logic/L07a_knowledge_based_agents/SE444_L07a_knowledge_based_agents.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07a_knowledge_based_agents/SE444_L07a_knowledge_based_agents.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07a_knowledge_based_agents/SE444_L07a_knowledge_based_agents.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "assessments/mid2/review_notes/SE444_KBA_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/review_notes/SE444_KBA_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/review_notes/SE444_KBA_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "assessments/mid2/review_notes/SE444_KBA_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/review_notes/SE444_KBA_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/review_notes/SE444_KBA_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture07-logical-agents/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/KZ1OgS-z-zE"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/7rVXpFhXoyQ"
+      },
+      {
+       "label": "Real classroom recording",
+       "lang": "en",
+       "url": "https://youtu.be/xvNwlbqgIoQ"
+      }
+     ]
+    },
+    {
+     "id": "L07b",
+     "title": "Propositional Logic: Syntax, Semantics, Entailment",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L07_propositional_logic/L07b_propositional_logic/SE444_L07b_propositional_logic.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07b_propositional_logic/SE444_L07b_propositional_logic.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07b_propositional_logic/SE444_L07b_propositional_logic.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07b_propositional_logic/study_guide/SE444_PL_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/H5jYlCvBRxQ"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/FcJ8rNydu0Y"
+      },
+      {
+       "label": "Real classroom recording",
+       "lang": "en",
+       "url": "https://youtu.be/8XfRk3IjcQY"
+      }
+     ]
+    },
+    {
+     "id": "L07c",
+     "title": "Proof in Propositional Logic: Inference, CNF, Resolution",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/SE444_L07c_proof_in_propositional_logic.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/SE444_L07c_proof_in_propositional_logic.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/SE444_L07c_proof_in_propositional_logic.pdf"
+     },
+     "materials": [
+      {
+       "label": "Proof review slides",
+       "path": "lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_PL_Proof_Review_Slides.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_PL_Proof_Review_Slides.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_PL_Proof_Review_Slides.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L07_propositional_logic/L07c_proof_in_propositional_logic/study_guide/SE444_Proof_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/fa0iAFTeL2k"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/BcX3drwKTG8"
+      }
+     ]
+    },
+    {
+     "id": "L08a",
+     "title": "First-Order Logic",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L08_first_order_logic/L08a_first_order_logic/SE444_L08a_first_order_logic.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08a_first_order_logic/SE444_L08a_first_order_logic.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08a_first_order_logic/SE444_L08a_first_order_logic.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08a_first_order_logic/study_guide/SE444_FOL_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/63edfPPcBhM"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/eGz71CZhZ88"
+      }
+     ]
+    },
+    {
+     "id": "L08b",
+     "title": "Inference in First-Order Logic",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/SE444_L08b_inference_in_first_order_logic.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/SE444_L08b_inference_in_first_order_logic.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/SE444_L08b_inference_in_first_order_logic.pdf"
+     },
+     "materials": [
+      {
+       "label": "FOL problem-solving review slides",
+       "path": "lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOL_Inference_Review_Slides.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOL_Inference_Review_Slides.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOL_Inference_Review_Slides.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L08_first_order_logic/L08b_inference_in_first_order_logic/study_guide/SE444_FOLInference_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/p3m3yfpwvd4"
+      },
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/wKvUbCjmd0o"
+      },
+      {
+       "label": "FOL review: solving problems step by step",
+       "lang": "en",
+       "url": "https://youtu.be/4KrMDWdNhUc"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Planning",
+   "lectures": [
+    {
+     "id": "L09a",
+     "title": "Automated Planning I: Describing Facts and Actions",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L09_planning/L09a_planning_language/SE444_L09a_planning_language.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09a_planning_language/SE444_L09a_planning_language.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09a_planning_language/SE444_L09a_planning_language.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09a_planning_language/study_guide/SE444_PlanningLanguage_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture09-planning/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/ghU3-ly0re4"
+      }
+     ]
+    },
+    {
+     "id": "L09b",
+     "title": "Automated Planning II: Finding the Plan",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L09_planning/L09b_finding_the_plan/SE444_L09b_finding_the_plan.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09b_finding_the_plan/SE444_L09b_finding_the_plan.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09b_finding_the_plan/SE444_L09b_finding_the_plan.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L09_planning/L09b_finding_the_plan/study_guide/SE444_PlanSearch_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/Mm3XyMrmNkA"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Uncertainty",
+   "lectures": [
+    {
+     "id": "L10a",
+     "title": "Reasoning Under Uncertainty: Beliefs as Numbers",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L10_uncertainty/L10a_uncertainty_foundations/SE444_L10a_uncertainty_foundations.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10a_uncertainty_foundations/SE444_L10a_uncertainty_foundations.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10a_uncertainty_foundations/SE444_L10a_uncertainty_foundations.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10a_uncertainty_foundations/study_guide/SE444_Uncertainty_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture10-uncertainty/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/rRZG1_mSmsc"
+      }
+     ]
+    },
+    {
+     "id": "L10b",
+     "title": "From Logic to Belief",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L10_uncertainty/L10b_logic_to_belief/SE444_L10b_logic_to_belief.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10b_logic_to_belief/SE444_L10b_logic_to_belief.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10b_logic_to_belief/SE444_L10b_logic_to_belief.pdf"
+     },
+     "materials": [
+      {
+       "label": "Practice questions",
+       "path": "lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L10_uncertainty/L10b_logic_to_belief/study_guide/SE444_Belief_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "ar",
+       "url": "https://youtu.be/kmXNptEzy6M"
+      }
+     ]
+    },
+    {
+     "id": "L11a",
+     "title": "Bayes' Rule and Bayesian Networks",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks.pdf"
+     },
+     "materials": [
+      {
+       "label": "Handout",
+       "path": "lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks_handout.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks_handout.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11a_bayesian_networks/SE444_L11a_bayesian_networks_handout.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11a_bayesian_networks/study_guide/SE444_BayesNet_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture11-bayesian-networks/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/QhOkFzymMGA"
+      }
+     ]
+    },
+    {
+     "id": "L11b",
+     "title": "Independence and d-Separation",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation.pdf"
+     },
+     "materials": [
+      {
+       "label": "Handout",
+       "path": "lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation_handout.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation_handout.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/SE444_L11b_independence_and_d_separation_handout.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11b_independence_and_d_separation/study_guide/SE444_DSeparation_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/NGTdXHJa_Qg"
+      }
+     ]
+    },
+    {
+     "id": "L11c",
+     "title": "Probabilistic Inference (self-study)",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference.pdf"
+     },
+     "materials": [
+      {
+       "label": "Handout",
+       "path": "lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference_handout.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference_handout.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11c_probabilistic_inference/SE444_L11c_probabilistic_inference_handout.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L11_bayesian_networks/L11c_probabilistic_inference/study_guide/SE444_Inference_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/UlixWsEMhZs"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Decisions",
+   "lectures": [
+    {
+     "id": "L12a",
+     "title": "From Beliefs to Decisions I: Markov Decision Processes",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp.pdf"
+     },
+     "materials": [
+      {
+       "label": "Handout",
+       "path": "lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp_handout.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp_handout.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12a_mdp/SE444_L12a_mdp_handout.pdf"
+      },
+      {
+       "label": "Dice-game version (slides)",
+       "path": "lectures/L12_beliefs_to_decisions/L12a_mdp_dice/SE444_L12a_mdp_dice.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12a_mdp_dice/SE444_L12a_mdp_dice.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12a_mdp_dice/SE444_L12a_mdp_dice.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12a_mdp/study_guide/SE444_MDP_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture12-decision-theory/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/FH5CsjtsAfo"
+      },
+      {
+       "label": "Dice-game version",
+       "lang": "en",
+       "url": "https://youtu.be/c_VDgUcGWM8"
+      }
+     ]
+    },
+    {
+     "id": "L12b",
+     "title": "From Beliefs to Decisions II: Game Theory",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory.pdf"
+     },
+     "materials": [
+      {
+       "label": "Handout",
+       "path": "lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory_handout.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory_handout.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12b_game_theory/SE444_L12b_game_theory_handout.pdf"
+      },
+      {
+       "label": "Practice questions",
+       "path": "lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Questions.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Questions.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Questions.pdf"
+      },
+      {
+       "label": "Practice exercises",
+       "path": "lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Exercises.pdf",
+       "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Exercises.pdf",
+       "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L12_beliefs_to_decisions/L12b_game_theory/study_guide/SE444_GameTheory_Practice_Exercises.pdf"
+      }
+     ],
+     "links": [
+      {
+       "label": "Interactive demo",
+       "url": "https://aniskoubaa.org/se444/lecture13-game-theory/"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Lecture video",
+       "lang": "en",
+       "url": "https://youtu.be/clOq14NUftk"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Course Project",
+   "lectures": [
+    {
+     "id": "L14",
+     "title": "Course Project: Desert Rescue Drone",
+     "slides": {
+      "label": "Slides",
+      "path": "lectures/L14_course_project/SE444_L14_course_project.pdf",
+      "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L14_course_project/SE444_L14_course_project.pdf",
+      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/lectures/L14_course_project/SE444_L14_course_project.pdf"
+     },
+     "materials": [],
+     "links": [
+      {
+       "label": "Project repository",
+       "url": "https://github.com/aniskoubaa/se444-desert-rescue"
+      }
+     ],
+     "videos": [
+      {
+       "label": "Project kickoff",
+       "lang": "en",
+       "url": "https://youtu.be/XTfBMeAAzhY"
+      },
+      {
+       "label": "Project kickoff",
+       "lang": "ar",
+       "url": "https://youtu.be/Rdgch9_phrU"
+      },
+      {
+       "label": "Live demo in VS Code",
+       "lang": "en",
+       "url": "https://youtu.be/uIWHl5_UwW0"
+      },
+      {
+       "label": "Live demo in VS Code",
+       "lang": "ar",
+       "url": "https://youtu.be/RMbNxjh_WBo"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "exams": [
+  {
+   "id": "quiz1",
+   "title": "Quiz 1",
+   "covers": "L01, L02, L03a",
+   "files": [
+    {
+     "label": "Female section",
+     "path": "assessments/quiz01/official-quiz1/quiz01_female.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/official-quiz1/quiz01_female.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/official-quiz1/quiz01_female.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz01/official-quiz1/quiz01_female_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/official-quiz1/quiz01_female_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/official-quiz1/quiz01_female_solutions.pdf"
+    },
+    {
+     "label": "Male section",
+     "path": "assessments/quiz01/official-quiz1/quiz01_male.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/official-quiz1/quiz01_male.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/official-quiz1/quiz01_male.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz01/official-quiz1/quiz01_male_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/official-quiz1/quiz01_male_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/official-quiz1/quiz01_male_solutions.pdf"
+    },
+    {
+     "label": "Make-up",
+     "path": "assessments/quiz01/makeup-quiz1/quiz01_makeup.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/makeup-quiz1/quiz01_makeup.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/makeup-quiz1/quiz01_makeup.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz01/makeup-quiz1/quiz01_makeup_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz01/makeup-quiz1/quiz01_makeup_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz01/makeup-quiz1/quiz01_makeup_solutions.pdf"
+    }
+   ]
+  },
+  {
+   "id": "midterm1",
+   "title": "Midterm 1",
+   "covers": "L01 to L04 (genetic algorithms excluded)",
+   "files": [
+    {
+     "label": "Exam",
+     "path": "assessments/mid1/shorter/midterm1_2026_short.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1/shorter/midterm1_2026_short.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1/shorter/midterm1_2026_short.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/mid1/shorter/midterm1_2026_short_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1/shorter/midterm1_2026_short_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1/shorter/midterm1_2026_short_solutions.pdf"
+    },
+    {
+     "label": "Make-up exam",
+     "path": "assessments/mid1_makeup/midterm1_makeup_2026.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1_makeup/midterm1_makeup_2026.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1_makeup/midterm1_makeup_2026.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/mid1_makeup/midterm1_makeup_2026_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1_makeup/midterm1_makeup_2026_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1_makeup/midterm1_makeup_2026_solutions.pdf"
+    },
+    {
+     "label": "Review notes",
+     "path": "assessments/mid1/review_notes/SE444_Midterm1_Review.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1/review_notes/SE444_Midterm1_Review.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1/review_notes/SE444_Midterm1_Review.pdf"
+    },
+    {
+     "label": "Review slides",
+     "path": "assessments/mid1/review_notes/slides/SE444_Midterm1_Review_Slides.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1/review_notes/slides/SE444_Midterm1_Review_Slides.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1/review_notes/slides/SE444_Midterm1_Review_Slides.pdf"
+    },
+    {
+     "label": "Practice exercises",
+     "path": "assessments/mid1/review_notes/SE444_Midterm1_Practice_Exercises.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid1/review_notes/SE444_Midterm1_Practice_Exercises.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid1/review_notes/SE444_Midterm1_Practice_Exercises.pdf"
+    }
+   ]
+  },
+  {
+   "id": "quiz2",
+   "title": "Quiz 2",
+   "covers": "L06, L07",
+   "files": [
+    {
+     "label": "Female section",
+     "path": "assessments/quiz02/quiz02_female.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/quiz02_female.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/quiz02_female.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz02/quiz02_female_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/quiz02_female_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/quiz02_female_solutions.pdf"
+    },
+    {
+     "label": "Male section",
+     "path": "assessments/quiz02/quiz02_male.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/quiz02_male.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/quiz02_male.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz02/quiz02_male_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/quiz02_male_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/quiz02_male_solutions.pdf"
+    },
+    {
+     "label": "Make-up",
+     "path": "assessments/quiz02/makeup-quiz2/quiz02_makeup.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/makeup-quiz2/quiz02_makeup.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/makeup-quiz2/quiz02_makeup.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz02/makeup-quiz2/quiz02_makeup_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz02/makeup-quiz2/quiz02_makeup_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz02/makeup-quiz2/quiz02_makeup_solutions.pdf"
+    }
+   ]
+  },
+  {
+   "id": "midterm2",
+   "title": "Midterm 2",
+   "covers": "L06 to L08",
+   "files": [
+    {
+     "label": "Exam",
+     "path": "assessments/mid2/exam/midterm2_2026.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/exam/midterm2_2026.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/exam/midterm2_2026.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/mid2/exam/midterm2_2026_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/exam/midterm2_2026_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/exam/midterm2_2026_solutions.pdf"
+    },
+    {
+     "label": "Skills check (second chance)",
+     "path": "assessments/mid2/skills_check/skills_check_2026.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/skills_check/skills_check_2026.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/skills_check/skills_check_2026.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/mid2/skills_check/skills_check_2026_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2/skills_check/skills_check_2026_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2/skills_check/skills_check_2026_solutions.pdf"
+    },
+    {
+     "label": "Make-up exam",
+     "path": "assessments/mid2_makeup/midterm2_makeup_2026.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2_makeup/midterm2_makeup_2026.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2_makeup/midterm2_makeup_2026.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/mid2_makeup/midterm2_makeup_2026_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/mid2_makeup/midterm2_makeup_2026_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/mid2_makeup/midterm2_makeup_2026_solutions.pdf"
+    }
+   ]
+  },
+  {
+   "id": "quiz3",
+   "title": "Quiz 3",
+   "covers": "L09a, L09b",
+   "files": [
+    {
+     "label": "Female section",
+     "path": "assessments/quiz03/quiz03_female.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz03/quiz03_female.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz03/quiz03_female.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz03/quiz03_female_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz03/quiz03_female_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz03/quiz03_female_solutions.pdf"
+    },
+    {
+     "label": "Male section",
+     "path": "assessments/quiz03/quiz03_male.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz03/quiz03_male.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz03/quiz03_male.pdf"
+    },
+    {
+     "label": "Solutions",
+     "path": "assessments/quiz03/quiz03_male_solutions.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/quiz03/quiz03_male_solutions.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/quiz03/quiz03_male_solutions.pdf"
+    }
+   ]
+  },
+  {
+   "id": "final",
+   "title": "Final Exam",
+   "covers": "L09 to L12",
+   "files": [
+    {
+     "label": "Final study guide",
+     "path": "assessments/final/final_study_guide/SE444_Final_Study_Guide.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/final/final_study_guide/SE444_Final_Study_Guide.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/final/final_study_guide/SE444_Final_Study_Guide.pdf"
+    },
+    {
+     "label": "Previous final (Fall 2025)",
+     "path": "assessments/final/review_notes/SE444_Previous_Final_Exam_Fall2025.pdf",
+     "pdf": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/final/review_notes/SE444_Previous_Final_Exam_Fall2025.pdf",
+     "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/final/review_notes/SE444_Previous_Final_Exam_Fall2025.pdf"
+    }
+   ]
+  }
+ ]
+}

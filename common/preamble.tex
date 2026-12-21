@@ -1,0 +1,254 @@
+% SE 444 -- Introduction to Artificial Intelligence
+% Shared beamer preamble (Fall 2026)
+% Usage from a lecture file: \input{../../common/preamble}
+%
+% Lineage: SE446 Big Data decks -> CS489 UAV course 2026 -> here.
+
+\documentclass[aspectratio=169,11pt,compress]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% Packages
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+\usepackage{tikz}
+\usetikzlibrary{arrows,arrows.meta,shapes,positioning,calc,fit,
+                decorations.pathreplacing,angles,quotes,trees,matrix,backgrounds}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{fontawesome5}
+\usepackage[table]{xcolor}
+\usepackage{multimedia}
+
+% Algorithm floats. In beamer, always use the [H] placement inside a frame:
+%   \begin{algorithm}[H] ... \end{algorithm}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+
+\graphicspath{{images/}{./}{../../common/}{../../../common/}}  % 3 levels: lectures/LXX/LXXa_part/
+
+% Never break a word across lines. A hyphenated break ("An-/swers") reads as a
+% typo on a projected slide and LaTeX emits NO warning for it -- the .log shows
+% no overfull box. These three settings are the only guard.
+% Second guard, run separately: a rasterised edge-ink scan for TikZ nodes at
+% absolute coordinates, which run off the slide silently.
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3em
+
+% Custom colors
+\definecolor{primary}{RGB}{10,37,64}
+\definecolor{secondary}{RGB}{99,91,255}
+\definecolor{accent}{RGB}{0,212,255}
+\definecolor{success}{RGB}{50,213,131}
+\definecolor{warning}{RGB}{255,193,7}
+\definecolor{danger}{RGB}{220,53,69}
+
+\setbeamercolor{structure}{fg=secondary}
+\setbeamercolor{palette primary}{bg=primary,fg=white}
+\setbeamercolor{palette secondary}{bg=secondary,fg=white}
+\setbeamercolor{palette tertiary}{bg=accent,fg=white}
+
+% Block colors
+\setbeamercolor{block title}{bg=secondary!75,fg=white}
+\setbeamercolor{block body}{bg=secondary!8,fg=black}
+\setbeamercolor{alertblock title}{bg=danger!80,fg=white}
+\setbeamercolor{alertblock body}{bg=danger!8,fg=black}
+\setbeamercolor{exampleblock title}{bg=success!75,fg=white}
+\setbeamercolor{exampleblock body}{bg=success!8,fg=black}
+
+% Breathing room after every block so stacked "cards" never touch.
+% Horizontal separation between side-by-side cards comes from column widths:
+% a columns environment must sum to about 0.96\textwidth, NOT 1.0 --- the
+% remainder is the gutter. Two 0.5 columns leave zero gap and the cards collide.
+\addtobeamertemplate{block begin}{\vspace*{0.05cm}}{}
+\addtobeamertemplate{block end}{}{\vspace*{0.12cm}}
+\addtobeamertemplate{block alerted begin}{\vspace*{0.05cm}}{}
+\addtobeamertemplate{block alerted end}{}{\vspace*{0.12cm}}
+\addtobeamertemplate{block example begin}{\vspace*{0.05cm}}{}
+\addtobeamertemplate{block example end}{}{\vspace*{0.12cm}}
+
+% Suppress per-frame mini-frame dots in header (prevents hbox overflow with many frames)
+\setbeamertemplate{mini frame}{}
+\setbeamertemplate{mini frame in current subsection}{}
+\setbeamercolor{mini frame}{fg=white,bg=white}
+\setbeamercolor{mini frame in current subsection}{fg=white,bg=white}
+
+% Remove the overflowing mini-frame navigation header; keep Madrid footer
+\setbeamertemplate{headline}{}
+
+% Hide the navigation symbols
+\setbeamertemplate{navigation symbols}{}
+
+% Code styling -- Python (agents, search, inference)
+\lstdefinestyle{python}{
+    language=Python,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{secondary}\bfseries,
+    stringstyle=\color{danger},
+    commentstyle=\color{success}\itshape,
+    showstringspaces=false,
+    frame=single,
+    breaklines=true,
+    xleftmargin=2pt,
+    xrightmargin=2pt,
+    morekeywords={frontier,explored,heuristic,expand,goal_test,successors,
+                  Node,Problem,Agent,Environment,percept,action,utility,
+                  argmax,argmin,minimax,alphabeta,expectimax}
+}
+
+% Code styling -- pseudocode / algorithm listings
+\lstdefinestyle{pseudo}{
+    mathescape=true,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{secondary}\bfseries,
+    commentstyle=\color{success}\itshape,
+    showstringspaces=false,
+    frame=single,
+    breaklines=true,
+    xleftmargin=2pt,
+    xrightmargin=2pt,
+    morekeywords={function,return,if,then,else,for,each,while,do,repeat,until,
+                  procedure,input,output,loop}
+}
+
+% Code styling -- Bash/Shell
+\lstdefinestyle{bash}{
+    language=bash,
+    basicstyle=\ttfamily\scriptsize,
+    keywordstyle=\color{secondary}\bfseries,
+    stringstyle=\color{danger},
+    commentstyle=\color{success}\itshape,
+    showstringspaces=false,
+    frame=single,
+    breaklines=true,
+    xleftmargin=2pt,
+    xrightmargin=2pt,
+}
+
+% ---------------------------------------------------------------
+% Code windows (ported from the SE100 preamble so both courses look alike).
+% RULE: every Python listing and every program output on a slide wears the
+% macOS terminal window bar -- dark box, rounded corners, three traffic
+% lights. Colours are VS Code "Dark+", so code looks like the student's editor.
+%   \begin{pycode} ... \end{pycode}     inline Python      (pycodes: small)
+%   \begin{shell}  ... \end{shell}      program output     (shells:  small)
+%   \pyfile[options]{code/file.py}      a tested .py file, shown verbatim
+%   \pyfile[listing options={style=darkpyt}]{...}   tiny type, long files
+%   \pyfile[listing options={style=darkpys,firstline=1,lastline=16}]{...}
+% Any frame that contains one must be [fragile].
+\usepackage{tcolorbox}
+\tcbuselibrary{listings,skins}
+
+\definecolor{termbg}{RGB}{30,30,32}
+\definecolor{termbar}{RGB}{58,58,60}
+\definecolor{termedge}{RGB}{88,88,92}
+\definecolor{termfg}{RGB}{219,219,219}
+\definecolor{termcom}{RGB}{106,153,85}
+\definecolor{termkw}{RGB}{86,156,214}
+\definecolor{termstr}{RGB}{206,145,120}
+\definecolor{termfun}{RGB}{220,220,170}
+\definecolor{termerr}{RGB}{241,76,76}
+\definecolor{dotr}{RGB}{255,95,86}
+\definecolor{doty}{RGB}{255,189,46}
+\definecolor{dotg}{RGB}{39,201,63}
+
+\newcommand{\termdots}{%
+  \begin{tikzpicture}[baseline=-0.65ex]
+    \fill[dotr] (0,0)     circle (2.7pt);
+    \fill[doty] (0.34,0)  circle (2.7pt);
+    \fill[dotg] (0.68,0)  circle (2.7pt);
+  \end{tikzpicture}}
+
+\lstdefinestyle{darkpy}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize\color{termfg},
+  keywordstyle=\color{termkw},
+  stringstyle=\color{termstr},
+  commentstyle=\color{termcom},
+  emph={print,input,int,float,str,bool,type,round,abs,len,range,max,min,
+        isinstance,sum,list,dict,set,enumerate,sorted},
+  emphstyle=\color{termfun},
+  showstringspaces=false, columns=fullflexible, keepspaces=true,
+  aboveskip=0pt, belowskip=0pt,
+}
+\lstdefinestyle{darkterm}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize\color{termfg},
+  keywordstyle=\color{termfg},
+  stringstyle=\color{termfg},
+  commentstyle=\color{termcom},
+  emph={[2]SyntaxError,NameError,TypeError,ValueError,IndexError,KeyError,
+        ZeroDivisionError,AttributeError,RecursionError},
+  emphstyle={[2]\color{termerr}\bfseries},
+  showstringspaces=false, columns=fullflexible, keepspaces=true,
+  aboveskip=0pt, belowskip=0pt,
+}
+\lstdefinestyle{darkpys}{style=darkpy,   basicstyle=\ttfamily\scriptsize\color{termfg}}
+\lstdefinestyle{darkpyt}{style=darkpy,   basicstyle=\ttfamily\tiny\color{termfg}}
+\lstdefinestyle{darkterms}{style=darkterm, basicstyle=\ttfamily\scriptsize\color{termfg}}
+
+\tcbset{termbox/.style={
+  enhanced, listing only,
+  colback=termbg, colframe=termedge, boxrule=0.5pt,
+  arc=9pt, outer arc=9pt,
+  left=10pt, right=10pt, top=6pt, bottom=6pt,
+  title={\termdots}, colbacktitle=termbar, coltitle=termfg,
+  toptitle=3.5pt, bottomtitle=3.5pt, lefttitle=10pt, titlerule=0pt,
+  before skip=2pt, after skip=6pt,
+}}
+\tcbset{tightpad/.style={left=7pt, right=7pt, top=4pt, bottom=4pt,
+  toptitle=3pt, bottomtitle=3pt}}
+
+\newtcblisting{pycode}[1][]{termbox, listing style=darkpy, #1, title={\termdots}, colbacktitle=termbar, coltitle=termfg}
+\newtcblisting{shell}[1][]{termbox, listing style=darkterm, #1, title={\termdots}, colbacktitle=termbar, coltitle=termfg}
+\newtcblisting{pycodes}[1][]{termbox, listing style=darkpys, tightpad, #1, title={\termdots}, colbacktitle=termbar, coltitle=termfg}
+\newtcblisting{shells}[1][]{termbox, listing style=darkterms, tightpad, #1, title={\termdots}, colbacktitle=termbar, coltitle=termfg}
+\newtcbinputlisting{\pyfile}[2][]{termbox, listing style=darkpys, tightpad,
+  listing file={#2}, #1, title={\termdots}, colbacktitle=termbar,
+  coltitle=termfg}
+
+% ---- Step-by-step builds inside a tikzpicture ------------------------
+% \node[...,visible on=<2->] places the node on EVERY overlay but draws it
+% only from overlay 2. Placing it every time is the point: the bounding box
+% never changes, so the figure does not jump as the build advances. Use for
+% derivations, traces and anything the lecturer wants to reveal one step at
+% a time. Remember that each overlay is one more PDF page, and the video
+% pipeline maps one narration section per page.
+\tikzset{
+  invisible/.style={opacity=0},
+  visible on/.style={alt={#1{}{invisible}}},
+  alt/.code args={<#1>#2#3}{%
+    \alt<#1>{\pgfkeysalso{#2}}{\pgfkeysalso{#3}}%
+  },
+}
+
+% Auto-generate section outline slides
+\AtBeginSection[]{%
+    \begin{frame}{Outline}
+        \tableofcontents[currentsection]
+    \end{frame}%
+}
+
+% ---- Alfaisal University logo ----
+% File lives in common/ and is found via \graphicspath above.
+\newcommand{\alfaisallogo}[1][1.15cm]{\includegraphics[height=#1]{alfaisal_logo}}
+
+% Shown on the title page by beamer's default titlepage template.
+\titlegraphic{\vspace{-0.2cm}\alfaisallogo}
+
+% To put the logo on EVERY slide instead, uncomment the next line.
+% In Madrid it sits above the footer on the right; check for collisions.
+% \logo{\alfaisallogo[0.7cm]}
+
+% Common author / institute info
+\author[A.\ Koubaa]{Prof.\ Anis Koubaa}
+\institute[SE 444 -- Alfaisal University]{
+    SE 444: Introduction to Artificial Intelligence\\
+    College of Engineering, Alfaisal University
+}
+\date{Fall 2026}

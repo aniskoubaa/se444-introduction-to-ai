@@ -1,0 +1,164 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 1 --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 1 --- Male Section}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\end{tabular}
+\section*{\color{quizblue}Quiz Structure Overview}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Question type & Quantity & Marks each & Total\\\midrule
+Multiple Choice (MCQ) & 5 & 1 & 5\\
+Multiple Select (MSQ) & 5 & 1 & 5\\
+\midrule\textbf{Total} & \textbf{10} & & \textbf{10}\\\bottomrule
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item MCQ questions have exactly one correct answer.
+\item MSQ questions may have more than one correct answer; select every correct option.
+\item Each question carries one mark. The model answer follows each question.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MSQ (Accessible)}
+Which statements correctly distinguish artificial intelligence, machine learning, and deep learning? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Every AI agent must use machine learning because fixed rules, logic, planning, and search cannot support intelligent behavior without training examples.
+\item A route planner using explicit graph search is an AI system even when it does not learn its search rule from training data.
+\item Every deep-learning model is generative because deep learning and generative AI describe exactly the same set of computational systems and objectives.
+\item Deep learning is a family within machine learning, while machine learning is one family of methods within the broader field of AI.
+\item Supervised learning uses examples paired with target labels, whereas unsupervised learning searches for useful structure without supplied target labels in advance.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, D, E.} Search can be AI without learning; deep learning is nested within machine learning and AI; supervised learning uses labeled examples.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MCQ (Accessible)}
+Which statement most accurately distinguishes an agent function from an agent program?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The agent function must be stored as a complete lookup table, while the program merely displays selected rows to a human operator.
+\item The agent function maps percept histories to actions, while the agent program is finite code running on an architecture to compute that behavior.
+\item The agent function contains physical sensors and actuators, while the agent program describes only the external environment surrounding those devices.
+\item The agent function maps current percepts only, while the program always stores every percept received since the agent began operating.
+\item The agent function is the performance measure, while the agent program independently chooses which definition of success it wants to optimize.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} The agent function specifies the percept-history-to-action mapping, while the finite program computes behavior on a physical architecture.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ (Accessible)}
+A search problem specifies its initial state, available actions, transition model, and goal test, but gives no way to compare solution routes. Which component is missing?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The reached set is missing because it is a required part of every problem definition rather than an implementation choice within search algorithms.
+\item The frontier is missing because the problem itself must prescribe whether all future algorithms will use a queue, stack, or priority queue.
+\item The percept history is missing because every offline search problem must store the complete sensor sequence collected before defining its initial state.
+\item The utility function is missing because all search problems require probabilities over future states before any goal test can be evaluated correctly.
+\item The path-cost function is missing because it assigns a numerical cost to each path and permits comparison between different solutions reaching goals.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Without path cost, multiple goal-reaching paths cannot be compared for optimality. Frontier and reached structures belong to algorithm implementation.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MSQ (Medium)}
+A rescue robot chooses Enter or Wait. Collapse probability is 0.20. Scores are Enter: \ensuremath{-}40 if collapse, 15 otherwise; Wait: \ensuremath{-}10 if collapse, 6 otherwise. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Enter has expected performance 4 because multiplying each possible score by its probability gives \ensuremath{-}8 plus 12 for the two outcomes.
+\item Choosing Enter guarantees a successful rescue because a rational action always produces the best actual outcome rather than the best expected outcome.
+\item Wait has expected performance 3.2 because its probability-weighted outcomes contribute \ensuremath{-}2 and 5.2 before those values are added together correctly.
+\item Enter remains rational under every possible scoring system because changing outcome scores cannot change which action maximizes expected performance overall.
+\item Enter is rational under this stated model because its expected performance of 4 exceeds Wait's expected performance of 2.8 overall.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, E.} Enter scores 0.2(\ensuremath{-}40)+0.8(15)=4; Wait scores 0.2(\ensuremath{-}10)+0.8(6)=2.8, not 3.2; therefore Enter has greater expected performance.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ (Medium)}
+A maintenance robot cannot see doors beyond the next corner, but it has an accurate map and correct models of every action. How should its environment be classified?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item It is fully observable but unknown because possessing an accurate map prevents hidden state while action outcomes have not yet been experienced.
+\item It is fully observable and known because stored map information is equivalent to directly sensing every current door state beyond nearby corners.
+\item It is partially observable but known because current information is incomplete even though the relevant action and sensor models are available.
+\item Observability and knownness cannot differ because both terms measure whether the agent currently perceives every relevant property of the environment.
+\item It is partially observable and unknown because any hidden door automatically means the transition rules and sensor behavior are unavailable to the designer.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} The robot lacks complete current information but possesses the environment's action and sensor models, making it partially observable yet known.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MSQ (Medium)}
+Which statements about breadth-first search are correct? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item BFS remains cost-optimal whenever step costs are positive, even if their values differ, because positive costs preserve the ordering of depth levels.
+\item BFS is complete when the branching factor is finite because it eventually processes every depth preceding a goal located at finite depth.
+\item BFS is optimal when every step cost is equal because a shallowest solution then also has the smallest accumulated path cost.
+\item BFS uses a LIFO stack, which explains why it can store only one current path and its untried siblings during exploration.
+\item BFS requires space exponential in the shallowest goal depth because its frontier may retain an entire level of generated nodes.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, C, E.} BFS is complete with finite branching, optimal under equal step costs, and exponential in frontier space at the shallowest goal depth.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ (Critical Thinking)}
+A finite network contains cycles. An engineer wants DFS to terminate but also cites the tree-search space bound O(bm). Which assessment is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Adding a reached set guarantees termination on the finite network, but stored visited states change the relevant space requirement toward O(|S|).
+\item Keeping tree-search DFS guarantees termination because a finite state space prevents its search tree from containing infinitely repeated cyclic paths.
+\item Adding a reached set preserves the O(bm) tree-search bound because visited states never consume memory after their corresponding nodes are expanded.
+\item Replacing the stack with a FIFO queue preserves DFS behavior while eliminating cycles without storing any additional information about previously reached states.
+\item Removing parent pointers guarantees termination because cycles occur only when nodes retain references to the earlier nodes that generated them.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} A reached set prevents endless revisiting on a finite graph, but storing visited states changes the tree-search memory claim.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MSQ (Critical Thinking)}
+A water-distribution robot has limited battery, uncertain pipe conditions, and several repair sites with different values. Which design conclusions are justified?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A utility-based design can compare partial outcomes by combining repair value, energy use, risk, and outcome probabilities within expected utility.
+\item A simple reflex agent is necessarily optimal because uncertain outcomes eliminate any benefit from representing past observations or comparing future consequences.
+\item A purely goal-based design may be insufficient when no plan completes every repair because a binary goal cannot rank useful partial achievements.
+\item A model of hidden pipe conditions may support better decisions because the current percept alone does not reveal every relevant environmental state.
+\item A learning component is logically required before utility can be used, because designers cannot specify utilities or probabilities without prior autonomous experience.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, C, D.} Utility ranks trade-offs and partial outcomes; binary goals may not; an internal model helps when relevant pipe conditions are hidden.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ (Critical Thinking)}
+A uniform tree has branching factor 4 and a solution at depth 8. Using the lecture approximations, compare one-directional search with bidirectional search.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item One-directional search examines about 32,768 nodes, while bidirectional search examines about 256 nodes because only one of its frontiers requires expansion.
+\item Both approaches examine about 65,536 nodes because splitting depth between two searches changes memory usage but never changes exponential time complexity.
+\item One-directional search examines about 4,096 nodes, while bidirectional search examines about 1,024 nodes because both methods use depth six in this case.
+\item One-directional search examines about 65,536 nodes, while two depth-four searches examine about 512 nodes, before accounting for lower levels and constants.
+\item Bidirectional search examines about 131,072 nodes because it duplicates the complete depth-eight search once from the start and once from the goal.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} One-directional effort is approximately 4\textasciicircum{}8 = 65,536; two depth-four searches require approximately 2\ensuremath{\times}4\textasciicircum{}4 = 512.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MSQ (Critical Thinking)}
+UCS searches this directed graph: S\ensuremath{\to}A costs 4, S\ensuremath{\to}B costs 1, B\ensuremath{\to}A costs 1, A\ensuremath{\to}G costs 3, B\ensuremath{\to}C costs 6, and C\ensuremath{\to}G costs 1. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item UCS removes nodes in the order S, A, B, G because A was inserted before the cheaper alternative route through B was discovered.
+\item After S and B are removed, the path to A through B replaces the earlier path because its accumulated cost decreases from four to two.
+\item UCS must return S-B-C-G with cost eight because the first generated path to a state can never be replaced by a cheaper path.
+\item The returned path is S-B-A-G with total cost five, assuming the goal test occurs when G is removed from the priority queue.
+\item The removal sequence through the returned goal is S, B, A, G, since their best accumulated costs are zero, one, two, and five.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, D, E.} B produces a cheaper route to A, after which UCS removes nodes by costs 0,1,2,5 and returns S-B-A-G.}
+\medskip
+\end{document}

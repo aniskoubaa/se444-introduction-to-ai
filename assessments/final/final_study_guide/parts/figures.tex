@@ -1,0 +1,295 @@
+% ================================================================ INSTRUCTIONAL FIGURES
+% Colour code used in every figure:
+%   blue  = given information      green = chosen action / correct result
+%   evid  = evidence, conditioning red   = blocked path, eliminated choice, mistake
+% Every figure uses only the study guide's own scenarios (no exam scenario).
+
+\newcommand{\FigPoint}[1]{\par\smallskip{\centering\small\itshape #1\par}\smallskip}
+\tikzset{
+  st/.style={draw=blue!60,fill=light,rounded corners=2pt,align=left,font=\small,inner sep=4pt},
+  act/.style={-{Stealth[length=2.4mm]},thick,blue!70!black},
+  okarr/.style={-{Stealth[length=2.4mm]},very thick,resultgreen},
+  badarr/.style={-{Stealth[length=2.4mm]},thick,block,dashed},
+  sn/.style={draw=blue!70,circle,fill=light,minimum size=7mm,inner sep=1pt,font=\small},
+  obs/.style={sn,fill=evid!45,draw=evid},
+}
+
+% ---------------------------------------------------------------- F1: how Result changes a state
+\newcommand{\FigCoffeeStates}{%
+\begin{center}
+\begin{tikzpicture}
+\node[st,text width=27mm] (s0) {$s_0$\\ $\p{At}(\mathrm{Majlis})$\\ $\p{PotEmpty}$};
+\node[st,text width=27mm,right=30mm of s0] (s1) {$s_1$\\ \textcolor{resultgreen}{$\p{At}(\mathrm{Kitchen})$}\\ $\p{PotEmpty}$};
+\node[st,text width=27mm,right=30mm of s1] (s2) {$s_2$\\ $\p{At}(\mathrm{Kitchen})$\\ \textcolor{resultgreen}{$\p{PotFull}$}};
+\draw[act] (s0) -- node[above,font=\small,align=center]{$\p{Move}$\\(Majlis, Kitchen)} node[below,font=\small,align=center]{\textcolor{block}{$-\p{At}(\mathrm{Majlis})$}\\\textcolor{resultgreen}{$+\p{At}(\mathrm{Kitchen})$}} (s1);
+\draw[act] (s1) -- node[above,font=\small]{$\p{Fill}$} node[below,font=\small,align=center]{\textcolor{block}{$-\p{PotEmpty}$}\\\textcolor{resultgreen}{$+\p{PotFull}$}} (s2);
+\end{tikzpicture}
+\end{center}
+\FigPoint{Each action removes its delete list (red) and adds its add list (green). Every other fact is copied unchanged.}}
+
+% ---------------------------------------------------------------- F2: forward vs backward search
+\newcommand{\FigForwardBackward}{%
+\begin{center}
+\begin{minipage}[t]{0.47\linewidth}\centering
+{\small\bfseries Forward: start at $s_0$, try applicable actions}\par\smallskip
+\begin{tikzpicture}[node distance=12mm and 4mm]
+\node[st,text width=36mm] (s0) {$s_0$: $\p{At}(\mathrm{Majlis})$, $\p{PotEmpty}$};
+\node[st,text width=30mm,below left=12mm and -16mm of s0] (s1) {$\p{At}(\mathrm{Kitchen})$, $\p{PotEmpty}$};
+\node[draw=block,dashed,rounded corners=2pt,text width=27mm,align=left,font=\small,inner sep=4pt,below right=12mm and -16mm of s0] (x) {\textcolor{block}{$\p{Fill}$: needs $\p{At}(\mathrm{Kitchen})$}};
+\draw[okarr] (s0) -- node[left,font=\small]{$\p{Move}$} (s1);
+\draw[badarr] (s0) -- node[right,font=\small]{\textcolor{block}{not applicable}} (x);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\centering
+{\small\bfseries Backward: start at $G$, try relevant actions}\par\smallskip
+\begin{tikzpicture}
+\node[st,text width=44mm,fill=evid!12,draw=evid] (g) {$G$: $\p{Served}$, $\p{GuestHappy}$, $\p{At}(\mathrm{Majlis})$};
+\node[st,text width=28mm,below left=12mm and -20mm of g] (r1) {$\p{At}(\mathrm{Majlis})$, $\p{CoffeeReady}$};
+\node[st,text width=30mm,below right=12mm and -20mm of g] (r2) {$\p{Served}$, $\p{GuestHappy}$, $\p{At}(\mathrm{Kitchen})$};
+\draw[okarr] (g) -- node[left,font=\small]{$\p{Serve}$} (r1);
+\draw[okarr] (g) -- node[right,font=\small]{$\p{Move}(\mathrm{K},\mathrm{M})$} (r2);
+\end{tikzpicture}\par\smallskip
+{\small\textcolor{block}{$\p{Fill}$ adds no fact of $G$: not relevant.}}
+\end{minipage}
+\end{center}
+\FigPoint{Forward search checks preconditions against a full state. Backward search checks add lists against a goal set, and the plan is read in reverse.}}
+
+% ---------------------------------------------------------------- F3: sum and divide on the joint table
+\newcommand{\MetroHead}{ & \multicolumn{2}{c|}{$\p{crowd}$} & \multicolumn{2}{c}{$\neg\p{crowd}$}\\ & $\p{delay}$ & $\neg\p{delay}$ & $\p{delay}$ & $\neg\p{delay}$\\\hline}
+\newcommand{\FigJointTable}{%
+\begin{center}\small
+\begin{minipage}[t]{0.47\linewidth}\centering
+\textbf{Sum}: keep the \textcolor{evid}{\textbf{delay}} cells\par\smallskip
+\begin{tabular}{r|cc|cc}
+\MetroHead
+$\p{rain}$ & \cellcolor{evid!35}0.08 & 0.02 & \cellcolor{evid!35}0.06 & 0.04\\
+$\neg\p{rain}$ & \cellcolor{evid!35}0.06 & 0.14 & \cellcolor{evid!35}0.06 & 0.54\\
+\end{tabular}\par\smallskip
+$P(\p{delay})=0.08+0.06+0.06+0.06=0.26$
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}\centering
+\textbf{Divide}: \textcolor{resultgreen}{\textbf{rain and delay}} over all \textcolor{evid}{\textbf{delay}}\par\smallskip
+\begin{tabular}{r|cc|cc}
+\MetroHead
+$\p{rain}$ & \cellcolor{resultgreen!30}0.08 & 0.02 & \cellcolor{resultgreen!30}0.06 & 0.04\\
+$\neg\p{rain}$ & \cellcolor{evid!35}0.06 & 0.14 & \cellcolor{evid!35}0.06 & 0.54\\
+\end{tabular}\par\smallskip
+$P(\p{rain}\cond\p{delay})=\dfrac{\text{green}}{\text{green}+\text{orange}}=\dfrac{0.14}{0.26}$
+\end{minipage}
+\end{center}
+\FigPoint{Conditioning on \emph{delay} throws away the columns without delay. The divide step rescales what is left so that it adds to 1.}}
+
+% ---------------------------------------------------------------- F4: natural-frequency tree
+\newcommand{\FigFraudTree}{%
+\begin{center}
+\begin{tikzpicture}[
+  bx/.style={draw=blue!60,fill=light,rounded corners=2pt,inner sep=3pt,font=\small},
+  ev/.style={draw=evid,fill=evid!30,rounded corners=2pt,inner sep=3pt,font=\small},
+  lb/.style={font=\small,fill=white,inner sep=1pt}]
+\node[bx] (root) at (0,0) {10\,000 payments};
+\node[bx] (f) at (4,1.3) {200 fraud};
+\node[bx] (n) at (4,-1.3) {9\,800 normal};
+\node[ev] (fa) at (8,1.9) {190 alert};
+\node[bx] (fn) at (8,0.7) {10 no alert};
+\node[ev] (na) at (8,-0.7) {490 alert};
+\node[bx] (nn) at (8,-1.9) {9\,310 no alert};
+\draw[act] (root) -- node[lb,above left]{prior 2\%} (f);
+\draw[act] (root) -- node[lb,below left]{98\%} (n);
+\draw[act] (f) -- node[lb,above]{95\%} (fa);
+\draw[act] (f) -- node[lb,below]{5\%} (fn);
+\draw[act] (n) -- node[lb,above]{5\%} (na);
+\draw[act] (n) -- node[lb,below]{95\%} (nn);
+\node[draw=resultgreen,fill=resultgreen!10,rounded corners=2pt,align=center,font=\small,inner sep=4pt] (res) at (12.6,0.6) {only the alerts remain:\\$\dfrac{190}{190+490}=\mathbf{0.279}$};
+\draw[-{Stealth[length=2.4mm]},thick,evid] (fa.east) -- (res);
+\draw[-{Stealth[length=2.4mm]},thick,evid] (na.east) -- (res);
+\end{tikzpicture}
+\end{center}
+\FigPoint{The 5\% false-alarm branch acts on 9\,800 payments, so it produces more alerts (490) than the fraud branch (190). That is the base-rate effect.}}
+
+% ---------------------------------------------------------------- F5: chain, fork, collider
+\newcommand{\Triple}[5]{% #1 x, #2 y, #3 type (chain/fork/collider), #4 style of M, #5 verdict
+  \begin{scope}[shift={(#1,#2)}]
+  \ifx#3c
+    \node[sn] (a) at (0,0) {$A$}; \node[#4] (m) at (1.4,0) {$M$}; \node[sn] (b) at (2.8,0) {$B$};
+    \draw[bnarr] (a)--(m); \draw[bnarr] (m)--(b);
+  \fi
+  \ifx#3f
+    \node[sn] (a) at (0,-0.3) {$A$}; \node[#4] (m) at (1.4,0.45) {$M$}; \node[sn] (b) at (2.8,-0.3) {$B$};
+    \draw[bnarr] (m)--(a); \draw[bnarr] (m)--(b);
+  \fi
+  \ifx#3k
+    \node[sn] (a) at (0,0.45) {$A$}; \node[#4] (m) at (1.4,-0.3) {$M$}; \node[sn] (b) at (2.8,0.45) {$B$};
+    \draw[bnarr] (a)--(m); \draw[bnarr] (b)--(m);
+  \fi
+  \node[font=\small\bfseries] at (1.4,-0.95) {#5};
+  \end{scope}}
+\newcommand{\OPEN}{\textcolor{resultgreen}{open}}
+\newcommand{\BLOCKED}{\textcolor{block}{blocked}}
+\newcommand{\FigConnections}{%
+\begin{center}
+\begin{tikzpicture}
+\node[font=\small\bfseries,text=blue] at (1.4,1.25) {chain $A\to M\to B$};
+\node[font=\small\bfseries,text=blue] at (6.0,1.25) {fork $A\leftarrow M\to B$};
+\node[font=\small\bfseries,text=blue] at (10.6,1.25) {collider $A\to M\leftarrow B$};
+\node[font=\small,anchor=east,align=right] at (-0.5,0.1) {$M$ not\\observed};
+\node[font=\small,anchor=east,align=right] at (-0.5,-2.1) {$M$ \textcolor{evid}{\textbf{observed}}};
+\Triple{0}{0}{c}{sn}{\OPEN}  \Triple{4.6}{0}{f}{sn}{\OPEN}  \Triple{9.2}{0}{k}{sn}{\BLOCKED}
+\Triple{0}{-2.2}{c}{obs}{\BLOCKED} \Triple{4.6}{-2.2}{f}{obs}{\BLOCKED} \Triple{9.2}{-2.2}{k}{obs}{\OPEN}
+\draw[blue!20] (-2.4,-0.95-0.25) -- (12.4,-0.95-0.25);
+\end{tikzpicture}
+\end{center}
+\FigPoint{Chain and fork: observing the middle blocks. Collider: the opposite, and observing a descendant of $M$ also opens it.}}
+
+% ---------------------------------------------------------------- F6: d-separation on the late-for-class network
+% positions shared by F6 and F7
+\newcommand{\LateNodes}[6]{% styles for R W T O L Y
+  \node[#1] (R) at (1,2) {$R$}; \node[#2] (W) at (0,0.9) {$W$}; \node[#3] (T) at (2,0.9) {$T$};
+  \node[#4] (O) at (4,2) {$O$}; \node[#5] (L) at (3,-0.2) {$L$}; \node[#6] (Y) at (5,0.9) {$Y$};}
+\newcommand{\FigDsep}{%
+\begin{center}
+\begin{minipage}[t]{0.48\linewidth}\centering
+{\small\bfseries $W$ and $Y$ given $\{L\}$}\par\smallskip
+\begin{tikzpicture}
+\LateNodes{sn}{sn}{sn}{sn}{obs}{sn}
+\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (R)--(W);
+\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (R)--(T);
+\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (T)--(L);
+\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (O)--(L);
+\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (O)--(Y);
+\end{tikzpicture}\par\smallskip
+{\small $L$ is an observed collider: \OPEN.\\Every node lets the path through: \textbf{not d-separated}.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+{\small\bfseries $W$ and $Y$ given $\{L, R\}$}\par\smallskip
+\begin{tikzpicture}
+\LateNodes{obs,draw=block,line width=1.8pt}{sn}{sn}{sn}{obs}{sn}
+\draw[-{Stealth[length=2.4mm]},thick,block,dashed] (R)--(W);
+\draw[-{Stealth[length=2.4mm]},thick,block,dashed] (R)--(T);
+\draw[bnarr] (T)--(L); \draw[bnarr] (O)--(L); \draw[bnarr] (O)--(Y);
+\node[font=\small\bfseries,text=block,anchor=south] at (R.north) {blocked};
+\end{tikzpicture}\par\smallskip
+{\small $R$ is an observed fork: \BLOCKED.\\One blocked node blocks the path: \textbf{d-separated}.}
+\end{minipage}
+\end{center}
+\FigPoint{Walk along the path and test each middle node. One red node is enough to stop the whole path.}}
+
+% ---------------------------------------------------------------- F7: query, evidence, hidden, dropped
+\newcommand{\FigRoles}{%
+\begin{center}
+\begin{tikzpicture}
+\LateNodes{sn,dashed,draw=blue,thick}{sn,dotted,draw=gray,fill=gray!8,text=gray}{sn,dashed,draw=blue,thick}{sn,draw=resultgreen,line width=1.6pt}{obs}{sn,dotted,draw=gray,fill=gray!8,text=gray}
+\draw[bnarr] (R)--(T); \draw[bnarr] (T)--(L); \draw[bnarr] (O)--(L);
+\draw[-{Stealth[length=2.4mm]},gray,dotted,thick] (R)--(W); \draw[-{Stealth[length=2.4mm]},gray,dotted,thick] (O)--(Y);
+\begin{scope}[shift={(7.2,1.9)},font=\small]
+\node[sn,draw=resultgreen,line width=1.6pt,minimum size=5mm] at (0,0) {}; \node[anchor=west] at (0.4,0) {query $O$};
+\node[obs,minimum size=5mm] at (0,-0.7) {}; \node[anchor=west] at (0.4,-0.7) {evidence $L$ (observed)};
+\node[sn,dashed,draw=blue,thick,minimum size=5mm] at (0,-1.4) {}; \node[anchor=west] at (0.4,-1.4) {hidden $R$, $T$: sum over them};
+\node[sn,dotted,draw=gray,fill=gray!8,minimum size=5mm] at (0,-2.1) {}; \node[anchor=west] at (0.4,-2.1) {dropped $W$, $Y$: not ancestors};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+\FigPoint{Before any arithmetic, colour the graph: keep the query, the evidence and their ancestors; drop the rest.}}
+
+% ---------------------------------------------------------------- F8: explaining away in numbers
+\newcommand{\PBar}[4]{% y, value, colour, label
+  \node[anchor=east,font=\small] at (0,#1) {#4};
+  \fill[#3] (0,#1-0.2) rectangle (#2,#1+0.2);
+  \node[anchor=west,font=\small] at (#2,#1) {#2};}
+\newcommand{\FigExplainAway}{%
+\begin{center}
+\begin{tikzpicture}[x=10cm,y=0.75cm]
+\PBar{3}{0.1}{blue!55}{prior $P(o)$}
+\PBar{2}{0.281}{evid!80}{late: $P(o\cond l)$}
+\PBar{1}{0.167}{block!75}{late, jam: $P(o\cond l,t)$}
+\PBar{0}{0.609}{resultgreen!80}{late, no jam: $P(o\cond l,\neg t)$}
+\draw[gray] (0,-0.5) -- (0,3.5);
+\end{tikzpicture}
+\end{center}
+\FigPoint{Lateness raises the belief in oversleeping. A traffic jam then explains the lateness and pulls it down; no jam pushes it up.}}
+
+% ---------------------------------------------------------------- F9: the rider MDP as a graph
+\newcommand{\FigRiderMDP}{%
+\begin{center}
+\begin{tikzpicture}[lbl/.style={font=\small,fill=white,inner sep=1.5pt}]
+\node[sn,minimum size=11mm,font=\normalsize] (F) at (0,0) {$F$};
+\node[sn,minimum size=11mm,font=\normalsize] (T) at (6,0) {$T$};
+\draw[act] (F) to[bend left=18] node[lbl,above]{Work: prob.\ 0.5, reward $+10$} (T);
+\draw[act] (T) to[bend left=18] node[lbl,below]{Rest: prob.\ 1, reward 0} (F);
+\draw[act] (F) to[out=120,in=60,looseness=6] node[lbl,above]{Work: 0.5, $+10$} (F);
+\draw[act] (F) to[out=210,in=150,looseness=6] node[lbl,left]{Rest: 1, 0} (F);
+\draw[act] (T) to[out=30,in=-30,looseness=6] node[lbl,right]{Work: 1, $+4$} (T);
+\end{tikzpicture}
+\end{center}
+\FigPoint{Draw the MDP first: one circle per state, one arrow per outcome, labelled with its probability and reward.}}
+
+% ---------------------------------------------------------------- F10: value iteration snapshots (rider)
+\newcommand{\RiderRound}[5]{% title, V(F), V(T), arrow code, note
+  \begin{minipage}[t]{0.31\linewidth}\centering
+  {\small\bfseries #1}\par\smallskip
+  \begin{tikzpicture}
+  \useasboundingbox (-0.7,-0.95) rectangle (3.1,1.75);
+  \node[sn,minimum size=9mm] (F) at (0,0) {$F$}; \node[sn,minimum size=9mm] (T) at (2.4,0) {$T$};
+  \node[font=\small,below=1mm of F] {$V=#2$}; \node[font=\small,below=1mm of T] {$V=#3$};
+  #4
+  \end{tikzpicture}\par
+  {\small #5}
+  \end{minipage}}
+\newcommand{\FigRiderRounds}{%
+\begin{center}
+\RiderRound{Round 0}{0}{0}{\path (T) ++(0,0.9) node{};}{no choice yet}\hfill
+\RiderRound{Round 1}{10}{4}{\draw[-{Stealth[length=2.4mm]},very thick,block] (T) to[out=60,in=120,looseness=6] node[above,font=\small]{Work} (T);}{in $T$: Work, $4>0$\\\textcolor{block}{looks one hour ahead}}\hfill
+\RiderRound{Round 2}{15.6}{8}{\draw[-{Stealth[length=2.4mm]},very thick,resultgreen] (T) to[bend right=35] node[above,font=\small]{Rest} (F);}{in $T$: Rest, $8>7.2$\\\textcolor{resultgreen}{sees the fresh hour}}
+\end{center}
+\FigPoint{Each round lets the values see one more step into the future. The choice in $T$ flips once the value of being Fresh reaches $T$.}}
+
+% ---------------------------------------------------------------- F11: value propagation along a chain (answer 6.1)
+\newcommand{\FigJobChain}{%
+\begin{center}
+\begin{tikzpicture}[cell/.style={draw=blue!50,fill=light,rounded corners=2pt,minimum width=24mm,minimum height=7mm,font=\small},
+  new/.style={cell,draw=resultgreen,fill=resultgreen!15,line width=1pt}]
+\foreach \x/\n in {0/A,3.2/B,6.4/C} \node[font=\small\bfseries] at (\x,0.75) {stage $\n$};
+\node[font=\small,anchor=east] at (-1.6,0) {round 1}; \node[font=\small,anchor=east] at (-1.6,-1.1) {round 2}; \node[font=\small,anchor=east] at (-1.6,-2.2) {round 3};
+\node[cell] (a1) at (0,0) {2, Exit}; \node[cell] (b1) at (3.2,0) {3, Exit}; \node[new] (c1) at (6.4,0) {7};
+\node[cell] (a2) at (0,-1.1) {2, Exit}; \node[new] (b2) at (3.2,-1.1) {5.3, Go}; \node[cell] (c2) at (6.4,-1.1) {7};
+\node[new] (a3) at (0,-2.2) {3.77, Go}; \node[cell] (b3) at (3.2,-2.2) {5.3, Go}; \node[cell] (c3) at (6.4,-2.2) {7};
+\draw[-{Stealth[length=2.4mm]},thick,resultgreen,dashed] (c1.south west) -- (b2.north east);
+\draw[-{Stealth[length=2.4mm]},thick,resultgreen,dashed] (b2.south west) -- (a3.north east);
+\end{tikzpicture}
+\end{center}
+\FigPoint{The final reward reaches one more stage back in each round (green). Stage $A$, two steps from $C$, is right only in round 3.}}
+
+% ---------------------------------------------------------------- F12: payoff matrix with best responses marked
+\newcommand{\ra}[1]{\tikz[baseline=(n.base)]\node[draw=blue,circle,inner sep=.6pt,minimum size=4.8mm,line width=.8pt] (n) {\pr{#1}};}
+\newcommand{\cb}[1]{\tikz[baseline=(n.base)]\node[draw=amber,circle,inner sep=.6pt,minimum size=4.8mm,line width=.8pt] (n) {\pc{#1}};}
+\newcommand{\cpay}[2]{$($#1$,\ $#2$)$}
+\newcommand{\FigClinicsMarked}{%
+\begin{center}\renewcommand{\arraystretch}{1.7}
+\begin{tabular}{r|c|c|c|}
+\multicolumn{1}{r}{A $\downarrow$ \quad B $\rightarrow$} & \multicolumn{1}{c}{Morning} & \multicolumn{1}{c}{Evening} & \multicolumn{1}{c}{Night}\\\cline{2-4}
+Morning & \cpay{\pr{2}}{\pc{2}} & \nash\cpay{\ra{5}}{\cb{4}} & \cpay{\ra{4}}{\pc{1}}\\\cline{2-4}
+Evening & \nash\cpay{\ra{4}}{\cb{5}} & \cpay{\pr{1}}{\pc{1}} & \cpay{\pr{3}}{\pc{2}}\\\cline{2-4}
+\multicolumn{1}{r|}{\textcolor{block}{Night}} & \cellcolor{block!8}\cpay{\pr{1}}{\cb{3}} & \cellcolor{block!8}\cpay{\pr{2}}{\cb{3}} & \cellcolor{block!8}\cpay{\pr{0}}{\pc{0}}\\\cline{2-4}
+\end{tabular}
+\end{center}
+\FigPoint{Blue circles: A's best response in each column. Orange circles: B's best response in each row (ties both circled). Green cells have both circles. A's dominated row (red) has no blue circle.}}
+
+% ---------------------------------------------------------------- F13: mixed strategy as crossing lines
+\newcommand{\FigMixedLines}{%
+\begin{center}
+\begin{tikzpicture}[x=7cm,y=0.75cm]
+\fill[blue!6] (0,0) rectangle (2/3,5.6); \fill[evid!8] (2/3,0) rectangle (1,5.6);
+\draw[-{Stealth[length=2mm]}] (0,0) -- (1.1,0) node[right,font=\small]{$q$ = P(B plays TV)};
+\draw[-{Stealth[length=2mm]}] (0,0) -- (0,6) node[above,font=\small]{A's expected share};
+\foreach \y in {1,...,5} \draw (0,\y) -- (-0.015,\y) node[left,font=\small]{\y};
+\foreach \x/\l in {0/0,1/1} \draw (\x,0) -- (\x,-0.12) node[below,font=\small]{\l};
+\draw (2/3,0) -- (2/3,-0.12) node[below,font=\small]{$2/3$};
+\draw[blue,very thick] (0,5) -- (1,2) node[right,font=\small]{TV: $5-3q$};
+\draw[evid,very thick] (0,1) -- (1,4) node[right,font=\small]{Online: $1+3q$};
+\draw[resultgreen,dashed] (2/3,0) -- (2/3,3) -- (0,3);
+\fill[resultgreen] (2/3,3) circle (2.5pt);
+\node[font=\small,text=resultgreen,anchor=west,fill=white,inner sep=1.5pt] at (0.69,0.55) {crossing: $q=2/3$, value 3};
+\node[font=\small,text=blue] at (0.3,5.3) {A prefers TV};
+\node[font=\small,text=evid!80!black] at (0.85,5.3) {A prefers Online};
+\end{tikzpicture}
+\end{center}
+\FigPoint{Away from the crossing, A has one clear best reply and B could exploit it. Only at $q=2/3$ is A indifferent, so A has no reason to change its mix.}}

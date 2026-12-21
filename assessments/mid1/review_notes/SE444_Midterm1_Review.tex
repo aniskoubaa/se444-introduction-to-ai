@@ -1,0 +1,580 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,mdframed,fancyhdr,lastpage,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\definecolor{blue}{HTML}{183477}
+\definecolor{resultgreen}{HTML}{176447}
+\definecolor{caution}{HTML}{8A3B12}\definecolor{light}{HTML}{F3F7FC}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\headheight}{14pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small SE444 --- Midterm 1 Review}\fancyhead[R]{\small Fall 2026}\fancyfoot[C]{\thepage\ of \pageref{LastPage}}
+\newmdenv[backgroundcolor=light,linecolor=blue!40,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=7pt,innerbottommargin=7pt,skipabove=6pt,skipbelow=6pt]{worked}
+\newcommand{\source}[2]{\textit{Lecture connection: }\href{run:../../../lectures/#1}{#2}.}
+\newcommand{\Key}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{resultgreen}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{caution}{\textbf{#1}}}
+\begin{document}
+\begin{center}{\Large\bfseries Alfaisal University}\\[5pt]{\LARGE\bfseries SE444 Midterm 1 Review Notes}\\[5pt]{\large Concepts, practice questions, and systematic solutions}\end{center}
+\textbf{Coverage:} Introduction to AI; Foundations of AI Agents; Uninformed Search; Informed Search and A*; Local Search. Genetic algorithms and game theory are outside this review.
+
+\textbf{How to study.} Review the summaries, then attempt each practice question before reading the worked solution. Finish with the independent practice set. Write short explanations that connect your answer to the task. The exercises use new scenarios, graphs, and values; they practise general skills and do not predict exam questions. The slides remain the full reference.
+\setcounter{tocdepth}{1}
+\subsection*{How to write an exam answer}
+Answer each part under its label: \textbf{Question (a)}, \textbf{Question (b)}, and so on. Short sentences, tables, formulas, and labelled diagrams are useful. For a calculation, write the formula, substitute the values, and state the result. For a decision, state your answer and give the reason. Define any symbols you introduce. A long paragraph is usually unnecessary.
+
+The ``What to include for full credit'' guidance describes a complete answer to each practice question. In the exam, follow the exact question and marking instructions. A correct formula without the requested explanation may not earn all the marks. For MCQ and MSQ, enter the answer letters as instructed. \Key{MSQ scoring:} the exact set of correct letters earns 1 point, one selection error (a missing correct letter or an extra wrong letter) earns 0.5, and two or more errors earn 0.
+
+\tableofcontents
+\newpage
+\section{Introduction to AI}
+\source{L01_introduction_to_ai/SE444_L01_introduction_to_ai.pdf}{L01 --- Introduction to AI}
+
+AI studies systems that perform tasks requiring reasoning, learning, perception, and decision making. Begin with the task and a measurable definition of success.
+\subsection{Four views and important distinctions}
+\begin{tabularx}{\linewidth}{@{}p{35mm}X@{}}\toprule
+View & Main question\\\midrule
+Thinking humanly & Does the thinking process match human thinking?\\
+Acting humanly & Does behaviour you can observe resemble human behaviour?\\
+Thinking rationally & Does reasoning follow valid inference rules?\\
+Acting rationally & Does the action maximize expected performance given available information?\\\bottomrule
+\end{tabularx}
+\begin{itemize}
+\item The Turing test examines human-like conversational behaviour. Success does not establish correctness, safety, or ability in every task.
+\item \textbf{Narrow AI} targets limited tasks; \textbf{AGI} refers to broad general capability. Success in one application does not establish AGI.
+\item Machine learning is part of AI; deep learning is part of machine learning. Search and rule-based reasoning can be AI without learning from data.
+\item \textbf{Supervised learning:} labelled input--output examples. \textbf{Unsupervised learning:} structure without target labels. \textbf{Reinforcement learning:} action choices learned through interaction and rewards.
+\item AI draws on mathematics, computer science, psychology, neuroscience, philosophy, economics, and control. Progress depends on representations, methods, data, and computing. Limited data and unsupported assumptions can still cause failure.
+\end{itemize}
+\subsection{A systematic engineering method}
+\begin{enumerate}
+\item Define the decision and its desired outcome.
+\item Identify inputs, possible actions, and relevant state.
+\item Define measurable performance.
+\item Choose a method that fits the task and resources.
+\item Evaluate cases that reflect the real task, errors, and new types of input.
+\end{enumerate}
+\textbf{Practice 1.} A system predicts pump failures using records labelled ``failed'' or ``did not fail.'' (a) Identify the learning paradigm. (b) Does one successful demonstration establish reliability?
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), inspect the training information: are target labels supplied, is only structure sought, or are actions learned from rewards? Match that evidence to a learning paradigm.
+\item For question (b), distinguish a single successful case from representative evaluation. Identify errors and operating conditions that would need checking.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):} Supervised learning, because training records include target labels.\par
+\textbf{Question (b):} No. Evaluate new records that reflect real operating conditions, missed failures, false alarms, and different operating conditions. Explain why the tests cover the real task.
+
+\Key{What to include for full credit.} Question (a): name the learning type and identify the evidence in the training data. Question (b): state your conclusion and explain what further evaluation is needed.
+\end{worked}
+
+\section{Agents, PEAS, and utility functions}
+\source{L02_intelligent_agents/SE444_L02_intelligent_agents.pdf}{L02 --- Intelligent Agents}
+\subsection{Vocabulary and rationality}
+An agent receives \textbf{percepts} through sensors and acts through actuators. A percept sequence is its observation history. The \textbf{agent function} maps percept sequences to actions; the \textbf{agent program} implements that function on an architecture.
+
+A rational agent selects an action expected to maximize its performance measure using available knowledge and percept history. Rationality does not mean knowing everything or always obtaining a good outcome. Gathering useful information can be rational even without an immediate reward.
+\subsection{PEAS: define the task}
+\begin{tabularx}{\linewidth}{@{}p{35mm}X@{}}\toprule
+Component & What belongs here\\\midrule
+P: Performance & Measurable outcomes defining success.\\
+E: Environment & External objects and conditions.\\
+A: Actuators & Mechanisms changing the environment or producing output.\\
+S: Sensors & Sources of observations used to choose actions.\\\bottomrule
+\end{tabularx}
+A camera is a sensor; a motor is an actuator; a room is part of the environment; a damage count is a performance metric. An algorithm is a method, rather than a PEAS component.
+\subsection{Environment classification}
+\begin{tabularx}{\linewidth}{@{}p{50mm}X@{}}\toprule
+Property & Question to ask\\\midrule
+Fully / partially observable & Can observations reveal all relevant current-state information?\\
+Deterministic / stochastic & Does state and action determine the next state, or is there uncertainty?\\
+Episodic / sequential & Are decisions independent, or do they affect later decisions?\\
+Static / dynamic & Does the world change while the agent decides?\\
+Discrete / continuous & Are quantities represented by distinct values or continuous values?\\
+Single / multi-agent & Do other agents affect the task?\\
+Known / unknown & Does the agent know the transition and observation rules?\\\bottomrule
+\end{tabularx}
+\Key{Knownness means knowing the rules; observability means being able to observe the state.} They are different. In a semidynamic environment, the world stays unchanged while the agent decides but the score changes with time. Give assumptions if the scenario leaves a property unspecified.
+\subsection{Agent designs and representations}
+\begin{itemize}
+\item \textbf{Simple reflex:} condition--action rules using the current percept.
+\item \textbf{Model-based reflex:} internal state and a model retain relevant unobserved information.
+\item \textbf{Goal-based:} considers actions that reach a goal, often using search.
+\item \textbf{Utility-based:} compares desirability, trade-offs, and expected outcomes.
+\item \textbf{Learning agent:} improves from experience. Components: performance element, learning element, critic, problem generator. Learning can improve other agent designs.
+\end{itemize}
+Atomic states use single labels with no internal variables shown. Factored states use variables and values. Structured representations describe objects and relationships.
+\subsection{How to write a utility function}
+\begin{enumerate}
+\item Identify desirable and undesirable outcomes.
+\item Define measurable variables, including units or ranges.
+\item State the direction: maximize utility or minimize cost/penalty.
+\item Choose signs that reward good outcomes and penalize harmful outcomes.
+\item Explain positive weights, scaling terms to suitable ranges, and hard constraints.
+\item Test the expression with one variable changing and all others fixed.
+\end{enumerate}
+\Key{Different utility functions can be correct if justified.} \Caution{A finite penalty discourages an outcome; it does not automatically forbid it.} Hard requirements may need constraints.
+
+\textbf{Practice 2: greenhouse controller.} A controller chooses watering actions. Each day, $H$ is hours when soil moisture is in its target range ($0\le H\le24$), $W$ is water used in litres, and $F$ is overflow incidents. The controller reads soil sensors and opens valves.
+\begin{enumerate}[label=(\alph*)]
+\item Write and justify a utility rewarding moisture control and penalizing water use and overflow. Different functions can be correct.
+\item Name an environment item, sensor, and actuator; explain the sensor's role.
+\end{enumerate}
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), list which variables should increase and which should decrease. Choose a maximized score, assign signs, define positive weights, and test each variable separately. Explain whether overflow is discouraged or forbidden; use a constraint if it is forbidden.
+\item For question (b), separate the external world, incoming observations, and outgoing actions. Select one item for each requested PEAS component. Explain how the observation helps the agent decide.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a), step 1: choose directions.} Increase $H$; decrease $W,F$.\par
+\textbf{Step 2: combine terms.}
+\[
+U_1=aH/24-bW/W_0-cF,\qquad a,b,c>0,\quad W_0>0.
+\]
+$W_0$ is a reference water volume in litres. The ratios put the quantities on reference scales. The weights express priorities. Positive $a$ rewards moisture control, while positive $b,c$ penalize water and overflow.\par
+\textbf{Step 3: test it.} Increasing $H$ increases utility; increasing $W$ or $F$ decreases it, with other terms fixed.\par
+\textbf{Other valid formulations:} $U_2=\alpha H-\beta W-\gamma F$ with positive weights accounting for units; or maximize $H/24-bW/W_0$ subject to $F=0$ when overflow is forbidden. Explain your choice. A constraint is stricter than a finite penalty.\par
+\textbf{Question (b):} Soil and plants belong to the environment. A soil-moisture sensor provides information for watering decisions. A controlled valve changes water flow and is an actuator.
+
+\Key{What to include for full credit.} Question (a): give a formula, state that it is maximized, define any new symbols or weights, and explain each reward and penalty. Question (b): name each requested PEAS item and explain the sensor's role.
+\end{worked}
+\Caution{Common errors:} undefined symbols, wrong penalty sign, no stated direction, unexplained weights, or omitting a required outcome.
+
+\section{Uninformed search}
+\source{L03_search_algorithms/SE444_L03a_uninformed_search.pdf}{L03a --- Uninformed Search}
+\subsection{Problem formulation and tracking states and paths}
+Specify an initial state, actions, transition model, goal test, and action costs. A solution is a path to a goal; its cost sums edge costs.
+
+A \textbf{state} describes a situation. A \textbf{node} also records a path, parent, depth, and accumulated cost. Different nodes may represent the same state. The \textbf{frontier} holds nodes waiting to be processed; a \textbf{reached set} records discovered states. Graph search manages repeats; tree search can represent the same state through multiple paths.
+
+Updating a frontier entry differs from reopening an expanded state. Follow the specified duplicate, goal, and tie rules. \Caution{Goal detection on generation can return a costly solution too early in UCS or A*.}
+\subsection{Algorithm comparison}
+\begin{tabularx}{\linewidth}{@{}p{22mm}p{33mm}X@{}}\toprule
+Method & Selects & Properties and assumptions\\\midrule
+BFS & FIFO; shallowest & Complete with a finite branching factor and a finite-depth goal. Least-cost optimal with equal positive step costs.\\
+DFS & LIFO; deepest & Small tree-search memory; may follow an infinite branch; generally not optimal.\\
+DLS & DFS with limit $\ell$ & Can miss deeper goals. A cutoff means the limit prevented further search; failure means no solution in the searched possibilities.\\
+IDS & DLS at $0,1,2,\ldots$ & Complete under a finite branching factor with a finite-depth goal; optimal for equal positive step costs.\\
+UCS & Minimum $g$ & Complete and least-cost optimal under standard duplicate handling and costs bounded below by $\varepsilon>0$.\\
+Bidirectional & Both endpoints & Requires reverse search and intersection checks; two BFS searches can reduce depth to roughly $d/2$.\\\bottomrule
+\end{tabularx}
+Completeness means finding a solution when one exists under stated assumptions. Optimality means returning a minimum-cost solution. A finite graph with repeat detection can make graph DFS complete even though unrestricted tree DFS need not be.
+\subsection{Time and space}
+$b$: branching factor; $d$: shallowest goal depth; $m$: maximum depth; $\ell$: depth limit; $C^*$: optimal path cost; $\varepsilon$: positive lower bound on step costs.
+\begin{center}\begin{tabular}{@{}lll@{}}\toprule
+Method & Time & Space\\\midrule
+BFS & $O(b^d)$ & $O(b^d)$\\
+DFS & $O(b^m)$ & $O(bm)$\\
+DLS & $O(b^\ell)$ & $O(b\ell)$\\
+IDS & $O(b^d)$ & $O(bd)$\\
+UCS & $O(b^{1+\lfloor C^*/\varepsilon\rfloor})$ & same bound\\
+Bidirectional BFS & $O(b^{d/2})$ & $O(b^{d/2})$\\\bottomrule
+\end{tabular}\end{center}
+These follow the lecture's tree-search model. BFS stores a whole level; DFS stores a path and untried siblings. A graph-search reached set adds memory proportional to recorded states. Big-O gives growth, rather than an exact stored-entry count. Bidirectional bounds assume suitable reverse search and efficient intersection checks.
+\subsection{Practice 3: BFS and UCS}
+Start $R$, goal $Z$. Only these directed edges exist:
+\[
+R\to P:3,\quad R\to Q:2,\quad P\to V:2,\quad P\to Z:9,
+\]
+\[
+Q\to P:2,\quad Q\to V:6,\quad V\to Z:3.
+\]
+Test the goal on removal. Generate successors alphabetically. BFS keeps first paths. UCS keeps cheapest frontier paths, breaks cost ties alphabetically, and never expands a state twice.
+\begin{enumerate}[label=(\alph*)]
+\item Record BFS removal order, path, and cost.
+\item Record UCS removal order, frontier improvements, path, and cost.
+\item Explain the difference between the returned solutions.
+\end{enumerate}
+\Key{Step 1: draw the graph before calculating.} Draw one circle for each state. For each listed edge, draw an arrow in its stated direction and write its cost beside it. Mark the start $R$ and goal $Z$. Check that all seven edges appear, with no extra arrows.
+\begin{center}
+\begin{tikzpicture}[>=Stealth,every node/.style={font=\small},state/.style={circle,draw=blue,fill=light,minimum size=9mm},cost/.style={fill=white,inner sep=2pt}]
+\node[state,label=left:{start}] (R) at (0,0) {$R$};
+\node[state] (P) at (3,1) {$P$};
+\node[state] (Q) at (3,-1) {$Q$};
+\node[state] (V) at (6,0) {$V$};
+\node[state,double,label=right:{goal}] (Z) at (9,0) {$Z$};
+\draw[->] (R) -- node[cost,above] {3} (P);
+\draw[->] (R) -- node[cost,below] {2} (Q);
+\draw[->] (Q) -- node[cost,left] {2} (P);
+\draw[->] (P) -- node[cost,above] {2} (V);
+\draw[->] (Q) -- node[cost,below] {6} (V);
+\draw[->] (V) -- node[cost,above] {3} (Z);
+\draw[->] (P) to[bend left=30] node[cost,above] {9} (Z);
+\end{tikzpicture}
+\end{center}
+\textbf{Read the picture:} $R$ has successors $P$ and $Q$. The arrow $Q\to P$ permits travel from $Q$ to $P$, not the reverse. There are both a direct edge $P\to Z$ and a route $P\to V\to Z$. Their costs differ. The positions of circles on the page do not represent costs or determine processing order.
+
+\Key{Step 2: trace the algorithm.} Make a frontier table. Remove one entry, test the goal, generate successors, apply duplicate rules, and record parent changes. Use the graph to check outgoing edges. BFS uses a FIFO queue; UCS selects the smallest accumulated cost.
+
+\Key{Step 3: check the result.} Follow final parent pointers to find the path. Add its edge costs from the graph, then explain the difference between the BFS and UCS results.
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), use the drawn graph and a FIFO queue. Keep first parents; record removal order, then find the path and add its costs.
+\item For question (b), order entries by accumulated cost. Compare every proposed path with the stored cost; record each improvement and parent change before finding the solution.
+\item For question (c), compare both the number of edges and the total cost. Use the selection rule of each algorithm to explain the difference.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a): BFS.} Next removal appears first in each frontier.
+\begin{center}\begin{tabular}{@{}ll@{}}\toprule
+Removed & Frontier afterwards\\\midrule
+$R$ & $[P,Q]$\\
+$P$ & $[Q,V,Z]$\\
+$Q$ & $[V,Z]$; successors already discovered\\
+$V$ & $[Z]$; goal already discovered\\
+$Z$ & stop\\\bottomrule
+\end{tabular}\end{center}
+\Result{Order $R,P,Q,V,Z$; path $R\to P\to Z$; cost $3+9=12$.}\par
+\textbf{Question (b): UCS.} Entries show accumulated cost.
+\begin{center}\begin{tabular}{@{}ll@{}}\toprule
+Removed & Frontier afterwards\\\midrule
+$R(0)$ & $Q(2),P(3)$\\
+$Q(2)$ & $P(3),V(8)$; proposed $P(4)$ is worse\\
+$P(3)$ & $V(5),Z(12)$; improve $V:8\to5$\\
+$V(5)$ & $Z(8)$; improve $Z:12\to8$\\
+$Z(8)$ & stop\\\bottomrule
+\end{tabular}\end{center}
+\Result{Order $R,Q,P,V,Z$; path $R\to P\to V\to Z$; cost $3+2+3=8$.}\par
+\textbf{Question (c):} \Key{BFS prefers fewer edges; UCS prefers smaller total cost.} With unequal costs, a longer path can be cheaper.
+
+\Key{What to include for full credit.} Question (a): write the BFS removal order, path, and cost calculation. Question (b): write the UCS order, each cheaper-path update, final path, and cost. Question (c): explain the difference using depth and total cost.
+\end{worked}
+\textbf{Practice 4: memory reasoning.} A tree has $b=4,d=6,m=10$. (a) Give BFS and DFS space expressions. (b) Explain their growth. (c) Suggest a search method with small memory and shallowest-solution guarantees when costs are equal.
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), identify which symbol represents branching, goal depth, and maximum depth. Select the space bound for each method, then substitute the given values.
+\item For question (b), keep the branching factor fixed and ask how the bound changes as depth grows. Explain what the algorithm stores.
+\item For question (c), list both requirements: low memory and a shallowest solution. Compare methods against both requirements and state the assumptions behind the guarantee.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):} BFS $O(4^6)$; tree DFS $O(4\cdot10)$. These illustrate bounds, not exact memory counts.\par
+\textbf{Question (b):} For fixed $b>1$, BFS's $b^d$ grows exponentially in $d$; DFS's $bm$ grows linearly in $m$.\par
+\textbf{Question (c):} IDS uses $O(bd)$ memory and keeps completeness and optimality under a finite branching factor and equal positive step costs. Plain DFS has weaker guarantees.
+
+\Key{What to include for full credit.} Question (a): give the general space bounds and substitute the values. Question (b): explain what each algorithm stores and how memory grows. Question (c): name a suitable method and state the assumptions for its guarantee.
+\end{worked}
+
+\section{Informed search and A*}
+\source{L03_search_algorithms/SE444_L03b_informed_search.pdf}{L03b --- Informed Search}
+\subsection{Separate cost, estimate, and priority}
+\[
+g(n)=\text{cost already paid},\quad h(n)=\text{estimated remaining cost},\quad f(n)=g(n)+h(n).
+\]
+UCS selects minimum $g$; Greedy best-first selects minimum $h$; A* selects minimum $g+h$. $h^*(n)$ is the actual cheapest remaining cost, used to check estimates.
+\begin{itemize}
+\item \Key{Admissibility:} $h(n)\le h^*(n)$ at every state; use $h(G)=0$ and the usual nonnegative heuristic convention.
+\item \Key{Consistency:} $h(u)\le c(u,v)+h(v)$ on every edge. With $h(G)=0$, consistency implies admissibility. The reverse implication need not hold.
+\item Admissibility supports A* tree-search optimality under standard assumptions. For graph search without reopening, consistency provides the standard guarantee. An inconsistent admissible heuristic may require reopening expanded states.
+\item $h\equiv0$ makes A* equivalent to UCS. Overestimates can delay a cheap route until after an expensive goal is accepted.
+\end{itemize}
+\subsection{Other important lecture concepts}
+\textbf{Relaxation:} remove constraints and solve the easier problem; its optimal cost can provide a lower bound. Straight-line distance and suitable sliding-tile Manhattan distance are examples of admissible estimates.
+
+\textbf{Dominance:} if admissible $h_2\ge h_1$ everywhere, $h_2$ is more informative. It generally reduces search, though ties, implementation, and the work of computing the heuristic matter.
+
+\textbf{Effective branching factor $b^*$:} summarize effort using $N+1=1+b^*+\cdots+(b^*)^d$ when $N$ excludes the root. If the node count includes the root, use that count on the left. Smaller $b^*$ indicates less search effort under this measure.
+
+\textbf{Memory-bounded methods:} IDA* repeats depth-first searches with increasing $f$ thresholds. RBFS recursively explores the best option while tracking alternatives. SMA* uses limited available memory and removes less promising nodes when full. These methods trade stored information against repeated work; A* itself can require exponential memory.
+\subsection{Practice 5: A* and Greedy}
+Use Practice 3's graph and rules with $h(R)=6,h(P)=4,h(Q)=5,h(V)=3,h(Z)=0$.
+\begin{enumerate}[label=(\alph*)]
+\item Trace A*: record removed-state $(g,h,f)$ and improved frontier entries.
+\item Give A*'s path and cost.
+\item Give Greedy's path and cost.
+\end{enumerate}
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), use the graph from Practice 3. Create columns for state, parent, $g,h,f$. Start with $g=0$; select minimum $f$, apply ties, and test the goal on removal. For each successor, calculate its proposed $g$ and update its parent and priority if cheaper.
+\item For question (b), follow final parents from the goal to the start, reverse the sequence, and sum edge costs. Check the sum against the goal's final $g$.
+\item For question (c), restart with the same graph and choose by $h$ alone. Retain the stated duplicate rules; find and cost this separate path. Do not reuse A*'s selection order.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):}
+\begin{center}\begin{tabular}{@{}lrrrl@{}}\toprule
+Removed & $g$ & $h$ & $f$ & Important change\\\midrule
+$R$&0&6&6& create $P(3,4,7),Q(2,5,7)$\\
+$P$&3&4&7& create $V(5,3,8),Z(12,0,12)$\\
+$Q$&2&5&7& proposed $V$ cost 8 is worse than 5\\
+$V$&5&3&8& improve $Z:12\to8$\\
+$Z$&8&0&8& stop\\\bottomrule
+\end{tabular}\end{center}
+$P$ precedes $Q$ by alphabetical tie-breaking.\par
+\textbf{Question (b):} \Result{$R\to P\to V\to Z$, cost 8.}\par
+\textbf{Question (c):} Greedy chooses $P$ ($4<5$), then $Z$ ($0<3$). \Result{It returns $R\to P\to Z$, cost 12.} Selecting by $h$ ignores the expensive edge to the goal.
+
+\Key{What to include for full credit.} Question (a): give an ordered trace with $(g,h,f)$ and cheaper-path updates. Question (b): write the final path and sum its edge costs. Question (c): give Greedy's separate path and cost; explain that its priority uses only $h$.
+\end{worked}
+\subsection{Practice 6: admissibility and consistency}
+Goal $W$; only these directed edges exist:
+\[
+L\to M:4,\quad L\to N:1,\quad N\to M:2,\quad M\to W:2,\quad N\to W:7.
+\]
+\begin{enumerate}[label=(\alph*)]
+\item Find $h^*$ for $L,M,N,W$.
+\item Check $h_1=(5,0,4,0)$ in that state order for both properties.
+\item Check admissibility of $h_2=(5,2,6,0)$.
+\end{enumerate}
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item First draw the directed graph. For question (a), start with zero at the goal and compare all possible remaining routes to obtain the minimum cost at each state.
+\item For question (b), compare every $h_1(n)$ with $h^*(n)$ for admissibility. Separately check $h_1(u)\le c(u,v)+h_1(v)$ for every edge. One violation disproves a property; establishing it requires all checks.
+\item For question (c), compare the new estimates with the same true costs. Identify an overestimating state if one exists, rather than relying on the size of the numbers alone.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):} $h^*(W)=0$, $h^*(M)=2$, $h^*(N)=\min(7,2+2)=4$, and $h^*(L)=\min(4+2,1+4)=5$.\par
+\textbf{Question (b):} Every $h_1$ value is at most the true cost, so it is \Result{admissible}. But $L\to M$ violates consistency: $5>4+0$. Also $N\to M$ violates it: $4>2+0$. Admissibility alone did not establish consistency.\par
+\textbf{Question (c):} $h_2(N)=6>4$, so it is \Result{inadmissible}. The exact-cost heuristic $(5,2,4,0)$ is both admissible and consistent here.
+
+\Key{What to include for full credit.} Question (a): list all true remaining costs with route calculations. Question (b): answer admissibility and consistency separately and include the comparisons or a violating edge. Question (c): identify an overestimating state and give its numerical comparison.
+\end{worked}
+
+\section{Local search: formulation and reasoning}
+\source{L04_local_search/SE444_L04a_local_search.pdf}{L04a --- Local Search}
+\subsection{Four formulation questions}
+\begin{enumerate}
+\item \Key{State:} what complete candidate is stored?
+\item \Key{Objective:} how is its quality measured?
+\item \Key{Direction / target:} minimize or maximize; what is the desired value?
+\item \Key{Neighborhood:} what one-step changes generate other candidates?
+\end{enumerate}
+For path search, the action sequence matters. Many local-search problems need the final configuration. Single-state local search keeps one candidate rather than a large frontier, but storing its variables still costs memory.
+
+Usually minimize cost, penalty, or energy $E$; maximize utility $U$. Defining $U=-E$ preserves the preference ordering while reversing the optimization direction. Always state the direction.
+
+Representation changes state-space size and which constraints are automatic. In $n$-queens, one queen per column gives $n$ row variables, $n^n$ states, and $n(n-1)$ one-queen row-change neighbors. Minimize attacking pairs, with zero as the solution target.
+\subsection{Practice 7: seating formulation}
+Four speakers $A,B,C,D$ occupy four seats in a row, one speaker per seat. $A,B$ prefer adjacent seats; $C,D$ prefer nonadjacent seats. $p_X$ denotes speaker $X$'s seat position.
+\begin{enumerate}[label=(\alph*)]
+\item Define a state and give a valid example.
+\item Write an objective and its direction; define new notation.
+\item Define a neighborhood operation that preserves validity.
+\end{enumerate}
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), choose a representation for the complete seating. Verify that your example includes each speaker and fills each seat exactly once.
+\item For question (b), translate each preference into a measurable penalty. Define any indicator or distance notation, state the optimization direction, and test the objective on your example.
+\item For question (c), describe one move and check both requirements after that move: no duplicated speaker and no shared or empty seat. Explain why the check works for every valid starting state.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):} A permutation (an ordering with no repeated item) listing speakers from seat 1 to 4, for example $[C,A,B,D]$. Each speaker appears once.\par
+\textbf{Question (b):} Minimize
+\[
+E=\mathbf{1}[|p_A-p_B|\ne1]+\mathbf{1}[|p_C-p_D|=1].
+\]
+$\mathbf{1}[\text{condition}]$ is 1 if true and 0 otherwise. Penalize separated $A,B$ and adjacent $C,D$. The example scores zero. Alternatively, minimize $w_1\max(0,|p_A-p_B|-1)+w_2\mathbf{1}[|p_C-p_D|=1]$, with positive justified weights; this gives larger penalties for a larger distance between the speakers.\par
+\textbf{Question (c):} Swap two speakers. The permutation still includes every speaker exactly once. Overwriting a seat without a swap could create duplicates.\par
+\textbf{Reasoning:} enforce hard requirements through the representation or constraints; score preferences with the objective.
+
+\Key{What to include for full credit.} Question (a): define the state and give a valid example. Question (b): write the objective, define symbols, state minimize or maximize, and explain the terms. Question (c): describe the move and explain why both seating requirements still hold.
+\end{worked}
+\subsection{Hill climbing and landscape vocabulary}
+Strict hill climbing accepts an improving neighbor and stops when none exists. Improvement means lower penalty for minimization or higher utility for maximization.
+\begin{itemize}
+\item \Key{Global optimum:} best anywhere in the state space.
+\item \Key{Strict local optimum:} better than every immediate neighbor, though a distant state may be better.
+\item \Key{Plateau:} a flat part of the state space where states have equal values.
+\item \Key{Shoulder:} flat part of the state space from which improvement is reachable after sideways moves.
+\item \Key{Ridge:} available moves align poorly with a narrow improving direction.
+\end{itemize}
+Sideways moves allow equal values; limit them to prevent indefinite repetition. Random restarts begin from new candidates. Stochastic hill climbing chooses probabilistically among improvements; first-choice hill climbing samples until finding an improvement. Hill climbing generally has no global-optimum guarantee. Greedy best-first differs because it keeps a frontier of alternatives.
+\subsection{Exploration and exploitation}
+\Key{Exploration} searches different parts of the state space: restart, occasionally accept a worse move, or try a substantially different candidate. \Key{Exploitation} improves a promising candidate using nearby options.
+
+A temporary increase in penalty can help reach a better part of the state space. Improving moves alone may remain in a locally good part of the state space. The balance depends on the landscape and available evaluations. An objective-function evaluation calculates one candidate's score; comparing step counts alone can hide different numbers of evaluations.
+
+\textbf{Practice 8: read a search record.} A program arranges equipment in a workshop. It minimizes walking distance. Its record contains these actions:
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}p{15mm}X@{}}\toprule
+Action & What the program does\\\midrule
+1 & Tests small changes to its best layout and keeps a shorter-distance layout.\\
+2 & Creates a new random valid layout and tests it.\\
+3 & Tests small changes to that new layout and keeps an improvement.\\\bottomrule
+\end{tabularx}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Label each recorded action as exploration or exploitation. Use evidence from the record.
+\item The program can test 12 more layouts. Compare two plans: test all 12 near the current best layout, or test 3 new starting layouts and use 9 tests near the most promising layouts. Give one possible benefit and one possible limitation of each plan. Do not assume either plan must win.
+\end{enumerate}
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), ask whether each action tests a different starting layout or improves a layout already being used. Classify the action, not the whole program.
+\item For question (b), check how each plan uses its 12 tests. Compare the chance of finding a useful new starting point with the amount of work available for nearby improvements. The record does not tell you which plan will give the best final result.
+\end{enumerate}
+\Key{Worked answer.}\par
+\textbf{Question (a):} Action 1 is \Result{exploitation}: it improves the best layout through small changes. Action 2 is \Result{exploration}: it tests a different starting layout. Action 3 is \Result{exploitation}: it improves the new layout locally. Exploration and exploitation can occur at different times in one run.\par
+\textbf{Question (b):} Using all 12 tests nearby gives more chances to improve the current good layout. Its limitation is that it tests only nearby candidates. The second plan tests different starting layouts, which may reveal useful alternatives. Its limitation is that only 9 tests remain for nearby improvements, and the new starts may be poor. The better choice depends on the layouts found and the cost of testing them.\par
+\Key{What to include for full credit.} Question (a): give three labels and link each to its recorded action. Question (b): give a benefit and limitation for each plan, refer to the test allocation, and avoid claiming that one plan always succeeds.
+\end{worked}
+\subsection{Simulated annealing}
+For minimization, $\Delta E=E_{\mathrm{new}}-E_{\mathrm{current}}$. \Key{Accept improving moves.} For a worse move, $\Delta E>0$ and
+\[
+p=e^{-\Delta E/T},\qquad T>0.
+\]
+Draw $u\in[0,1)$; \Key{accept if $u<p$}. Equal-valued moves have probability 1 under this standard rule. Higher $T$ makes a fixed worse move more likely, supporting exploration. Lower $T$ favors exploitation. Cooling too quickly may stop exploration early; high temperature used for too long may waste evaluations. The theoretical global-optimum result requires suitable very slow cooling and a very long run, not merely a short run.
+
+\textbf{Practice 9.} A layout's penalty is 10; a proposed neighbor's penalty is 13. Use $u=0.40$. (a) Decide at $T=6$, using $e^{-0.5}\approx0.61$. (b) Decide at $T=1.5$, using $e^{-2}\approx0.14$. (c) Explain the temperature effect.
+\begin{worked}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), identify that the penalty is minimized. Calculate $\Delta E=E_{\mathrm{new}}-E_{\mathrm{current}}$. If positive, compute the acceptance probability and compare the given random draw with it.
+\item For question (b), retain the same penalty change and random draw; change only the temperature. Repeat the probability and decision calculation.
+\item For question (c), compare the two probabilities and decisions. Explain how accepting worse moves can support exploration and why lower temperature reduces that behaviour.
+\end{enumerate}
+\Key{Worked answer.}\par
+
+\textbf{Question (a):} $\Delta E=13-10=3$; $p=e^{-3/6}\approx0.61$. \Result{Since $0.40<0.61$, accept.}\par
+\textbf{Question (b):} $p=e^{-3/1.5}\approx0.14$. \Result{Since $0.40>0.14$, reject.}\par
+\textbf{Question (c):} Higher temperature makes a temporary increase in penalty more likely, which can help exploration beyond a local optimum. Lower temperature favors keeping improvements. The sign of $\Delta E$ must match a minimized penalty.
+
+\Key{What to include for full credit.} Questions (a) and (b): write $\Delta E$, substitute into the probability formula, compare $u$ with $p$, and state accept or reject. Question (c): explain how temperature changes the chance of acceptance and connect this to exploration and exploitation.
+\end{worked}
+
+\section{Independent practice: try before reading the answers}
+\subsection*{A. Utility and PEAS}
+A library assistant selects book recommendations. In one week, $K$ is useful recommendations, $I$ is irrelevant recommendations, and $D$ is average response delay in seconds.
+\begin{enumerate}[label=(\alph*)]
+\item Define and justify a utility rewarding usefulness and penalizing irrelevance and delay.
+\item Name an input observation and an output action; explain their roles.
+\end{enumerate}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), mark desirable and undesirable metrics, state maximize/minimize, choose signs and weights, and test each term. Explain units or scaling terms to suitable ranges.
+\item For question (b), identify information entering the agent and an action leaving it. Explain the role of each in the task.
+\end{enumerate}
+
+\subsection*{B. Local-search formulation}
+Six presentations occupy six time slots, exactly one per slot. Presentation $i$ prefers slot $r_i$; $p_i$ is its assigned slot.
+\begin{enumerate}[label=(\alph*)]
+\item Define a complete state and valid example.
+\item Write an objective penalizing distance from preferred slots.
+\item Define a move preserving the assignment requirements.
+\end{enumerate}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), choose a complete assignment representation and verify one presentation per slot.
+\item For question (b), measure how far each assigned slot is from its preferred slot; combine the contributions and state the direction.
+\item For question (c), propose a move and prove that it preserves the one-to-one assignment.
+\end{enumerate}
+
+\subsection*{C. Search and heuristics}
+Start $J$, goal $O$. Only these directed edges exist:
+\[
+J\to K:6,\quad J\to L:2,\quad L\to K:1,\quad K\to O:2,\quad L\to O:8.
+\]
+Generate alphabetically; test the goal on removal. BFS keeps first paths; UCS/A* keep cheapest frontier paths. No reopening; ties alphabetically. Let $h(J)=5,h(K)=2,h(L)=3,h(O)=0$.
+\begin{enumerate}[label=(\alph*)]
+\item Give BFS's path and cost; explain its choice.
+\item Give UCS's order, improvements, path, and cost.
+\item Give A*'s order and removed-state $(g,h,f)$.
+\item Check admissibility and consistency with calculations.
+\end{enumerate}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item Draw the directed graph first. For question (a), run FIFO search with first parents, find its path, and sum costs.
+\item For question (b), prioritize accumulated cost, record cheaper-path replacements, and use final parents for the path.
+\item For question (c), calculate $g,h,f$ at each removal and update priorities after cheaper paths.
+\item For question (d), calculate true remaining costs backward, compare estimates state by state, then check every edge inequality.
+\end{enumerate}
+
+\subsection*{D. Short reasoning questions}
+\begin{enumerate}[label=(\alph*)]
+\item A minimized objective is 4 at the current state and every neighbor. Why can strict hill climbing stop? Name the landscape feature.
+\item A layout search selects random candidates from the same small neighborhood every time. Does the word ``random'' alone establish that the search explores different parts of the state space? Explain.
+\item Two runs each test 20 candidates. One tests nearby changes to one starting layout; the other uses four different starting layouts. Is the number of tests alone enough to tell which run found the better solution? Explain.
+\item Must a fully observable environment be known? Explain.
+\end{enumerate}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), compare neighbor values with the current value; apply the strict-improvement rule and identify equal or worse neighbors.
+\item For question (b), identify where the candidates come from. Separate randomness in choosing a candidate from the range of candidates being searched.
+\item For question (c), separate effort (tests used) from outcome (quality found). Ask what information about the results is missing.
+\item For question (d), define observability and knownness separately; ask whether one property always requires the other.
+\end{enumerate}
+
+\subsection*{E. Objective-question practice}
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{MCQ: one answer.} A route search must minimize unequal positive travel costs without a heuristic. Which method provides the suitable standard guarantee? A: BFS; B: UCS; C: DFS; D: Greedy using edge count. Explain your choice.
+\item \textbf{MSQ: select all true statements.} A: A consistent heuristic with zero goal value is admissible. B: Every admissible heuristic is consistent. C: A* with zero heuristic behaves like UCS. D: Greedy always returns a cheapest path when its heuristic is admissible. Justify each selection or rejection.
+\end{enumerate}
+\Key{Reasoning to follow.}
+\begin{enumerate}[label=(\alph*)]
+\item For question (a), identify the required guarantee and cost assumptions. Compare each method's selection rule with those requirements before choosing one answer.
+\item For question (b), judge each statement independently. Use definitions for implications, substitute a zero heuristic into $f$, and use a counterexample to reject a claimed universal guarantee. Select all statements you can justify.
+\end{enumerate}
+
+\newpage
+\section{Independent practice: answers and reasoning}
+\begin{worked}
+\Key{Reasoning before the answer.} Question (a): decide what to reward and penalize; test the signs of your function. Question (b): separate information received from actions produced.\par
+\Key{Worked answer.}\par
+
+\textbf{A, Question (a):} Maximize $U=aK-bI-cD$, with positive justified weights. Useful recommendations raise the score; irrelevant recommendations and delay reduce it. Explain the delay weight's units. Different valid formulations are accepted. If comparing weeks with different recommendation volumes, normalizing by the number of rated recommendations may be useful.\par
+\textbf{A, Question (b):} User ratings or requests are observations. Displaying recommendations is an action. Ratings indicate usefulness; the display changes what the user sees.
+
+\Key{What to include for full credit.} Question (a): write a utility formula, define weights, state maximize, and justify the signs and units. Question (b): name an observation and an action and explain their roles.
+\end{worked}
+\begin{worked}
+\Key{Reasoning before the answer.} Question (a): represent the complete assignment. Question (b): measure the difference between assigned and preferred slots. Question (c): check that the move keeps every assignment valid.\par
+\Key{Worked answer.}\par
+
+\textbf{B, Question (a):} A permutation (an ordering with no repeated item) of presentation IDs in slot order, such as $[2,5,1,6,3,4]$.\par
+\textbf{B, Question (b):} Minimize $E=\sum_{i=1}^{6}|p_i-r_i|$. Each term adds a penalty for distance from a preferred slot. Find $p_i$ from the candidate slot order.\par
+\textbf{B, Question (c):} Swap two presentations; each still appears once and each slot remains occupied once.
+
+\Key{What to include for full credit.} Question (a): define a complete state and give a valid example. Question (b): give a minimized objective with defined symbols. Question (c): describe the swap and explain why each presentation and slot still appears once.
+\end{worked}
+\begin{worked}
+\Key{Reasoning before the answer.} Question (a): use a FIFO queue. Question (b): use total path cost. Question (c): use total path cost plus the heuristic. Question (d): compare estimates with true costs, then check edge inequalities. Draw the graph before tracing.\par
+\Key{Worked answer.}\par
+
+\textbf{C, Question (a):} BFS removes $J,K,L,O$ and returns $J\to K\to O$, cost 8. It keeps first paths even though later paths are cheaper.\par
+\textbf{C, Question (b):} UCS removes $J(0),L(2),K(3),O(5)$. $L$ improves $K:6\to3$ and creates $O(10)$. $K$ improves $O:10\to5$. Path $J\to L\to K\to O$, cost 5.\par
+\textbf{C, Question (c):} A* removes $J(0,5,5),L(2,3,5),K(3,2,5),O(5,0,5)$. $K$ initially has $(6,2,8)$, improving after $L$; the goal improves after $K$.\par
+\textbf{C, Question (d):} True costs: $h^*(O)=0$, $h^*(K)=2$, $h^*(L)=\min(8,1+2)=3$, $h^*(J)=\min(6+2,2+3)=5$. Estimates match, so they are admissible. Consistency holds: $5\le6+2$, $5\le2+3$, $3\le1+2$, $2\le2+0$, $3\le8+0$.
+
+\Key{What to include for full credit.} Question (a): give BFS's path, cost, and first-path explanation. Question (b): include UCS order, updates, path, and cost. Question (c): list A* removals with $(g,h,f)$. Question (d): include the true costs and every consistency inequality.
+\end{worked}
+\begin{worked}
+\Key{Reasoning before the answer.} Question (a): compare neighbor scores with the current score. Question (b): examine the range of candidates tested, not only whether selection is random. Question (c): separate test counts from solution quality. Question (d): separate seeing the state from knowing the rules.\par
+\Key{Worked answer.}\par
+
+\textbf{D, Question (a):} Equal neighbors offer no strict improvement; the search stops on a plateau. It is not a strict local optimum because neighbors are not strictly worse.\par
+\textbf{D, Question (b):} No. Random selection inside one small neighborhood does not by itself establish broad exploration. Check how different the candidates are and whether the search reaches other parts of the state space.\par
+\textbf{D, Question (c):} No. Equal test counts describe effort, not the quality found. Compare the best objective values. Different starts can help, but may also use tests on poor candidates.\par
+\textbf{D, Question (d):} No. Observability concerns seeing the state; knownness concerns knowing the rules. The full state can be visible while action effects remain unknown.
+
+\Key{What to include for full credit.} Question (a): name the landscape feature and explain why no strict improvement exists. Question (b): explain why randomness alone does not establish broad exploration. Question (c): identify the missing result information and avoid a universal claim about either strategy. Question (d): explain the two properties and why one does not imply the other.
+\end{worked}
+\begin{worked}
+\Key{Reasoning before the answer.} Question (a): match the required guarantee to the search rule. Question (b): check each statement separately using a definition, formula, or counterexample.\par
+\Key{Worked answer.}\par
+
+\Result{E, Question (a): B.} UCS accounts for accumulated cost. BFS prefers depth; DFS follows a branch; Greedy's estimate alone does not provide a cheapest-path guarantee.\par
+\Result{E, Question (b): A and C.} Consistency implies admissibility with the stated goal condition; zero heuristic gives $f=g$. Practice 6 disproves B. Greedy ignores accumulated cost, so admissibility alone does not make D true.
+
+\Key{What to include for full credit.} Question (a): enter one answer letter. Question (b): enter all correct letters, following the exam instructions. The explanations here are for learning; add reasoning in an exam only when the question asks for it.
+\end{worked}
+\section{Final self-check}
+\begin{itemize}[itemsep=0pt,parsep=0pt]
+\item Answer each labelled subquestion; give a reason rather than only a label.
+\item Define symbols, state minimize/maximize, and test utility signs and priorities.
+\item Check neighborhood validity and follow goal, duplicate, and tie rules.
+\item Keep $g,h,f$, depth, and path cost separate; verify final parents and costs.
+\item Check admissibility by states and consistency by edges; state assumptions for guarantees and complexity.
+\end{itemize}
+\end{document}

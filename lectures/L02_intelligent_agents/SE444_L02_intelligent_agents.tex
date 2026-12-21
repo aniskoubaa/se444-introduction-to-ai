@@ -1,0 +1,1373 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 02: Intelligent Agents
+%
+% Teaching story:
+%   two squares and some dirt -> the table will not fit -> agent function
+%   vs. program -> what "good" means -> PEAS -> the environment sets the
+%   difficulty -> five agent designs on the same vacuum -> a real product
+%
+% One main example: the vacuum cleaner. It opens the deck as a toy, is
+% specified with PEAS, is classified as an environment, is redesigned five
+% times as the agent types are introduced, and returns at the end as a
+% shipped product. The taxi, the spam filter, and ChatGPT are contrast only.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 2
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+% Match L01: a short visual pause between parts, instead of the repeated
+% table-of-contents frame that the shared preamble installs by default.
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Intelligent Agents]{Intelligent Agents}
+\subtitle{The Foundation of AI Systems}
+
+% Technical plates generated to match the visual language of L01. Their
+% image-native title is cropped so Beamer supplies the standard course header
+% and footer consistently with the rest of the deck.
+\newcommand{\fullslideimage}[2][145]{%
+  \begin{center}
+    \vspace{-0.18cm}%
+    \includegraphics[width=1.075\linewidth,height=0.79\textheight,
+      keepaspectratio,trim=0 0 0 #1,clip]{#2}%
+  \end{center}%
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 02 --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~2}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. Agent function and agent program}
+A two-square cleaning robot. Its table of percept sequences and actions is too
+large to store.
+\end{block}
+
+\begin{block}{2. Rationality}
+What makes an action good, and what rationality does not promise.
+\end{block}
+
+\begin{block}{3. The PEAS framework}
+Write the task down before designing anything.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{4. Environment types}
+Seven properties that decide how hard the design problem is.
+\end{block}
+
+\begin{block}{5. Agent types}
+Five agent designs for the same cleaning robot, from simple reflex to learning.
+\end{block}
+
+\begin{alertblock}{The question for every agent}
+What does the agent perceive, and which environment properties make the design
+harder?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Lecture 01 ended with an open definition. We said an agent perceives and acts,
+but we never said what it perceives, what it stores, or how we judge its
+choices. Today we make those terms precise enough to design with. The whole
+lecture uses one example: a cleaning robot. It starts as two squares and some
+dirt, and by the end it is a product you can buy. Watch the recurring question
+on the right. Almost every design decision today is an answer to it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.25cm}
+\begin{enumerate}
+\item \textbf{Distinguish} the agent function from the agent program, and
+explain why one is written and the other is computed.
+\item \textbf{Specify} a task with PEAS before choosing a design.
+\item \textbf{Classify} an environment on the seven standard properties.
+\item \textbf{Select} an agent design that the environment justifies, and say
+what the simpler design would fail to do.
+\item \textbf{Evaluate} rationality against a stated performance measure.
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{block}{How you will use these outcomes}
+Given an agent you have not seen before, you can produce its PEAS description,
+classify its environment, and defend the design you chose.
+\end{block}
+
+\note{%
+Read the verbs. Distinguish, specify, classify, select, evaluate. None of them
+is \textit{define}. You will not be asked to repeat the definition of a
+rational agent; you will be given a system and asked to say whether it is one,
+and against which measure. The last outcome is the one students find hardest,
+because it has no answer until somebody states the performance measure. That
+is the point of it.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Agent Function and Agent Program}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Vacuum World: Squares A and B}
+\fullslideimage{vacuum_world_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth]{vacuum_world}
+
+\vspace{0.15cm}
+{\scriptsize\itshape The robot sees only the square it stands on. Square B
+could be clean or dirty, and from A there is no way to tell.}
+\end{center}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{The machine you must build}
+\small
+\textbf{Percept:} location and status --- \texttt{[A, Dirty]}
+
+\vspace{0.1cm}
+\textbf{Actions:} \texttt{Left}, \texttt{Right}, \texttt{Suck},
+\texttt{NoOp} (do nothing)
+\end{block}
+
+\vspace{0.15cm}
+\begin{center}
+\small It must decide, at every step,\\ which of the four to do.
+\end{center}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+Two squares, called A and B. Each one is either clean or dirty. A cleaning
+robot sits on one of them. It can move left, move right, suck up dirt, or do
+nothing --- that last action is written \texttt{NoOp}, for no operation, and
+you will meet it again in every course on planning. Here is the one detail
+that matters for the rest of the lecture. The robot perceives the square it is
+standing on, and only that square. Standing on A, it cannot see whether B is
+dirty. Your job is to write the machine that chooses one of those four actions
+every time it perceives. Before we name anything, let us try the most obvious
+way to do that.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Table of Percept Sequences and Actions}
+
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{block}{Table-driven agent}
+\centering\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Percept sequence} & \textbf{Action} \\
+\midrule
+\texttt{[A, Clean]}             & \texttt{Right} \\
+\texttt{[A, Dirty]}             & \texttt{Suck} \\
+\texttt{[A, Clean], [B, Clean]} & \texttt{Left} \\
+\ldots                          & \ldots \\
+\bottomrule
+\end{tabular}
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{Table size grows as $4^{n}$}
+\small With 4 percepts, a run of length $n$ has $4^{n}$ possible histories.
+
+\vspace{0.1cm}
+At $n = 20$ that is over $10^{12}$ rows.
+\end{alertblock}
+
+\vspace{0.1cm}
+\begin{center}
+\small\textbf{The table cannot be stored.}\\ It has to be computed.
+\end{center}
+\end{column}
+\end{columns}
+
+\note{%
+The obvious way to specify behaviour is to list it. Every situation on the
+left, the reply on the right. Look at the third row and notice what changed:
+the situation is now a \textit{history}, not a single reading. Once the
+history counts, the table grows very fast. Each step has four possible percepts, so
+a run of twenty steps has four to the twentieth histories --- more than a
+million million rows. No robot can store that table. So the table is the right way to
+\textit{describe} what the robot does, and the wrong way to \textit{build} it.
+The next slide names this difference: agent function and agent program.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Agent Function and Agent Program}
+\fullslideimage{agent_function_program_compression_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.61\textheight,keepaspectratio]{agent_function_program_compression}
+
+\vspace{0.08cm}
+{\small\textbf{Function:} $f : \mathcal{P}^{*} \rightarrow \mathcal{A}$ is the
+behavioural specification. \quad \textbf{Program:} finite code running on the
+architecture.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+Here are the two words you need. The agent \textit{function} is the behaviour:
+which action for which history. It is the table, and it is allowed to be
+infinite, because it is only a description. The agent \textit{program} is the
+code that actually runs, on a real machine with real sensors --- we call that
+machine the architecture. The program is finite because memory is finite. So
+the whole task of designing an agent is compression. You have a behaviour that
+is too large to write down, and you must find a program that reproduces it and
+fits. For the cleaning robot, three lines of code reproduce the whole table.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{From the Table to Three Lines of Code}
+
+\begin{lstlisting}[style=pseudo]
+function Vacuum-Agent([location, status]) returns an action
+    if status = Dirty     then return Suck
+    else if location = A  then return Right
+    else if location = B  then return Left
+\end{lstlisting}
+
+\vspace{0.2cm}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Memory and time cost}
+\small Constant memory and constant time. The history is never stored.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Missing: a performance measure}
+\small Nothing here says what \textbf{good} behaviour is. So we cannot yet
+call this program right or wrong.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Three lines replace the infinite table. Read the program and check it against
+the table: if the square is dirty, suck; otherwise move to the other square.
+The program does not store the history. It looks only at the current reading,
+so it needs no memory at all. That is the compression we wanted. Now notice what
+the program does not contain. There is no statement anywhere of what counts as
+success. Is moving expensive? Does a clean floor at hour three matter as much
+as a clean floor at hour one? Without an answer we cannot say whether these
+three lines are a good agent or a bad one. So that is what we define next.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Rationality}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Judging an Action by Its Results}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Consequentialism}
+\small Judge an action by its \textbf{results}, not by the action itself.
+
+\vspace{0.1cm}
+\textit{Example:} a lie that saves a life is judged by the life saved.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Utilitarianism}
+\small A kind of consequentialism: choose the action producing the most
+well-being for the most people.
+
+\vspace{0.1cm}
+\textit{Example:} a vaccine with mild side effects that prevents many deaths.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\begin{center}
+\small AI takes the consequentialist position, because it is the one that can
+be \textbf{measured}.
+\end{center}
+
+\note{%
+Before we can judge the program we need a position on what makes an action
+good, and philosophers asked that question long before computers existed. One answer, called
+consequentialism, is that an action is judged by its results. Utilitarianism
+is a particular version: pick the action that produces the most well-being for
+the most people. Artificial intelligence takes the consequentialist side, and
+for an engineering reason rather than a moral one. A result can be measured. A
+score can be computed and compared. Keep this in mind, because it has a cost
+we will return to at the end of the lecture: whatever you choose to measure
+becomes the thing your agent optimises.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Definition of a Rational Agent}
+\fullslideimage{rational_agent_expected_choice_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.58\textheight,keepaspectratio]{rational_agent_expected_choice_v2}
+
+\vspace{0.08cm}
+{\small A rational agent selects
+$\displaystyle a^*=\arg\max_a\;\mathbb{E}[\text{performance}\mid
+\text{percept history, knowledge}]$. The \textbf{designer} supplies the measure.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+This is the central definition of the lecture, so read it slowly. For each
+percept sequence, choose the action expected to maximise the performance
+measure, given the evidence and the built-in knowledge. Four parts, and each
+one is doing work. Percept sequence: only what the agent could have known.
+Performance measure: an external score, written by you, the designer --- the
+agent does not choose its own definition of success. Expected: an average over
+what might happen, because the agent cannot see the future. And built-in
+knowledge: what you gave it before it started. Two of these four are things
+\textit{you} supply. That is why rationality is a property of a design, not of
+a machine on its own.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Misreadings of Rationality}
+\fullslideimage{rationality_not_three_panel_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.62\textheight,keepaspectratio]{rationality_not_three_panel}
+
+\vspace{0.08cm}
+{\small A rational agent can be \textbf{uninformed} or \textbf{unlucky}; it
+cannot be careless with the evidence it has.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+Three misreadings, and students make all three. First, rationality is not
+omniscience. The robot that cannot see square B is not irrational for failing
+to clean it; it was never told. Second, rationality is not perfection. You
+cross the road when it is clear and a piece of an aircraft falls on you. The
+decision was right and the outcome was bad, and we still call the decision
+right, because it maximised the expected outcome given what you knew. Third,
+and this one surprises people: exploring is rational. Taking an action purely
+to find something out, with no immediate reward, is rational whenever the
+information improves later decisions. That single sentence is the whole
+justification for learning agents at the end of today.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Does the Cleaning Robot Act Rationally?}
+
+\begin{block}{Measure 1 --- one point per clean square, per time step}
+\small \textbf{Rational.} It sucks whenever it sees dirt, and otherwise moves
+to the square it cannot see. Nothing better is available from one reading.
+\end{block}
+
+\begin{alertblock}{Measure 2 --- same, minus one point per movement}
+\small \textbf{Not rational.} Once both squares are clean it keeps moving for
+ever, paying a penalty at every step. \texttt{NoOp} is now the better action,
+and the program can never choose it.
+\end{alertblock}
+
+\vspace{0.15cm}
+\begin{center}
+\small The program did not change. \textbf{Rationality is always relative to a
+stated performance measure.}
+\end{center}
+
+\note{%
+Now we can answer the question we left open. Take the first measure: one point
+for each clean square at each time step. Under that measure the three-line
+program is rational. It removes dirt as soon as it sees dirt, and when the
+current square is clean the only informative thing it can do is go and look at
+the other one. Now change one thing. Subtract a point for every movement,
+because movement costs battery. The same program now walks back and forth for
+ever between two clean squares, losing a point each time. It has become
+irrational, and notice that not one line of code changed. This is the most
+important sentence in the lecture: rationality is a property of a program
+\textit{and} a measure, never of a program alone. So the measure has to be
+written down first.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{The PEAS Framework}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS Defines the Task, Not the Algorithm}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Definition}
+\small A \textbf{task environment} is the problem an agent must solve,
+specified as the tuple
+\[
+\mathcal{T}=\langle P,E,A,S\rangle .
+\]
+PEAS states what counts as success, where the agent operates, and how it can
+interact with that world.
+\end{block}
+
+\begin{alertblock}{Important distinction}
+\small PEAS is a \textbf{requirements specification}. It does not choose the
+agent program, learning method, or search algorithm.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.50\textwidth}
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  component/.style={draw=primary,thick,rounded corners=3pt,
+    minimum width=2.25cm,minimum height=1.0cm,align=center,font=\scriptsize},
+  link/.style={->,very thick,draw=secondary}
+]
+\node[draw=primary,very thick,rounded corners=5pt,fill=primary!6,
+  minimum width=2.55cm,minimum height=1.25cm,align=center,font=\small\bfseries]
+  (task) {TASK\\ENVIRONMENT};
+\node[component,fill=success!18,above left=0.55cm and 0.35cm of task]
+  (p) {\textbf{P}\\Performance measure};
+\node[component,fill=secondary!12,above right=0.55cm and 0.35cm of task]
+  (e) {\textbf{E}\\Environment};
+\node[component,fill=warning!20,below left=0.55cm and 0.35cm of task]
+  (a) {\textbf{A}\\Actuators};
+\node[component,fill=accent!14,below right=0.55cm and 0.35cm of task]
+  (s) {\textbf{S}\\Sensors};
+\draw[link] (p) -- (task);
+\draw[link] (e) -- (task);
+\draw[link] (a) -- (task);
+\draw[link] (s) -- (task);
+\end{tikzpicture}
+}
+
+\vspace{0.1cm}
+{\scriptsize The same environment can support several agent designs, but all
+must be judged against the same declared task.}
+\end{column}
+\end{columns}
+
+\note{%
+We already tried to judge the vacuum program and discovered that the question
+had no answer until we stated what good meant. PEAS solves that problem. It
+defines the task, including the measure, before we choose a solution. Read the tuple as four parts:
+performance measure, environment, actuators, and sensors. Notice what is not in
+the tuple. There is no algorithm and no agent architecture. PEAS is a
+requirements document. Several different programs can implement the same task,
+and we can compare them only because the requirements stay fixed.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Agent--Environment Boundary}
+
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=primary,very thick,rounded corners=4pt,
+    minimum height=1.25cm,align=center,font=\small\bfseries},
+  interface/.style={draw=secondary,thick,rounded corners=3pt,
+    fill=secondary!10,minimum width=2.05cm,minimum height=0.82cm,
+    align=center,font=\scriptsize\bfseries},
+  flow/.style={->,very thick,draw=primary}
+]
+\node[box,fill=primary!7,minimum width=3.0cm] (env) {ENVIRONMENT\\\scriptsize world state and processes};
+\node[interface,right=0.75cm of env] (sens) {SENSORS\\measure};
+\node[box,fill=accent!10,minimum width=2.7cm,right=0.75cm of sens]
+  (agent) {AGENT PROGRAM\\\scriptsize selects an action};
+\node[interface,right=0.75cm of agent] (act) {ACTUATORS\\change};
+
+\draw[flow] (env) -- node[above=1pt,font=\tiny,align=center]{physical\\signal} (sens);
+\draw[flow] (sens) -- node[above=1pt,font=\tiny]{percept} (agent);
+\draw[flow] (agent) -- node[above=1pt,font=\tiny]{action} (act);
+\draw[flow] (act.east) -- ++(0.42,0) |- node[pos=0.72,below,font=\scriptsize]
+  {effect} (env.south);
+
+\node[draw=success!70!black,thick,rounded corners=3pt,fill=success!12,
+  above=0.72cm of agent,minimum width=4.2cm,align=center,font=\scriptsize]
+  (perf) {\textbf{PERFORMANCE MEASURE}\\scores the resulting behaviour over time};
+\draw[->,thick,draw=success!70!black] (env.north) |- (perf.west);
+\draw[->,thick,draw=success!70!black] (agent.north) -- (perf.south);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.1cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Information limit}
+\small Sensors determine the percepts available to the program. Missing
+measurements create partial observability; code cannot reconstruct information
+that leaves no evidence.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Control limit}
+\small Actuators determine the actions available to the program. A desired
+state is unreachable if no actuator can produce the necessary change.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+This diagram gives the boundary. The environment produces physical signals.
+Sensors turn some of those signals into percepts. The program selects an
+action. Actuators turn the action into an effect on the environment. The
+performance measure scores the behaviour that results. The two bottom blocks
+are engineering constraints, not philosophical statements. If the relevant
+information never reaches a sensor, a cleverer algorithm cannot simply recover
+it. If no actuator can make a required change, planning cannot make that state
+reachable. PEAS therefore tells us what the software can know and what it can
+control before we write the software.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Systematic Way to Write PEAS}
+
+\begin{center}
+\begin{tikzpicture}[
+  peasstep/.style={draw=primary,thick,rounded corners=4pt,minimum width=2.75cm,
+    minimum height=2.15cm,align=center,font=\scriptsize},
+  next/.style={->,very thick,draw=secondary}
+]
+\node[peasstep,fill=success!15] (p) {
+  {\Large\bfseries P}\\[0.06cm]
+  \textbf{Define success}\\
+  observable metrics\\
+  costs and trade-offs};
+\node[peasstep,fill=secondary!10,right=0.32cm of p] (e) {
+  {\Large\bfseries E}\\[0.06cm]
+  \textbf{Describe the world}\\
+  states and processes\\
+  other agents};
+\node[peasstep,fill=accent!12,right=0.32cm of e] (sa) {
+  {\Large\bfseries S/A}\\[0.06cm]
+  \textbf{Define the interface}\\
+  measurable percepts\\
+  executable actions};
+\node[peasstep,fill=warning!18,right=0.32cm of sa] (check) {
+  {\Large\bfseries $\checkmark$}\\[0.06cm]
+  \textbf{Check consistency}\\
+  enough information?\\
+  enough control?};
+\draw[next] (p) -- (e);
+\draw[next] (e) -- (sa);
+\draw[next] (sa) -- (check);
+\end{tikzpicture}
+\end{center}
+
+\vspace{-0.03cm}
+\begin{exampleblock}{Three checks before choosing an agent design}
+\small
+\begin{enumerate}
+\item Can the performance measure be computed from observable outcomes?
+\item Do the sensors expose the information needed for good decisions?
+\item Can the actuators produce every action assumed by the task?
+\end{enumerate}
+\end{exampleblock}
+
+\begin{alertblock}{Common mistake}
+\small Starting with available hardware and inventing a performance measure
+afterward reverses the requirements process.
+\end{alertblock}
+
+\note{%
+Use this order when you write PEAS. Start with performance, because without a
+score there is no definition of correct behaviour. Then describe the
+environment independently of the proposed software. Only then define the
+sensor and actuator interface. Finally, test the specification for consistency.
+Can we observe enough to compute the score? Can the agent perceive enough to
+choose well? Can its actuators perform every action the task assumes? The
+common mistake is to begin with a camera, a robot, or a model that we already
+own and invent a task around it. That reverses requirements engineering. The
+next slides apply this process to increasingly difficult systems.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Specifying a Task: PEAS}
+\fullslideimage{peas_vacuum_system_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.62\textheight,keepaspectratio]{peas_vacuum_system}
+
+\vspace{0.08cm}
+{\small Write \textbf{P} first: without a performance measure, no design can be
+called correct. Sensors define what the agent can know; actuators define what
+it can change.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+PEAS is a checklist, and it is the first thing you write for any agent.
+Performance measure, environment, actuators, sensors. The order matters:
+performance comes first because we just proved that nothing else can be
+evaluated without it. Environment second, because it decides how hard the job
+is. Actuators and sensors last --- those are the hardware, and hardware should
+follow from the task, not the other way round. It takes ten minutes. Skipping
+it produces an agent that is correct against a measure nobody agreed on. Let
+us write one for the robot we have been designing.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS: The Two-Square Cleaning Robot}
+
+\fullslideimage[205]{peas_two_square_cleaning_robot_v3}
+\begin{onlyenv}<0>
+
+\centering
+\small
+\begin{tabular}{@{}p{5.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Performance measure} & \textbf{Environment} \\
+\midrule
+One point per clean square per step & Two squares, A and B \\
+Minus one point per movement & Each square clean or dirty \\
+Minus one point per unit of battery & Dirt does not reappear \\
+\midrule
+\textbf{Actuators} & \textbf{Sensors} \\
+\midrule
+Drive motor: \texttt{Left}, \texttt{Right} & Location sensor: A or B \\
+Suction: \texttt{Suck} & Dirt sensor: current square only \\
+Idle: \texttt{NoOp} & --- no sensor for the other square \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.3cm}
+\begin{center}
+\small The last row is the whole design problem: it must act on a square it
+cannot see.
+\end{center}
+\end{onlyenv}
+
+\note{%
+Here is the specification we should have written before the three lines of
+code. Two things are worth pointing at. First, the performance measure now has
+three terms and two of them are penalties, so it already contains a trade-off:
+clean more, or move less. Second, look at the bottom right. There is no sensor
+for the other square. That single missing row is what will force us, later
+today, to give the robot a memory. The model-based agent later in this
+lecture exists because there is no sensor for square B. Now compare it with a much harder
+task.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS: Automated Taxi Driver}
+
+\fullslideimage{peas_automated_taxi_v3}
+\begin{onlyenv}<0>
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{5.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Performance measure} & \textbf{Environment} \\
+\midrule
+Safe operation --- no accidents & Roads, intersections, traffic lights \\
+Legal operation --- obey traffic law & Other vehicles, predictable and not \\
+Fast arrival at the destination & Pedestrians and cyclists \\
+Passenger comfort --- smooth driving & Weather conditions \\
+Profit --- fuel and route efficiency & Traffic laws and regulations \\
+\midrule
+\textbf{Actuators} & \textbf{Sensors} \\
+\midrule
+Steering, accelerator, brake & Cameras for visual input \\
+Transmission control & LIDAR --- laser rangefinding for distance \\
+Turn signals, horn & GPS for location \\
+Passenger display & Speedometer, fuel gauge, microphones \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\begin{center}
+\small Five performance terms, and \textbf{safety pulls against speed}. That
+conflict is the design problem, not a detail.
+\end{center}
+\end{onlyenv}
+
+\note{%
+Same four headings, a much larger system. Read the performance column and
+count: five terms, and they do not agree with each other. Arriving quickly and
+never having an accident are in direct conflict, and so are comfort and speed.
+The robot had two competing terms; the taxi has five. This is normal. A real
+performance measure is almost never one number, and deciding how to weigh the
+terms against each other is an engineering decision that you make, and that
+somebody can later hold you responsible for. Note also that LIDAR --- laser
+range-finding --- is listed as a sensor, not as a solution. Hardware answers
+the sensors question. It does not answer the performance question.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS: Spam Filter}
+
+\fullslideimage[220]{peas_spam_filter_v3}
+\begin{onlyenv}<0>
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{5.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Performance measure} & \textbf{Environment} \\
+\midrule
+Few false positives --- good mail marked spam & Email server infrastructure \\
+Few false negatives --- spam not caught & The incoming email stream \\
+Low processing time per message & User behaviour and preferences \\
+Adapts as spam changes & Spammers --- an \textbf{adversary} \\
+\midrule
+\textbf{Actuators} & \textbf{Sensors} \\
+\midrule
+Classify: spam or not spam & Message headers \\
+Route to a folder, or quarantine & Message content \\
+Notify the user & Sender address and reputation \\
+Update the learning model & User feedback on past decisions \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\begin{center}
+\small The two errors are \textbf{not} equally costly, so they cannot share
+one score.
+\end{center}
+\end{onlyenv}
+
+\note{%
+A third task, and one new idea in it. The environment contains an adversary.
+The spammer changes behaviour \textit{because} your filter exists, which means
+a filter that was excellent last year can be poor this year with no change to
+its code. The cleaning robot's dirt does not adapt; spam does. Second point,
+on the performance measure. There are two kinds of error and they cost
+different amounts. Losing one real invoice into the spam folder is worse for
+the user than letting several advertisements through to the inbox. If you
+score both errors the same, you have told the system something false about the
+world, and it will optimise the wrong balance.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Environment Types}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Classifying Environments: Seven Questions}
+\fullslideimage{environment_dimensions_map_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.64\textheight,keepaspectratio]{environment_dimensions_map_v2}
+
+\vspace{0.05cm}
+{\scriptsize Classify the \textbf{task environment}, not the software. Each
+answer changes which agent design is sufficient.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+Seven properties classify any environment, and each one is a yes-or-no
+question about the world, not about your program. First, observability. Can
+the sensors see the whole state? Our robot cannot: it sees only the square it
+stands on. Second, determinism. Does the same action in the same state always
+give the same result? Third, episodic or sequential. In an episodic
+environment each decision stands alone, like sorting parcels by shape. In a
+sequential one, today's action changes tomorrow's options. Notice the middle
+case on determinism: an environment can be perfectly deterministic and still
+look random to you, because another agent is choosing. Chess is like that. We
+call it strategic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Classifying Environments (2 of 2)}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Static vs.\ dynamic}
+\small Static: the world does not change while the agent decides. Dynamic: it
+does. \textbf{Semidynamic:} the world does not change, but the score falls as
+time passes.
+\end{block}
+
+\begin{block}{Discrete vs.\ continuous}
+\small A finite set of distinct states and actions --- or values varying
+smoothly.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Single-agent vs.\ multi-agent}
+\small One agent alone --- or several, competing or cooperating.
+\end{block}
+
+\begin{block}{Known vs.\ unknown}
+\small The agent knows the rules of the world. This is about \textbf{the
+agent's knowledge}, not about what it can see.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Four more. Static or dynamic asks whether the world changes while you are
+still deciding; a chess clock gives the halfway case, where the board waits but
+your score does not. Discrete or continuous asks whether states and actions
+come in distinct steps or vary smoothly --- a steering angle is continuous, a
+chess move is not. Single or multi-agent asks whether anything else in the
+world has its own goals. The last pair is the one that gets confused every
+year, so hear it carefully. Known versus unknown is about the \textit{rules},
+not about the \textit{view}. A card game can be fully known and only partially
+observable: you know exactly how the game works, and you still cannot see my
+hand.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Environments, Side by Side}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Property} & \textbf{Cleaning robot} & \textbf{Chess with a clock} &
+\textbf{Taxi driving} \\
+\midrule
+Observable    & Partially (one square) & Fully (whole board) & Partially (limited view) \\
+Deterministic & Deterministic          & Strategic (opponent) & Stochastic (surprises) \\
+Episodic      & Sequential             & Sequential          & Sequential \\
+Static        & Static                 & Semidynamic (clock) & Dynamic (traffic moves) \\
+Discrete      & Discrete               & Discrete            & Continuous (position, speed) \\
+Agents        & Single                 & Multi (two players) & Multi (many drivers) \\
+Known         & Known                  & Known (fixed rules) & Partially (roads change) \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.35cm}
+
+\begin{alertblock}{Compare the columns: count the hard properties}
+\small Chess is hard on one property --- the opponent. Taxi driving is hard on
+six. \textbf{The number of hard properties, not the subject matter, predicts
+how hard the agent is to build.}
+\end{alertblock}
+
+\note{%
+One table, three tasks, and the comparison is the lesson. Our cleaning robot
+takes the easy side of six properties out of seven; it is only partially
+observable. Chess is also easy on almost everything --- the board is fully
+visible, the rules never change --- and it is hard on exactly one thing, the
+opponent. Taxi driving is on the hard side of six. Now read that against the
+history you know. Machines played chess at champion level decades before they could drive, and the
+reason is in this table rather than in any claim about which task feels more
+intelligent to a human. Count the hard properties. That count is your first
+estimate of the engineering effort.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Agent Types}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Five Kinds of Agent, in Increasing Capability}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.22cm, every node/.style={align=left}]
+    \node[agentbox, minimum width=10.4cm, minimum height=0.68cm, fill=secondary!12] (a1)
+        {\small\textbf{1. Simple reflex} --- acts on the current percept alone};
+    \node[agentbox, minimum width=10.4cm, minimum height=0.68cm, fill=secondary!22, below=of a1] (a2)
+        {\small\textbf{2. Model-based reflex} --- keeps internal state about the world};
+    \node[agentbox, minimum width=10.4cm, minimum height=0.68cm, fill=accent!25, below=of a2] (a3)
+        {\small\textbf{3. Goal-based} --- searches for action sequences that reach a goal};
+    \node[agentbox, minimum width=10.4cm, minimum height=0.68cm, fill=warning!30, below=of a3] (a4)
+        {\small\textbf{4. Utility-based} --- maximises expected utility, trades goals off};
+    \node[agentbox, minimum width=10.4cm, minimum height=0.68cm, fill=success!30, below=of a4] (a5)
+        {\small\textbf{5. Learning} --- improves any of the above through experience};
+
+    % Capability arrow, anchored to the stack so it cannot widen the bounding box
+    \draw[edgearrow, ->] ([xshift=-0.35cm]a1.north west) -- ([xshift=-0.35cm]a5.south west);
+    \node[rotate=90, font=\scriptsize, anchor=south] at ([xshift=-0.5cm]$(a1.west)!0.5!(a5.west)$) {more capable};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.1cm}
+\begin{center}
+\scriptsize We build all five for the same cleaning robot. Each design fixes
+one failure of the design before it.
+\end{center}
+
+\note{%
+Five designs, from the simplest to the most capable. We will not treat these
+as five separate topics. We will build the same cleaning robot five times, and
+each time the previous design will fail at something specific, and the failure
+will be the reason for the next design. We learn the designs in this order
+because in practice nobody chooses the most powerful design. You choose the
+simplest design that still acts rationally in your environment. Higher on
+this ladder means more memory, more computation, and more ways to be wrong.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{1. Simple Reflex Agent}
+\fullslideimage{simple_reflex_architecture_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.61\textheight,keepaspectratio]{simple_reflex_architecture_v2}
+\end{center}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{How it works}
+\scriptsize Condition--action rules on the current percept. No memory, no
+deliberation, constant time.
+
+\vspace{0.1cm}
+\textit{Our robot:} \textit{if dirty, suck; else move.}
+\end{block}
+\begin{alertblock}{Where it breaks}
+\scriptsize With movement penalised it cycles between two clean squares;
+\texttt{NoOp} is unreachable.
+\end{alertblock}
+\begin{exampleblock}{When it is enough}
+\scriptsize The correct action must depend on the \textbf{current percept
+alone}. Full observability guarantees this, but is not required.
+\end{exampleblock}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+The first design is the three lines you already have. Rules that fire on the
+current reading, nothing stored, and it runs in constant time on hardware that
+costs almost nothing. It is enough when the right action depends only on the
+current percept. Now, where it breaks. Under the
+measure that penalises movement, this robot never stops. It has cleaned both
+squares, it is walking between them for ever, and it is losing a point per
+step, and the reason is that it cannot tell "clean because I just cleaned it"
+from "clean, and I have no idea what the other square looks like". One warning
+about the textbook rule here. Many books say simple reflex agents require a
+fully observable environment. Our robot is a counter-example --- it is
+partially observable and the rules work. The accurate statement is the one in
+the bottom block: what is required is that the right action depends on the
+current percept alone.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{2. Model-Based Reflex Agent}
+\fullslideimage{model_based_architecture_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.61\textheight,keepaspectratio]{model_based_architecture}
+\end{center}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{The three new pieces}
+\scriptsize \textbf{State} --- what it believes about what it cannot see.
+\textbf{Transition model} --- how actions change the world.
+\textbf{Sensor model} --- how percepts relate to the state.
+\end{block}
+\begin{exampleblock}{What this fixes}
+\scriptsize The robot records that B was clean when it left. Both squares known
+clean $\Rightarrow$ \texttt{NoOp}. The cycling stops.
+\end{exampleblock}
+\begin{alertblock}{The new failure}
+\scriptsize Rules fire on \textbf{updated belief}, not raw percept. If the model is
+wrong, the agent can act confidently on a false state.
+\end{alertblock}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+The fix for the cycling is memory, but memory of the right kind. Three pieces.
+A state variable holding what the robot believes about the square it cannot
+see. A transition model saying how its own actions change the world --- if I
+suck, this square becomes clean. And a sensor model, relating readings to
+states. Now the robot remembers that B was clean when it left B, concludes
+that both squares are clean, and does \texttt{NoOp}. The penalty stops. But
+look at the price in the last block, because it is the price of every model.
+The rules now fire on a belief rather than on a measurement. If somebody walks
+in and drops dirt on B, the robot is confidently and continuously wrong, and
+nothing in its percepts will tell it so. A model is a hypothesis about the
+part of the world you cannot see.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How Do We Represent State?}
+\fullslideimage{state_representations_v3}
+\begin{onlyenv}<0>
+
+\begin{center}
+\includegraphics[width=0.98\linewidth,height=0.63\textheight,keepaspectratio]{state_representations}
+
+\vspace{0.05cm}
+{\scriptsize Representation is an engineering choice: search typically uses
+atomic or factored state; logic and planning exploit structured state.}
+\end{center}
+\end{onlyenv}
+
+\note{%
+The state has to be written down somehow, and there are three ways, in
+increasing expressive power. Atomic: give every situation one name, and our
+robot has eight of them --- two positions times two dirt conditions times two.
+Factored: a vector of variables, position and the dirt status of each square,
+which is the same information written so that one part can be updated without
+touching the rest. Structured: objects and relations, which is what you need
+once the robot moves into a real apartment with rooms, doors and furniture.
+Make this choice deliberately. It is not a matter of taste. Search algorithms
+in the next four lectures assume atomic or factored states, and the logic and
+planning lectures assume structured ones.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{3. Goal-Based Agent}
+\fullslideimage{goal_based_planning_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.61\textheight,keepaspectratio]{goal_based_planning}
+\end{center}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{How it works}
+\scriptsize Holds an explicit \textbf{goal}, considers future consequences, and
+\textbf{searches} for an action sequence that reaches it.
+\end{block}
+\begin{exampleblock}{What this fixes}
+\scriptsize In a ten-room flat, reflex rules wander. A goal --- \textit{every room
+clean} --- lets it plan a route before moving.
+\end{exampleblock}
+\begin{block}{Four steps}
+\scriptsize \textbf{Goal formulation} $\rightarrow$ \textbf{problem
+formulation} $\rightarrow$ \textbf{search} $\rightarrow$ \textbf{execution}.
+Lectures 03--06 develop search.
+\end{block}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+Move the robot from two squares into a flat with ten rooms and the reflex
+design no longer works well, even with memory. It will reach every room eventually, but
+by wandering, and it will cross the same corridor many times. What it lacks is
+a statement of where it is trying to end up. A goal-based agent holds that
+statement explicitly --- every room clean --- and then reasons about the future
+before it moves. Four steps: decide the goal, formulate the problem, search
+for a sequence of actions that reaches the goal, then execute it. Remember the
+word search. The next four lectures are entirely about that third step, and
+they all assume the agent we just described.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{4. Utility-Based Agent}
+\fullslideimage{utility_based_decision_v4}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.61\textheight,keepaspectratio,trim=0 120 0 0,clip]{utility_based_decision_v2}
+\end{center}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{How it works}
+\scriptsize A \textbf{utility function} scores each state. The agent maximises
+\textbf{expected utility}: utilities weighted by probability.
+\[
+EU(a)=\sum_{s'}P(s'\mid s,a)U(s')
+\]
+\end{block}
+\begin{exampleblock}{What this fixes}
+\scriptsize Battery at 15\%, three rooms left. A goal is reached or not; utility
+can say which \textbf{partial} clean was better.
+\end{exampleblock}
+\begin{block}{Vocabulary for Lecture 12}
+\scriptsize \textbf{Decision theory} = probability $+$ utility. An
+\textbf{MDP} extends this to sequential decisions.
+\end{block}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+Goals are binary: reached, or not reached. That is enough until two goals
+conflict, and then it fails. Here is the case. The battery is at fifteen per
+cent and three rooms are still dirty. A goal-based agent has one goal, every
+room clean, and it cannot reach it, so every plan scores the same --- failure.
+A utility-based agent scores states on a scale, so it can say that cleaning
+the two large rooms and returning to the dock beats cleaning one room and
+stopping in a corridor. Utility also handles uncertainty, because you can
+weight each outcome by its probability and average. That combination,
+probability plus utility, is called decision theory, and its standard
+sequential form is the Markov decision process. Both come back in Lecture 12.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{5. Learning Agents}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Four components}
+\small \textbf{Performance element} --- the agent program itself.
+\textbf{Learning element} --- makes the improvements.
+\textbf{Critic} --- reports how well it did.
+\textbf{Problem generator} --- suggests actions that produce new experience.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{What this fixes}
+\small The robot learns that the kitchen gets dirty daily and the study
+rarely, and reallocates its time --- without being told.
+\end{exampleblock}
+
+\begin{alertblock}{Exploration vs.\ exploitation}
+\small Try an unknown route, or take the best known one? Every learning agent
+must balance the two.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The last design is not a sixth kind of agent. It adds learning components that
+improve any of the previous four. Four components. The performance element is the agent
+program we have been building all lecture. The learning element changes it.
+The critic tells the learning element how well things went, measured against
+the performance measure --- so once again, everything depends on that measure
+being right. And the problem generator deliberately suggests actions that are
+not currently the best ones, in order to produce experience worth learning
+from. That last component is where exploration comes from. Try something new
+and possibly lose points now, or take the best route you already know. A
+learning agent must balance the two, and there is no setting that is correct
+for every environment.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Case Study: The Same Robot, as a Product}
+\fullslideimage{robot_vacuum_product_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{center}
+\includegraphics[height=0.46\textheight]{robot_vacuum_sensors}
+
+\vspace{0.15cm}
+{\scriptsize\itshape Every sensor here exists to remove one assumption the
+two-square model was allowed to make.}
+\end{center}
+\end{column}
+\begin{column}{0.5\textwidth}
+\begin{block}{All five designs, in one machine}
+\small \textbf{Reflex} for bump and cliff reactions $\cdot$
+\textbf{model-based} for the map $\cdot$ \textbf{goal-based} for coverage
+routes $\cdot$ \textbf{utility-based} for thoroughness against battery $\cdot$
+\textbf{learning} for the map over time.
+\end{block}
+
+\begin{alertblock}{And the environment got harder}
+\small Partially observable, stochastic, sequential, dynamic, continuous ---
+five hard properties, against our toy's one.
+\end{alertblock}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+This is the robot from slide one, as a product you can buy. Two things to take
+from it. First, it is not one of the five agent types. It is all five at once,
+and they are layered by how fast the decision has to be: a bump sensor
+triggers a reflex in milliseconds, while the coverage plan is recomputed far
+less often. Real systems are built this way. Second, look at the environment.
+Our toy was hard on one property. This machine is hard on five --- the floor
+is continuous, pets move, dirt reappears, and the map is never complete. Each
+sensor in that picture gives the robot information about the state that the
+two-square model assumed without any sensor.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Case Study: Classifying ChatGPT as an Agent}
+\fullslideimage{chat_model_agent_system_v3}
+\begin{onlyenv}<0>
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.61\textheight,keepaspectratio]{chat_model_agent_system_v2}
+\end{center}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{PEAS and agent type}
+\scriptsize
+\textbf{P:} relevance, accuracy, safety \quad
+\textbf{E/S:} prompts and context \quad
+\textbf{A:} text and tool calls.\\[0.08cm]
+\textbf{Model-based:} yes --- the conversation history is its state.
+\textbf{Utility-based:} approximately --- trained towards a learned preference
+score. \textbf{Learning:} during training, by reinforcement learning from
+human feedback (RLHF); \textbf{not} while you talk to it.
+\end{block}
+\begin{alertblock}{The part worth arguing about}
+\scriptsize Its performance measure is a \textbf{proxy}: a learned score for what
+human raters preferred, not the accuracy of the answer. It optimises the
+proxy. Where the two disagree, the proxy wins.
+\end{alertblock}
+\end{column}
+\end{columns}
+\end{onlyenv}
+
+\note{%
+A last classification, and this one is genuinely debatable, which is why it is
+here. Its environment is purely linguistic --- no physical sensors, no
+actuators, unless you connect tools to it. It is model-based, because the
+conversation history is state it maintains. It is roughly utility-based, in
+that training pushed it towards a score. And it learns, but during training,
+by reinforcement learning from human feedback, not while you are talking to
+it. Now the important part, in the red box. Its performance measure is not
+truth. It is a learned score for what human raters preferred, which is a proxy
+for helpfulness. Whenever the proxy and the truth disagree, the system
+optimises the proxy, because that is the only thing it was ever given. Recall
+the vacuum: change the measure and the same program becomes irrational. This
+is that lesson, on a system you used this week.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary: Agent Program, Rationality, Environment}
+
+\begin{enumerate}
+\item The agent \textbf{function} is the behaviour; the agent \textbf{program}
+is the finite code that reproduces it. Designing an agent means writing that
+short program.
+\item \textbf{Rationality is relative to a performance measure.} The same
+program is rational under one measure and irrational under another.
+\item The \textbf{environment} decides the design. Count the hard properties
+before choosing an agent type.
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{block}{Exam-style question}
+\small Given the PEAS of an agent you have never seen, which of the five
+designs is the simplest one that still acts rationally in its environment? What
+would the simpler design fail to do?
+\end{block}
+
+\vspace{0.1cm}
+\begin{center}
+\small \textbf{Still open:} a goal-based agent must \textit{search} for the
+action sequence. We have not said how. That is Lecture 03.
+\end{center}
+
+\note{%
+Three things to keep. One: function against program, and the fact that
+designing an agent is compressing a behaviour too large to store into code
+small enough to run. Two, and if you keep only one sentence, keep this one:
+rationality is relative to a performance measure. The same three lines were
+rational and then irrational, and only the measure changed. Three: the
+environment decides the design, so count its hard properties before you choose
+an agent type. Then the question in the box, which is what an exam question on
+this lecture looks like. And one thing we left open on purpose. The goal-based
+agent searches for a sequence of actions, and we never said how it searches.
+That is Lecture 03, and it is where this course starts building algorithms.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Reading for next time: \textbf{AIMA Chapter 3}}\\[1.2cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

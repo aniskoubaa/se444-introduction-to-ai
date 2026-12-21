@@ -1,0 +1,70 @@
+% ================================================================ CHAPTER 3: BAYES' RULE
+\section{Bayes' rule: from effect back to cause}\label{sec:bayes}
+\textit{Lecture L11a, first half.}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item Labs measure the \textbf{effect given the cause}, $P(\p{evidence}\cond\p{cause})$. An agent needs the \textbf{cause given the effect}, $P(\p{cause}\cond\p{evidence})$. These are different numbers. Bayes' rule turns one into the other:
+\[\underbrace{P(a\cond b)}_{\text{posterior}}=\frac{\overbrace{P(b\cond a)}^{\text{likelihood}}\ \overbrace{P(a)}^{\text{prior}}}{\underbrace{P(b)}_{\text{evidence}}},\qquad P(b)=P(b\cond a)\,P(a)+P(b\cond\neg a)\,P(\neg a).\]
+\item \textbf{Count first.} Imagine 1\,000 (or 10\,000) cases, split them by the prior, then by the likelihood, and keep only the cases that show the evidence. Bayes' rule is exactly this counting.
+\item The \textbf{prior is the base rate}. A small false-alarm rate on many normal cases can produce more alarms than a high hit rate on a few real cases. Ignoring this is the \textbf{base-rate fallacy}.
+\item \textbf{Two pieces of evidence.} If they are \textbf{conditionally independent given the cause}, $P(e_1,e_2\cond c)=P(e_1\cond c)\,P(e_2\cond c)$, then
+$P(c\cond e_1,e_2)=\alpha\,P(e_1\cond c)\,P(e_2\cond c)\,P(c)$. Compute one product for $c$ and one for $\neg c$, then normalise.
+\item \textbf{A belief map after a miss.} The target is in exactly one cell. Scanning cell $s$ with detection rate $d$ and seeing nothing has likelihood $1-d$ for cell $s$ and \textbf{1 for every other cell}. Multiply each belief by its likelihood, add the products (this total is $P(\p{miss})$), then divide each product by the total.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Answering with the likelihood $P(b\cond a)$ when the question asks for the posterior $P(a\cond b)$.
+\item Forgetting the second term of $P(b)$: the evidence also appears when $a$ is false.
+\item After a miss, multiplying the \emph{other} cells by $d$ or by $1-d$. Their likelihood is 1: if the target is elsewhere, a miss here is certain.
+\item Using the two-evidence product without stating the conditional-independence assumption.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: a fraud alert at a bank in Jeddah}
+In a bank, 2\% of card payments are fraud. The fraud check raises an alert for 95\% of fraud payments and, wrongly, for 5\% of normal payments. One payment raises an alert.
+
+\textbf{Questions.} (a) Count with 10\,000 payments. (b) Write Bayes' rule, name the parts, and compute $P(\p{fraud}\cond\p{alert})$. (c) Why is the answer so far from 0.95? (d) A second, independent check also raises an alert. Compute the new belief and state the assumption. (e) What changes if the second check is a copy of the first program?
+
+\begin{worked}
+\Step{(a) Count.} 10\,000 payments: 200 fraud, 9\,800 normal. Alerts: $0.95\times200=190$ fraud and $0.05\times9\,800=490$ normal. The payment is one of $190+490=680$ alerts, so $P(\p{fraud}\cond\p{alert})=190/680=$ \Result{0.279}.
+
+\FigFraudTree
+
+\Step{(b) The formula.} Prior $P(\p{fraud})=0.02$. Likelihood $P(\p{alert}\cond\p{fraud})=0.95$. Evidence $P(\p{alert})=0.95\times0.02+0.05\times0.98=0.019+0.049=0.068$. Posterior $=0.019/0.068=$ \Result{0.279}. Same as the count.
+
+\Step{(c) Reason about the size.} The 5\% false-alarm rate acts on 9\,800 normal payments and gives 490 alerts; the 95\% hit rate acts on only 200 fraud payments and gives 190. Most alerts are false because normal payments are so many. The low \textbf{base rate} decides the answer.
+
+\Step{(d) Two alerts.} Assume the two checks are conditionally independent given the truth: $P(a_1,a_2\cond\p{fraud})=P(a_1\cond\p{fraud})\,P(a_2\cond\p{fraud})$, and the same for $\neg\p{fraud}$.\\
+Fraud: $0.02\times0.95\times0.95=0.01805$. \ Normal: $0.98\times0.05\times0.05=0.00245$.\\
+Normalise: $0.01805/(0.01805+0.00245)=$ \Result{0.880}.
+\Key{Check:} a second alert raised the belief from 0.279 to 0.880. The same answer comes from using 0.279 as the new prior for the second check.
+
+\Step{(e) Question the assumption.} A copy of the program makes the same mistakes on the same payments. Then the second alert gives \textbf{no new information}, and the belief stays at 0.279. The product in (d) is valid only when the checks fail for different reasons.
+\end{worked}
+
+\begin{turnbox}
+\Turn{3.1: the date-sorting machine in Al-Ahsa.}
+In a date factory, 10\% of dates are bad. A camera flags 80\% of bad dates, and also flags 15\% of good dates.
+\begin{enumerate}[label=(\alph*)]
+\item Count with 1\,000 dates: how many are bad and flagged, how many are good and flagged?
+\item Compute $P(\p{flag})$ and $P(\p{bad}\cond\p{flag})$. Name the prior, likelihood, evidence and posterior.
+\item The manager wants a flagged date to be bad with probability above 0.5. Without new numbers, name the one rate in the problem that, if lowered, helps the most. Explain why.
+\item Compute $P(\p{bad}\cond\neg\p{flag})$. What does this number mean for the dates that pass the camera?
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{3.2: a lost phone in a mall.}
+Noura lost her phone in one of three zones of a mall in Riyadh. Her belief: Food court 0.5, Cinema 0.3, Parking 0.2. A guard searches the Food court; he finds a lost phone there with probability 0.7 if it is there. He finds nothing.
+\begin{enumerate}[label=(\alph*)]
+\item Compute $P(\p{miss})$.
+\item Compute the new belief for each of the three zones.
+\item Where should the next search go? Does the miss prove that the phone is not in the Food court?
+\end{enumerate}
+\end{turnbox}
+\newpage

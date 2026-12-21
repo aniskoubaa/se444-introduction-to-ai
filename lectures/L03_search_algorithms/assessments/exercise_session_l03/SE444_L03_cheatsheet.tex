@@ -1,0 +1,389 @@
+% SE 444 -- L03 Search Algorithms cheatsheet (student reference for the
+% exercise session). Concepts only -- no solutions. The appendix prints the
+% two student code files exactly as distributed.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1.4cm,top=1.8cm,bottom=1.5cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multicol}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+\definecolor{codegreen}{HTML}{176B3A}
+\definecolor{warn}{HTML}{B03A2E}
+\definecolor{warnbg}{HTML}{FBEDEB}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\setlength{\columnsep}{0.5cm}
+\setlist{leftmargin=1.2em,itemsep=0pt,topsep=1pt,parsep=0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 --- Introduction to Artificial Intelligence}
+\rhead{\small\color{accent}L03 Search Algorithms --- Cheatsheet}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  language=Python,
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{codegreen},
+  stringstyle=\color{warn},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{rule},
+  backgroundcolor=\color{soft},
+  numbers=left,
+  numberstyle=\tiny\color{black!45},
+  xleftmargin=14pt,
+  aboveskip=3pt,
+  belowskip=3pt
+}
+
+\newtcolorbox{sheet}[1]{
+  enhanced,colback=white,colframe=accent,boxrule=0.7pt,arc=2pt,
+  left=5pt,right=5pt,top=3pt,bottom=3pt,
+  title={#1},fonttitle=\bfseries\small,coltitle=white,before skip=4pt,after skip=4pt
+}
+\newtcolorbox{warnbox}[1]{
+  enhanced,colback=warnbg,colframe=warn,boxrule=0.7pt,arc=2pt,
+  left=5pt,right=5pt,top=3pt,bottom=3pt,
+  title={#1},fonttitle=\bfseries\small,coltitle=white,before skip=4pt,after skip=4pt
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} Search Algorithms --- Cheatsheet}\\[2pt]
+  {\small Reference for the L03 exercise session \quad\textbullet\quad Concepts, rules, Python data structures, and the two code files}
+\end{center}
+
+\small
+\begin{multicols}{2}
+
+% ------------------------------------------------------------------
+\begin{sheet}{1. Words you must know}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l X@{}}
+State & a description of the world at one moment\\
+Action & a move from one state to another; it has a \textbf{step cost}\\
+Goal test & a check: ``is this state a goal?''\\
+Node & a state \textbf{plus} its path: parent, $g$, depth\\
+Frontier & nodes we generated but did not expand yet\\
+Expand & remove a node and generate its children\\
+Reached & states we already found (dict or set)\\
+$b$ & branching factor: children per node\\
+$d$ & depth of the shallowest goal\\
+$m$ & maximum depth of the state space\\
+$C^*$ & cost of the optimal solution\\
+Complete & always finds a solution if one exists\\
+Optimal & returns the cheapest solution\\
+\end{tabularx}
+\end{sheet}
+
+% ------------------------------------------------------------------
+\begin{sheet}{2. One loop for all algorithms}
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+frontier = [start];  best_g = {start: 0}
+while frontier:
+    node = SELECT(frontier)     # the only line that
+    if is_goal(node):           #   changes, together
+        return path(node)       #   with PUSH
+    for child, step in successors(node):
+        new_g = g(node) + step
+        if child is new or new_g is cheaper:
+            best_g[child] = new_g
+            PUSH(frontier, child)
+return failure
+\end{lstlisting}
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Frontier} & \textbf{Next node}\\
+\midrule
+BFS & queue (FIFO) & oldest\\
+DFS & stack (LIFO) & newest\\
+UCS & priority queue & smallest $g(n)$\\
+Greedy & priority queue & smallest $h(n)$\\
+A$^*$ & priority queue & smallest $f(n)=g(n)+h(n)$\\
+\bottomrule
+\end{tabularx}
+\end{sheet}
+
+% ------------------------------------------------------------------
+\begin{sheet}{3. Properties}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}l c X l l@{}}
+\toprule
+ & \textbf{Complete} & \textbf{Optimal} & \textbf{Time} & \textbf{Space}\\
+\midrule
+BFS & yes$^1$ & if costs equal & $O(b^d)$ & $O(b^d)$\\
+UCS & yes$^2$ & yes & $O(b^{1+\lfloor C^*/\epsilon\rfloor})$ & same\\
+DFS & no$^3$ & no & $O(b^m)$ & $O(bm)$\\
+DLS ($\ell$) & no & no & $O(b^\ell)$ & $O(b\ell)$\\
+IDS & yes$^1$ & if costs equal & $O(b^d)$ & $O(bd)$\\
+Greedy & no$^3$ & no & $O(b^m)$ & $O(b^m)$\\
+A$^*$ & yes$^2$ & if $h$ admissible$^4$ & depends on $h$ & all nodes\\
+\bottomrule
+\end{tabularx}
+
+\scriptsize
+Worst cases. $^1$ if $b$ is finite. \quad $^2$ if every step cost $\ge\epsilon>0$.\quad
+$^3$ can loop forever in infinite spaces or with cycles and no reached set; complete in finite spaces with a reached set.\quad
+$^4$ tree search, or graph search that reopens a state when a cheaper path appears. Consistent $h$: optimal even without reopening.
+\end{sheet}
+
+% ------------------------------------------------------------------
+\begin{sheet}{4. Iterative deepening --- counting nodes}
+IDS runs DLS with limit $0,1,2,\dots,d$. Level $k$ is generated again in each iteration with limit $\ge k$,
+so it is generated $(d-k+1)$ times:
+\[
+N_{\text{IDS}} = (d+1)\cdot 1 + d\cdot b + (d-1)\cdot b^2 + \dots + 1\cdot b^d
+\]
+\[
+N_{\text{BFS}} = 1 + b + b^2 + \dots + b^d
+\]
+Most nodes are at the deepest level, so the repeated work is small when $b$ is large.
+\end{sheet}
+
+% ------------------------------------------------------------------
+\begin{sheet}{5. When is the goal tested?}
+\begin{itemize}
+  \item \textbf{On pop} (when the node is removed from the frontier): required for UCS and A$^*$.
+        A node's $g$ is final only when it is the smallest in the frontier.
+  \item \textbf{On generation} (when the child is created): allowed for BFS when all costs are equal,
+        because nodes enter the frontier in order of depth. It saves one full level of work.
+  \item Exercise rule: test \textbf{on pop}, unless the question says otherwise.
+\end{itemize}
+\end{sheet}
+
+% ------------------------------------------------------------------
+\begin{sheet}{6. Heuristics}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item $h(n)$: an \textbf{estimate} of the cheapest cost from $n$ to a goal.
+        $h^*(n)$: the \textbf{true} cheapest cost. Always $h(\text{goal})=0$.
+  \item \textbf{Admissible}: $h(n)\le h^*(n)$ for \textbf{every} $n$. It never overestimates.
+  \item \textbf{Consistent}: $h(n)\le c(n,n')+h(n')$ for every action $n\to n'$
+        (triangle rule). Consistent $\Rightarrow$ admissible.
+  \item Theorem chain: consistent $\Rightarrow$ admissible $\Rightarrow$ A$^*$ optimal.
+        The reverse direction is \textbf{not} automatic.
+  \item If $h$ is admissible and the path through $n$ is completed,
+        its cost is at least $f(n)=g(n)+h(n)$.
+  \item \textbf{Dominance}: if $h_2(n)\ge h_1(n)$ for all $n$ and both are admissible,
+        $h_2$ is better: A$^*$ expands fewer or equal nodes.
+  \item $\max(h_1,h_2)$ of admissible heuristics is admissible.
+  \item $h(n)=0$ is admissible; A$^*$ then behaves like UCS.
+\end{itemize}
+\end{sheet}
+
+\begin{sheet}{7. How to design an admissible heuristic}
+\begin{enumerate}
+  \item \textbf{Relax} the problem: remove a rule (walls, one-at-a-time, order \dots).
+  \item Solve the relaxed problem \textbf{exactly}. Its cost is never larger than the real cost.
+  \item Use that cost as $h$. Check $h(\text{goal})=0$.
+  \item Include \textbf{every} part of the state (for example, flags such as ``item collected'').
+\end{enumerate}
+Grid with 4 moves of cost 1, no walls:
+\[
+\text{manhattan}(a,b)=|a_{row}-b_{row}|+|a_{col}-b_{col}|
+\]
+\end{sheet}
+
+\begin{warnbox}{8. Inflating the heuristic}
+Using $w\cdot h$ with $w>1$ makes A$^*$ trust the estimate more: often fewer expansions, faster.
+But $w\cdot h$ can be \textbf{larger} than $h^*$, so it may not be admissible, and the optimality
+guarantee is \textbf{lost}. Returned cost is at most $w\cdot C^*$.
+\end{warnbox}
+
+\end{multicols}
+
+% ==================================================================
+\newpage
+\begin{multicols}{2}
+
+\begin{sheet}{9. Queue (FIFO) --- \texttt{collections.deque} --- BFS}
+\centering
+\begin{tikzpicture}[cell/.style={draw=accent,thick,minimum width=0.7cm,minimum height=0.55cm,font=\footnotesize\ttfamily}]
+  \foreach \v/\i in {A/0,B/1,C/2,D/3} \node[cell] (q\i) at (0.7*\i,0) {\v};
+  \node[cell,fill=green!20] at (0,0) {A};
+  \draw[-{Latex},thick,warn] (q0.west) -- ++(-0.8,0) node[left,font=\scriptsize]{\texttt{popleft()}};
+  \draw[{Latex}-,thick,accent] (q3.east) -- ++(0.8,0) node[right,font=\scriptsize]{\texttt{append(x)}};
+\end{tikzpicture}
+
+\raggedright
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+from collections import deque
+q = deque()        # empty
+q.append("A")      # add at the back (right)
+x = q.popleft()    # remove the front (left)
+q[0]               # read the front, no removal
+len(q); if q: ...  # size; not empty?
+\end{lstlisting}
+Both operations are $O(1)$. \texttt{list.pop(0)} works but is $O(n)$.
+\end{sheet}
+
+\begin{sheet}{10. Stack (LIFO) --- \texttt{list} --- DFS}
+\centering
+\begin{tikzpicture}[cell/.style={draw=accent,thick,minimum width=0.7cm,minimum height=0.55cm,font=\footnotesize\ttfamily}]
+  \foreach \v/\i in {A/0,B/1,C/2,D/3} \node[cell] (s\i) at (0.7*\i,0) {\v};
+  \node[cell,fill=green!20] at (2.1,0) {D};
+  \node[font=\scriptsize,below=1pt of s0] {bottom};
+  \node[font=\scriptsize,below=1pt of s3] {top};
+  \draw[{Latex}-,thick,accent] ($(s3.north east)+(0,-0.1)$) -- ++(0.9,0.3) node[right,font=\scriptsize]{\texttt{append(x)}};
+  \draw[-{Latex},thick,warn] ($(s3.south east)+(0,0.1)$) -- ++(0.9,-0.3) node[right,font=\scriptsize]{\texttt{pop()}};
+\end{tikzpicture}
+
+\raggedright
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+s = []             # empty
+s.append("A")      # put on top (end of list)
+x = s.pop()        # remove the top (last item)
+s[-1]              # read the top, no removal
+\end{lstlisting}
+\texttt{s.pop()} = last item (stack). \texttt{s.pop(0)} = first item (queue).
+\end{sheet}
+
+\begin{sheet}{11. Priority queue --- \texttt{heapq} --- UCS, Greedy, A$^*$}
+\centering
+\begin{tikzpicture}[level distance=0.75cm,
+   level 1/.style={sibling distance=1.6cm},level 2/.style={sibling distance=0.8cm},
+   every node/.style={draw=accent,thick,rounded corners,minimum size=0.62cm,inner sep=1pt,align=center,font=\tiny}]
+  \node[fill=green!20] {B\\[-3pt]4} child {node {C\\[-3pt]6} child {node {A\\[-3pt]9}} child {node {D\\[-3pt]7}}}
+                          child {node {E\\[-3pt]5} child {node {F\\[-3pt]8}}};
+\end{tikzpicture}
+\hspace{0.4cm}
+\begin{tikzpicture}[cell/.style={draw=accent,thick,minimum width=0.5cm,minimum height=0.5cm,font=\scriptsize\ttfamily}]
+  \foreach \v/\s/\i in {4/B/0,6/C/1,5/E/2,9/A/3,7/D/4,8/F/5} {\node[cell,minimum width=0.62cm,font=\tiny\ttfamily] (h\i) at (0.62*\i,0) {(\v,\s)};
+     \node[font=\tiny] at (0.62*\i,-0.45) {\i};}
+  \node[font=\scriptsize,align=center] at (1.55,0.75) {letter = state, number = priority\\smallest priority at [0]};
+\end{tikzpicture}
+
+\raggedright
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+import heapq
+h = []                          # a heap is a list
+heapq.heappush(h, (5, "B"))     # add, keep heap order
+heapq.heappush(h, (5, "A"))
+p, name = heapq.heappop(h)      # smallest: (5, 'A')
+h[0]                            # read smallest, no removal
+\end{lstlisting}
+Push and pop are $O(\log n)$. Tuples compare \textbf{left to right}: the first value is the priority,
+the next values break ties. \texttt{h.pop()} is \textbf{not} \texttt{heappop(h)}.
+\end{sheet}
+
+\columnbreak
+
+\begin{sheet}{12. Dictionary and set --- \texttt{best\_g}, \texttt{parent}, \texttt{H}, reached}
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+INF = float("inf")
+best_g = {"S": 0}         # key -> value
+best_g["A"] = 3           # add or replace
+best_g["A"]               # read (KeyError if missing)
+best_g.get("X", INF)      # read, or INF if missing
+"A" in best_g             # True if key exists
+reached = {"S"}           # set: keys only
+reached.add("A")          # no duplicates
+"A" in reached            # True
+\end{lstlisting}
+Look-up, insert and ``\texttt{in}'' are about $O(1)$. Keys must not change: strings, numbers, tuples.
+\end{sheet}
+
+\begin{sheet}{13. Tuple --- states and heap entries}
+\begin{lstlisting}[numbers=none,xleftmargin=2pt,basicstyle=\scriptsize\ttfamily]
+state = (2, 4, True)      # (row, col, flag)
+r, c, flag = state        # unpack: r=2, c=4, flag=True
+state[0]                  # 2
+state[0] = 5              # ERROR: tuples cannot change
+best_g[state] = 12        # OK: a tuple can be a key
+(1, "C") < (2, "A")       # True: first values decide
+(5, "A") < (5, "B")       # True: tie, second value decides
+\end{lstlisting}
+\end{sheet}
+
+\begin{sheet}{14. Tracing template}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}c c X@{}}
+\toprule
+\textbf{Step} & \textbf{Popped} & \textbf{Frontier after the step (with $g$, $h$, $f$)}\\
+\midrule
+0 & --- & S ($g$=0)\\
+1 & S & \dots\\
+2 & \dots & \dots\\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+\small
+Rules of the session: successors in \textbf{alphabetical order}; equal priority $\rightarrow$
+\textbf{alphabetically smaller} state first; goal test \textbf{on pop}.
+\end{sheet}
+
+\begin{sheet}{15. Writing a short answer}
+\textbf{Claim} (what is true) $\rightarrow$ \textbf{search principle} (which rule or theorem)
+$\rightarrow$ \textbf{evidence} (numbers from the problem). Use short sentences.
+For ``must be true'' options, look for a small \textbf{counterexample}.
+\end{sheet}
+
+\begin{warnbox}{16. Common mistakes}
+\begin{itemize}
+  \item Testing the goal on generation in UCS or A$^*$.
+  \item Using \texttt{pop()} for BFS or \texttt{popleft()} for DFS.
+  \item Putting the state, not the priority, first in a heap tuple.
+  \item Different tuple order in push and pop.
+  \item A heuristic that ignores part of the state, or that is not 0 at the goal.
+  \item Saying ``admissible'' without checking \textbf{every} state.
+\end{itemize}
+\end{warnbox}
+
+\end{multicols}
+
+% ==================================================================
+\newgeometry{margin=1.4cm,top=1.7cm,bottom=1.2cm}
+\vspace*{-0.6cm}\section*{\color{accent}Appendix A --- \texttt{q5\_frontier\_student.py}}
+Complete TODO 1, TODO 2, TODO 3a and TODO 3b. Do not change the rest of the file.
+\lstinputlisting[basicstyle=\fontsize{7.2}{7.9}\selectfont\ttfamily]{q5_frontier_student.py}
+
+\newpage
+\vspace*{-0.6cm}\section*{\color{accent}Appendix B --- \texttt{q6\_heuristic\_student.py}}
+\begin{minipage}[c]{0.5\linewidth}\small
+Write the body of \texttt{heuristic(state)}. Do not change the rest of the file.
+\end{minipage}\hfill
+\begin{minipage}[c]{0.48\linewidth}\raggedleft
+\begin{tikzpicture}[scale=0.28]
+  \foreach \c in {0,...,8} \node[font=\tiny\ttfamily,color=black!60] at (\c+0.5,0.5) {\c};
+  \foreach \r in {0,...,4} \node[font=\tiny\ttfamily,color=black!60] at (-0.5,-\r-0.5) {\r};
+  \foreach \r/\c in {0/4, 1/1,1/2,1/4,1/6,1/7, 2/1,2/7, 3/1,3/3,3/4,3/5,3/7, 4/3}
+    \fill[black!65] (\c,-\r) rectangle (\c+1,-\r-1);
+  \draw[rule] (0,0) grid (9,-5);
+  \draw[black!70,thick] (0,0) rectangle (9,-5);
+  \node[font=\small\bfseries\ttfamily,color=accent] at (0.5,-0.5) {S};
+  \node[font=\small\bfseries\ttfamily,color=codegreen] at (4.5,-2.5) {P};
+  \node[font=\small\bfseries\ttfamily,color=warn] at (4.5,-4.5) {D};
+\end{tikzpicture}
+\quad
+\begin{minipage}[b]{0.55\linewidth}\scriptsize
+Positions are (row, col). \texttt{S}=(0,0), \texttt{P}=(2,4), \texttt{D}=(4,4).
+Dark cells are walls. State: \texttt{(row, col, has\_package)}.
+Start \texttt{(0, 0, False)}, goal \texttt{(4, 4, True)}.
+\end{minipage}
+\end{minipage}
+\lstinputlisting[basicstyle=\fontsize{7.2}{7.9}\selectfont\ttfamily]{q6_heuristic_student.py}
+
+\end{document}

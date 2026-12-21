@@ -1,0 +1,164 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 1 --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 1 --- Makeup Quiz}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\end{tabular}
+\section*{\color{quizblue}Quiz Structure Overview}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Question type & Quantity & Marks each & Total\\\midrule
+Multiple Choice (MCQ) & 5 & 1 & 5\\
+Multiple Select (MSQ) & 5 & 1 & 5\\
+\midrule\textbf{Total} & \textbf{10} & & \textbf{10}\\\bottomrule
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item MCQ questions have exactly one correct answer.
+\item MSQ questions may have more than one correct answer; select every correct option.
+\item Each question carries one mark. The model answer follows each question.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ (Accessible)}
+Before choosing a method, engineers formulate a flood-evacuation routing task. Which description provides the most appropriate AI task representation?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Select machine learning immediately because every evacuation problem contains uncertainty, making explicit states, actions, goals, and measures unnecessary before implementation.
+\item Represent only the destination shelter because the selected algorithm can reconstruct missing road conditions, available movements, and safety priorities after deployment.
+\item Define intelligence as human-like driving behavior, then evaluate the system only by whether observers believe its routes resemble choices made by people.
+\item Represent current locations and road availability as states, legal movements as actions, safe shelters as goals, and evacuation risk and time as performance measures.
+\item Choose the fastest available computer as the task representation because computation speed determines states, goals, actions, and performance requirements automatically.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} The option identifies states, actions, goals, and performance criteria before choosing an implementation method.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MSQ (Medium)}
+A pharmacy robot must keep medicines within temperature limits and place them in locked cabinets. Its draft PEAS says: performance is ``be intelligent''; sensors report location only; actuators move but cannot lock cabinets. Which problems must be corrected?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The performance measure is not operational because ``be intelligent'' does not specify observable outcomes, costs, or trade-offs for evaluating behavior.
+\item The environment must be removed from PEAS because medicines and cabinets are physical objects rather than information processed internally by the agent.
+\item The sensors omit medicine temperature, so the program lacks evidence needed to determine whether the stated storage requirement is being satisfied.
+\item The actuators cannot lock cabinets, so a required environmental change remains unreachable regardless of the decision algorithm selected by the designer.
+\item A search algorithm must be listed as a sensor because PEAS requires every internal method to appear among the agent's environmental interfaces.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, C, D.} The performance measure is untestable, the sensors omit required temperature information, and the actuators cannot produce required locking.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ (Medium)}
+Depth-limited search uses limit two. No goal exists at depths zero through two, but at least one depth-two node has successors that are not explored. What should it return?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item It should return failure because every generated node was tested, proving that no solution can exist anywhere in the complete search space.
+\item It should return cutoff because unexplored descendants below the limit may contain a goal, so absence of a shallow goal does not prove failure.
+\item It should return a depth-two solution because any node possessing successors automatically satisfies the goal test at the selected limit.
+\item It should return optimal because reaching the depth fence without finding a goal proves that all deeper paths have greater cost.
+\item It should continue below the limit because depth-limited search treats the selected fence as guidance rather than a strict expansion restriction.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} Unexpanded descendants may contain a solution, so reaching the fence produces cutoff rather than proving failure.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MSQ (Medium)}
+Which statements correctly apply the conditional guarantees of uninformed search? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item BFS is complete with finite branching and cost-optimal when all step costs are equal, because depth then orders solutions by path cost.
+\item Bidirectional search is always cost-optimal at the first meeting, even on weighted graphs, provided one exact goal state and predecessors are available.
+\item UCS is complete when every step cost is at least some positive epsilon and is optimal when positive step costs may differ.
+\item Tree-search DFS is complete on every finite cyclic state space because the finite number of states makes every repeated search path finite.
+\item DLS can be complete when its limit reaches the shallowest goal depth, but it remains nonoptimal because its exploration above the fence is depth-first.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, C, E.} BFS needs equal costs for cost optimality; UCS requires a positive lower cost bound for completeness; sufficient DLS depth can restore completeness.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ (Hard)}
+A safety controller estimates a 0.15 defect probability. Stop scores 8 if defective and 5 otherwise. Continue scores \ensuremath{-}30 if defective and 10 otherwise. Which conclusion follows?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Continue is rational because its expected score is 8.50, obtained by ignoring the defective outcome and multiplying ten by the safe probability.
+\item Stop is rational because its expected score is 13.00, found by adding both outcome scores before considering their different probabilities.
+\item Continue is rational because positive outcomes should determine action selection whenever their probability exceeds one half, regardless of severe negative scores.
+\item Both actions are equally rational because expected performance compares probabilities only and does not incorporate the numerical scores assigned to outcomes.
+\item Stop is rational because its expected score is 5.45, exceeding Continue's expected score of 4.00 under the stated probabilities and outcome scores.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Stop has expected score 5.45, while Continue has expected score 4.00; the larger expected score determines the rational action.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MSQ (Hard)}
+A sensor has three possible percepts per step. Separately, an internal state uses four locations, three battery levels, and two load conditions. Which conclusions are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The internal representation contains nine states because adding four locations, three battery levels, and two load conditions correctly combines independent variables.
+\item Exactly 243 percept histories have length five because each of the five positions independently contains one of three possible percept values.
+\item The factored internal representation contains 24 combinations because multiplying four locations, three battery levels, and two load conditions gives the state count.
+\item Only fifteen histories have length five because multiplying three percept values by five time positions counts every possible ordered history exactly once.
+\item A complete lookup table grows exponentially with history length, while a compact program may compute actions without storing every possible percept history.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, C, E.} There are 3\textasciicircum{}5=243 histories and 4\ensuremath{\times}3\ensuremath{\times}2=24 factored states; a program can avoid storing the exponentially growing history table.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ (Hard)}
+BFS generates every node in a complete tree through depth five and retains all generated nodes. The branching factor is three, and every stored node uses 500 bytes. Which total is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The tree contains 243 nodes and requires about 121,500 bytes because only nodes exactly at depth five contribute to BFS space.
+\item The tree contains 729 nodes and requires about 364,500 bytes because the deepest level contains three raised to depth six.
+\item The tree contains 364 nodes through depth five and requires about 182,000 bytes when every generated node remains stored simultaneously.
+\item The tree contains 121 nodes and requires about 60,500 bytes because each level contains three times the cumulative number from earlier levels.
+\item The tree contains 1,092 nodes and requires about 546,000 bytes because every generated node must be counted once for each incoming tree edge.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Retaining all nodes through depth five gives 1+3+9+27+81+243=364 stored nodes and 364\ensuremath{\times}500=182,000 bytes.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MSQ (Hard)}
+IDS searches a full binary tree whose goal is the last node at depth four. Every iteration therefore visits its complete depth limit. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item IDS visits only 31 nodes altogether because nodes expanded in earlier iterations remain permanently stored and are reused by every later iteration.
+\item The five iterations visit 1, 3, 7, 15, and 31 nodes, giving 57 total node visits before the goal is returned.
+\item IDS and BFS have identical frontier memory requirements because both eventually examine every node through the depth containing the goal.
+\item A single breadth-first traversal through depth four visits 31 nodes, so iterative deepening performs 27 additional visits in this example.
+\item IDS still uses frontier space proportional to O(bd), despite repeating earlier levels, because each depth-limited iteration follows depth-first storage behavior.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, E.} Full IDS iterations total 57 visits, which is 26---not 27---more than 31; its frontier follows depth-first O(bd) storage.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ (Hard)}
+UCS uses edges S\ensuremath{\to}A=6, S\ensuremath{\to}B=2, B\ensuremath{\to}C=2, C\ensuremath{\to}A=1, A\ensuremath{\to}G=3, and C\ensuremath{\to}G=8. The goal is tested on removal. What is returned?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item UCS returns S-B-C-A-G with cost 8 after replacing A's earlier cost six by the cheaper cost-five route discovered through C.
+\item UCS returns S-A-G with cost 9 because the first generated path to A cannot be replaced after entering the priority queue.
+\item UCS returns S-B-C-G with cost 12 because reaching G from the most recently expanded node determines which complete path is accepted.
+\item UCS returns S-A-G with cost 6 because the accumulated cost of a path excludes the final edge entering the goal state.
+\item UCS returns S-B-C-A-G with cost 5 because goal testing on removal ignores the cost of actions performed after reaching state A.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} The route through B and C improves A from cost 6 to cost 5, producing goal cost 5+3=8.}
+\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MSQ (Hard)}
+A tree has branching factor five and solution depth six. Bidirectional search uses two depth-three searches. The graph is weighted. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Bidirectional search needs about 5\textsuperscript{9} nodes because joining two depth-three searches adds their depths and then multiplies their exponents overall.
+\item The one-directional leading term is 5\textsuperscript{6} = 15,625 nodes, while the corresponding bidirectional leading estimate is 2\ensuremath{\times}5\textsuperscript{3} = 250 nodes.
+\item Using these leading estimates, the one-directional value is 62.5 times the bidirectional value because 15,625 divided by 250 equals 62.5.
+\item Bidirectional search requires only a goal test, not a known goal state, because the backward frontier can begin from any state satisfying an unspecified condition.
+\item The first frontier meeting need not give the cheapest weighted path, so an optimal implementation must confirm that no cheaper meeting remains possible.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, C, E.} Leading estimates are 15,625 and 250, giving ratio 62.5; weighted first meetings require a cheapest-meeting check.}
+\medskip
+\end{document}

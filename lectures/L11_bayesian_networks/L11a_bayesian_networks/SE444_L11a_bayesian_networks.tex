@@ -1,0 +1,1452 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 11a: Bayes' Rule and Bayesian Networks
+%
+% Redesign 2026-11-23. Every concept follows the same five-stage recipe,
+% shown once on the frame "How We Study Each Concept" and reused as the
+% block titles of every concept frame:
+%   Problem -> Idea -> Formula -> Run it (step by step) -> Meaning.
+% Every computation is executed one step per click (\xstep), with the
+% figure updating at the same click. Formulas are always displayed in
+% general form first, then with numbers.
+%
+% Teaching story: two parts (Part 3 moved to L11b), each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 Bayes' rule: the lab measured heat given person; the robot needs the
+%     reverse. Idea: count 1000 rooms (180 / 340 = 0.53). Formula derived
+%     in four steps, its four parts named, then run on the robot. The clinic
+%     shows the base rate. The desert drone (course project) is a five-frame
+%     worked case ending in pseudocode executed line by line.
+%   2 Two clues at once: independence (weather), the test that shows Heat
+%     and Voice are not independent, factorization (chain rule, then keep
+%     only the direct causes: 7 -> 5 numbers), conditional independence (idea, then
+%     formula and numerical check), then 0.20 -> 0.53 -> 0.93.
+% Part 3 (Bayesian networks) was not reached in class; on 2026-11-29 it
+%     moved to the start of L11b. L11a now ends at 0.20 -> 0.53 -> 0.93.
+% Running example: the L09/L10 rescue robot. Every number on a slide is
+% checked by ../verify_l11.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 12.4--12.6.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l11_shared}
+% student handout: SE444_L11a_bayesian_networks_handout.tex inputs this file
+% with the beamer option handout (one page per frame, no animation steps).
+
+\title[Bayesian Networks I]{Bayes' Rule and Bayesian Networks}
+\subtitle{From One Sensor Reading to a Network of Causes}
+
+% clinic dots: \pblock{cx from}{cx to}{cy from}{cy to}{colour}
+\newcommand{\pblock}[5]{%
+  \foreach \cx in {#1,...,#2}{\foreach \cy in {#3,...,#4}{%
+    \fill[#5] (0.16*\cx,-0.16*\cy) circle (0.056);}}}
+
+% ---- Desert drone: three cells and their belief bars ---------------------
+% \dcell{x}{name}{terrain}
+\newcommand{\dcell}[3]{%
+  \node[draw=warning!60!black,fill=warning!10,thick,rounded corners=4pt,
+    minimum width=1.75cm,minimum height=0.95cm] (c#2) at (#1,0) {};
+  \node[font=\footnotesize\bfseries,text=primary] at (#1,0.18) {cell #2};
+  \node[font=\scriptsize,text=primary!70] at (#1,-0.20) {#3};}
+% \ubar{x}{value}{colour}{overlay}: a belief bar under a cell (2.1 cm = 1)
+\newcommand{\ubar}[4]{%
+  \begin{scope}[visible on=<#4>]
+  \fill[#3] (#1-0.30,-2.85) rectangle (#1+0.30,{-2.85+2.1*#2});
+  \node[font=\scriptsize\bfseries,anchor=south] at (#1,{-2.85+2.1*#2}) {#2};
+  \end{scope}}
+\newcommand{\ubarframe}[1]{%
+  \fill[primary!7] (#1-0.30,-2.85) rectangle (#1+0.30,-0.75);
+  \draw[primary!30] (#1-0.30,-2.85) rectangle (#1+0.30,-0.75);}
+
+% styles with a colour parameter must live outside frames (# in a frame body)
+\tikzset{
+  rs/.style={draw=#1!60,fill=#1!8,thick,rounded corners=5pt,minimum width=2.55cm,
+    minimum height=2.7cm,anchor=north},
+  rh/.style={font=\normalsize\bfseries,text=#1!80!black},
+  rd/.style={font=\footnotesize,text=primary!85,align=center,text width=2.3cm},
+  pn/.style={draw=#1!65,fill=#1!10,thick,rounded corners=3pt,font=\scriptsize\bfseries,
+    minimum width=1.75cm,minimum height=0.78cm,align=center},
+  pd/.style={font=\scriptsize,text=primary!90,align=left,text width=4.35cm,anchor=west},
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 11a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~12.4--12.6}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     2.85/secondary/\faIcon{exchange-alt}/Apply/{Bayes' rule: from prior to posterior},
+     5.7/success/\faUnlink/Test/{if two readings are independent given a cause},
+     8.55/warning/\faCalculator/Factorize/{a joint table into small local tables}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ evidence: the desert drone practice and the 0.93 run};
+\end{tikzpicture}
+
+\note{%
+Here is what you will be able to do at the end of today. First, you will
+apply Bayes' rule: turn what the robot believed before an observation into
+what it believes after. Second, you will test whether two sensor readings
+are independent once we know their cause. Third, you will factorize a joint
+table into small local tables, one per variable. The evidence: the desert
+drone of your course project, and the run that takes the robot to zero
+point nine three. Bayesian networks themselves open Lecture 11b.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline: Two Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks I};
+  \mapbranch{-3.2,2.55}{secondary}{b1}{1. Bayes' rule}{Measured: $P(\hea \cond \per)$.\\Needed: $P(\per \cond \hea)$.}
+  \mapbranch{3.2,2.55}{success}{b2}{2. Two readings at once}{Heat, then a voice:\\must we rebuild the table?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b2l.south);
+  \node[mmx] at (0,-2.05) {running example: the rescue robot of Lectures 09 and 10, at the smoky door};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {goal: reach 0.20 $\to$ 0.53 $\to$ 0.93 with a few numbers, not a table};
+\end{tikzpicture}
+
+\note{%
+Today has two questions. First: engineers measure the probability of heat
+given a person. The robot needs the probability of a person given heat. How
+do we compute the second from the first? That is Bayes' rule. Second: the
+camera detects heat, then the microphone hears a voice. Must the robot go
+back to the big table every time a new reading arrives? No, if heat does not
+change the probability of a voice once we know whether a person is present.
+The graph behind that answer, a Bayesian network, opens Lecture 11b. Our goal is the one Lecture 10a set: the probability of a
+person goes from zero point two, to zero point five three, to zero point nine
+three. Last time we read these from a table. Today we compute them from a
+few numbers.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% The five-stage recipe; its stage names are the block titles of every
+% concept frame in the deck.
+\begin{frame}{How We Study Each Concept}
+\vspace{0.15cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \foreach \x/\c/\n/\h/\d/\o in {
+     0.0/danger/1/Problem/{What can the robot \textbf{not} do yet?}/1,
+     2.85/warning/2/Idea/{Count cases, or draw them.}/2,
+     5.7/secondary/3/Formula/{The rule. Every symbol is named.}/3,
+     8.55/primary/4/Run it/{Execute the formula one step per click.}/4,
+     11.4/success/5/Meaning/{What the number tells the robot.}/5}{
+    \begin{scope}[visible on=<\o->]
+    \node[rs=\c] (r\n) at (\x,1.2) {};
+    \node[stp,minimum size=0.55cm,font=\footnotesize\bfseries,fill=\c!80!black] at (\x,0.85) {\n};
+    \node[rh=\c] at (\x,0.25) {\h};
+    \node[rd,anchor=north] at (\x,-0.05) {\d};
+    \end{scope}}
+  \foreach \a/\b/\o in {1/2/2,2/3/3,3/4/4,4/5/5}
+    \draw[farr,line width=1.4pt,visible on=<\o->] (r\a.east) -- (r\b.west);
+  \node[chip,font=\footnotesize,visible on=<6>] at (5.7,-2.05)
+    {Each \textbf{why} is answered before each \textbf{how}: no formula appears before the problem that needs it.};
+\end{tikzpicture}
+
+\note{%
+\only<1>{Before we start, here is how we will study every concept today. Each
+one follows the same five stages, in the same order. Stage one is the
+problem. What can the robot not do yet? A formula without a problem is
+just symbols.}%
+\only<2>{Stage two is the idea. Before any symbol, we look at a picture or we
+count, so that you can guess the answer yourself.}%
+\only<3>{Stage three is the formula. We write the rule in general form, and we
+name every symbol in it.}%
+\only<4>{Stage four: we run it. We execute the formula on real numbers, one
+step per click, like a program. At each step, the slide says why this step
+is allowed.}%
+\only<5>{Stage five is the meaning. What does the number tell the robot, and
+what should it do next?}%
+\only<6>{So, every why comes before every how. Watch the titles of the boxes on
+the coming slides: problem, idea, formula, run it, meaning. When you study
+for the exam, ask the same five questions for each concept.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{The lab measured $P(\mathit{heat} \mid \mathit{person}) = 0.9$. The camera detects heat. What is $P(\mathit{person} \mid \mathit{heat})$?}
+\section{Bayes' Rule}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Where Lecture 10 Stopped: Two Problems}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \jgrid
+  \node[flabi] at (2.37,1.75) {the full joint table of Lecture 10a};
+  \jhl{a1}{success!30}{1-}
+  \node[font=\scriptsize,text=success!40!black] at (2.37,-1.30)
+    {$P(\per \cond \hea) = 0.18 / 0.34 = 0.53$ from 8 cells};
+  \begin{scope}[visible on=<2->]
+  \node[flabi,anchor=west] at (-1.1,-1.85) {variables $n$ \quad cells $= 2^n$};
+  \foreach \y/\n/\l/\c/\t in {-2.30/3/0.12/success/8,-2.75/10/0.39/warning/{1\,024},
+       -3.20/30/1.17/danger/{1.07 billion}}{
+    \node[font=\footnotesize\bfseries,anchor=east] at (0.15,\y) {$n = \n$};
+    \fill[\c!55] (0.3,\y-0.16) rectangle (0.3+2.6*\l,\y+0.16);
+    \node[font=\footnotesize,anchor=west] at (0.4+2.6*\l,\y) {\t};}
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}<2->{Problem 1: $2^n$ cells}
+\small
+\begin{cardlist}
+\item $n$ true/false variables give $2^n$ cells.
+\item Every cell must be estimated from data.
+\end{cardlist}
+\end{alertblock}
+
+\begin{alertblock}<3->{Problem 2: reverse direction}
+\small
+\begin{cardlist}
+\item The lab measures heat given person.
+\item The robot needs person given heat.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is where Lecture 10 stopped. The robot is at the smoky door of
+the room. It has a full joint table over three variables: is a person inside,
+does the camera detect heat, does the microphone hear a voice. From this table
+the robot read the probability of a person given heat: zero point
+one eight over zero point three four, zero point five three. The table works.
+So what is wrong with it?}%
+\only<2>{Problem one: the table size is two to the power n. Three variables give eight cells. Ten give
+about a thousand. Thirty sensor readings give about one billion cells, and
+every cell is a probability we must estimate from data. Nobody has that much
+data.}%
+\only<3>{Problem two is more subtle. Where do the numbers come from? Engineers
+test a camera by putting a person in a room and counting how often it detects
+heat. That gives P of heat given person. But the robot needs the reverse:
+the camera detects heat, and the robot asks, is there a person? P of person given
+heat. Today we fix both problems. We start with the second one.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Problem stage of Bayes' rule. Counter-example: P(h|p) stays 0.9 even
+% when P(p) = 0, so the two directions are different numbers.
+\begin{frame}{The Problem: Measured $P(\hea \cond \per)$, Needed $P(\per \cond \hea)$}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.45\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \node[chip,draw=danger!70,fill=danger!8,font=\small,minimum width=2.4cm] (P) at (0,1.6) {\icP\ $\Per$ \ (cause)};
+  \node[chip,font=\small,minimum width=2.4cm] (H) at (0,-0.6) {\icH\ $\Hea$ \ (effect)};
+  \draw[farr,line width=1.6pt,success!55!black] ([xshift=-0.62cm]P.south) -- ([xshift=-0.62cm]H.north)
+    node[midway,left,font=\scriptsize,text=success!40!black,align=right] {$P(\hea \cond \per)$\\$= 0.9$\\measured};
+  \begin{scope}[visible on=<2->]
+  \draw[farr,line width=1.6pt,danger!70] ([xshift=0.62cm]H.north) -- ([xshift=0.62cm]P.south)
+    node[midway,right,font=\scriptsize,text=danger!75!black,align=left] {$P(\per \cond \hea)$\\$= \;?$\\needed};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.51\textwidth}
+\begin{alertblock}{\rtag{Problem}: two different questions}
+\small
+\begin{cardlist}
+\item The lab puts a person in a room. The camera detects heat 9 times in 10.
+\item<2-> The camera detects heat. The robot asks: is a person inside?
+\end{cardlist}
+\end{alertblock}
+\begin{block}<3->{Why we cannot reuse 0.9}
+\small
+\begin{cardlist}
+\item Suppose people never enter this room.
+\item The camera still gives $P(\hea \cond \per) = 0.9$.
+\item But now $P(\per \cond \hea) = 0$.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the problem every sensor has. Engineers test the camera
+from cause to effect. They put a person in a test room, and the
+camera detects heat nine times in ten. So P of heat given person is zero point
+nine. That is the number the lab can measure.}%
+\only<2>{But the robot needs the reverse. The camera detects heat, the effect, and
+the robot must judge the cause: is a person there? That is P of person given heat,
+a different number from P of heat given person.}%
+\only<3>{Can the robot simply say: the camera is ninety percent right, so a
+person is there with probability zero point nine? No. Here is a quick
+proof. Imagine a room that people never enter. The camera is the same
+camera, so P of heat given person is still zero point nine. But P of person
+given heat is zero, because there is never a person. So the two directions
+are different numbers. The second one also depends on how common people
+are. We need a rule that connects them.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Idea stage: natural frequencies. 1000 rooms: 200 person (180 heat),
+% 800 empty (160 heat). 180 / 340 = 0.529.
+\begin{frame}{The Idea: Count 1\,000 Rooms}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  tn/.style={chip,font=\footnotesize,minimum width=1.55cm,minimum height=0.62cm},
+  te/.style={farr,primary!55},
+  tl/.style={font=\scriptsize,text=primary!70,fill=white,inner sep=1pt}]
+  \node[tn,font=\footnotesize\bfseries] (R) at (0,1.8) {1\,000 rooms};
+  \begin{scope}[visible on=<2->]
+  \node[tn,draw=danger!70,fill=danger!8] (P) at (-2.1,0.45) {\icP\ person: 200};
+  \node[tn] (N) at (2.1,0.45) {no person: 800};
+  \draw[te] (R) -- node[tl,pos=0.5] {$\times 0.2$} (P);
+  \draw[te] (R) -- node[tl,pos=0.5] {$\times 0.8$} (N);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[tn,alt=<5->{chipy}{}] (PH) at (-3.0,-1.0) {\icH\ heat: 180};
+  \node[tn,alt=<5->{chipd}{}] (PN) at (-1.15,-1.0) {no heat: 20};
+  \draw[te] (P) -- node[tl,pos=0.45] {$\times 0.9$} (PH);
+  \draw[te] (P) -- node[tl,pos=0.45] {$\times 0.1$} (PN);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[tn,alt=<5->{chipy}{}] (NH) at (1.15,-1.0) {\icH\ heat: 160};
+  \node[tn,alt=<5->{chipd}{}] (NN) at (3.0,-1.0) {no heat: 640};
+  \draw[te] (N) -- node[tl,pos=0.45] {$\times 0.2$} (NH);
+  \draw[te] (N) -- node[tl,pos=0.45] {$\times 0.8$} (NN);
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \draw[warning!85!black,line width=1.3pt,rounded corners=4pt,dashed]
+    ([shift={(-0.12,0.12)}]PH.north west) rectangle ([shift={(0.12,-0.12)}]NH.south east);
+  \node[font=\scriptsize\bfseries,text=warning!60!black] at (-0.95,-1.82) {the robot is in one of these 340 rooms};
+  \end{scope}
+  \node[chipg,font=\footnotesize,visible on=<6->] at (0,-2.5)
+    {person among heat rooms: $\dfrac{180}{180 + 160} = \dfrac{180}{340} = 0.53$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{\rtag{Idea}: count, keep heat rooms}
+\small
+\begin{cardlist}
+\item<2-> One room in five has a person.
+\item<3-> Split each group by the camera result.
+\item<5-> The camera detects heat. Keep only the heat rooms.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<6->{\rtag{Meaning}: 0.53, not 0.9}
+\small Heat raises $P(\per)$ from $0.2$ to $0.53$. The camera also detects heat in 160 empty rooms.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Before any formula, let us count. Imagine one thousand rooms like this
+one, in past fires.}%
+\only<2>{In one room out of five, a person was inside. That is two hundred rooms
+with a person, and eight hundred empty rooms. These numbers come from
+records of past fires.}%
+\only<3>{Now apply the camera to the two hundred rooms with a person. It detects
+heat in nine rooms out of ten: one hundred and eighty rooms with heat, twenty
+without.}%
+\only<4>{And the eight hundred empty rooms? The fire itself makes hot spots, so
+the camera still detects heat in twenty percent of them: one hundred and
+sixty rooms. Six hundred and forty show no heat.}%
+\only<5>{Now the camera detects heat. So the robot is not in any of the no
+heat rooms. Those rooms are ruled out. The robot is in one of the three
+hundred and forty rooms with heat: one hundred and eighty with a person,
+plus one hundred and sixty empty.}%
+\only<6>{Among those three hundred and forty rooms, one hundred and eighty have a
+person. One hundred and eighty over three hundred and forty is zero point
+five three. That is the answer the robot needs, and we found it only by
+counting. Notice the meaning. Heat raises the probability of a person from
+zero point two to zero point five three, but not to zero point nine, because
+the camera also detects heat in one hundred and sixty empty rooms. Bayes'
+rule is exactly this counting, written as a formula.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Formula stage, part 1: derive Bayes' rule from the product rule.
+\begin{frame}{The Formula: Deriving Bayes' Rule in Four Steps}
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.57\textwidth}
+\xstep{1}{1}{Product rule, starting from $b$:
+\fml{$P(a \land b) = P(a \cond b)\,P(b)$}
+\why{both are true = $b$ is true, then $a$ is true given $b$.}}
+\xstep{2}{2}{The same event, starting from $a$:
+\fml{$P(a \land b) = P(b \cond a)\,P(a)$}
+\why{``$a$ and $b$'' is the same event as ``$b$ and $a$''.}}
+\xstep{3}{3}{Both right sides equal the same number:
+\fml{$P(a \cond b)\,P(b) = P(b \cond a)\,P(a)$}}
+\xstep{4}{4}{Divide both sides by $P(b)$, which must be above 0:
+\fml{$\displaystyle P(a \cond b) = \frac{P(b \cond a)\,P(a)}{P(b)}$}}
+\end{column}
+\begin{column}{0.39\textwidth}
+\begin{block}{\rtag{Formula}: what we want}
+\small Compute $P(a \cond b)$, the direction we need, from $P(b \cond a)$, the direction we measured.
+\end{block}
+\begin{exampleblock}<5->{Bayes' rule (Thomas Bayes, 1763)}
+\centering
+$\displaystyle P(a \cond b) = \frac{P(b \cond a)\,P(a)}{P(b)}$\\[3pt]
+\small\raggedright In the room: $a = \per$, \ $b = \hea$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now we turn the counting into a formula, in four small steps, and each
+step has a reason. Step one is the product rule from Lecture 10a. The
+chance that a and b are both true equals the chance that b is true, times
+the chance that a is true given b.}%
+\only<2>{Step two. The event a and b is exactly the same event as b and a. So
+we may also start from a: P of a and b equals P of b given a, times P of a.}%
+\only<3>{Step three. We now have two expressions for the same number, P of a
+and b. So the two right-hand sides are equal.}%
+\only<4>{Step four. Divide both sides by P of b. This is allowed only when P of
+b is above zero, that is, when the evidence b can happen at all.}%
+\only<5>{The result is Bayes' rule, named after Thomas Bayes, whose essay was
+published in seventeen sixty three. On the left: P of a given b, the
+direction we need. On the right: P of b given a, the direction we measured.
+In our room, a is person and b is heat. Nothing new was assumed. Bayes'
+rule is the product rule, written twice.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Formula stage, part 2: name the four parts and say where each number
+% comes from (measured vs computed).
+\begin{frame}{The Formula: The Four Parts of Bayes' Rule}
+\vspace{0.05cm}
+\begin{columns}[c]
+\begin{column}{0.43\textwidth}
+\centering
+{\Large$\displaystyle \underbrace{P(a \cond b)}_{\color{success!50!black}\text{posterior}}
+ = \frac{\overbrace{P(b \cond a)}^{\color{warning!70!black}\text{likelihood}}\;
+         \overbrace{P(a)}^{\color{secondary}\text{prior}}}
+        {\underbrace{P(b)}_{\color{primary!70}\text{evidence}}}$}
+
+\vspace{0.35cm}
+\uncover<4->{\small\color{primary!85}
+$P(b) = P(b \cond a)\,P(a) + P(b \cond \neg a)\,P(\neg a)$\\[2pt]
+\scriptsize\textit{Why a sum: $b$ can happen with $a$, or without $a$.}}
+\end{column}
+\begin{column}{0.53\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \foreach \y/\c/\n/\s/\d/\o in {
+     1.65/secondary/Prior/$P(a)$/{Belief \textbf{before} the evidence.\\Measured: records of past fires.}/1,
+     0.55/warning/Likelihood/$P(b \cond a)$/{How often the evidence appears when $a$ is true. Measured: a lab test.}/2,
+     -0.55/primary/Evidence/$P(b)$/{How often the evidence appears at all. \textbf{Computed}: a sum (left).}/4,
+     -1.65/success/Posterior/$P(a \cond b)$/{Belief \textbf{after} the evidence.\\\textbf{Computed}: Bayes' rule.}/3}{
+    \begin{scope}[visible on=<\o->]
+    \node[pn=\c] at (0,\y) {\n\\\s};
+    \node[pd] at (1.0,\y) {\d};
+    \end{scope}}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Each part of the rule has a name, and each name tells us where the
+number comes from. P of a is the prior: what the robot believes before the
+evidence. For the person, zero point two. It is measured by counting past
+fires.}%
+\only<2>{P of b given a is the likelihood: how often the evidence appears when a
+is true. For the camera, zero point nine. It is measured in a lab.}%
+\only<3>{P of a given b is the posterior: the belief after the evidence. Nobody
+measures it. It is computed with Bayes' rule. This is the whole point: we
+compute the number we cannot measure from numbers we can measure.}%
+\only<4>{And P of b, the evidence, is also computed. Why a sum? Because heat can
+appear in two ways: with a person, or without a person. So P of heat is P
+of heat given person times P of person, plus P of heat given no person
+times P of no person. This is exactly the total of the two heat boxes in
+our tree: one hundred and eighty plus one hundred and sixty rooms.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Run it: 0.9 x 0.2 / 0.34 = 0.529.
+\begin{frame}{Run It: Bayes' Rule on the Robot, Step by Step}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.98,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,3.0) {the robot's belief in $\per$};
+  \beliefbar{2.3}{0.20}{prior: before looking}{secondary!65}
+  \begin{scope}[visible on=<3->]
+  \node[chipy,font=\scriptsize] at (2.2,1.35) {\icH\ evidence: $P(\hea) = 0.34$};
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \draw[farr] (2.2,2.08) -- (2.2,1.62);
+  \draw[farr] (2.2,1.08) -- (2.2,0.62);
+  \beliefbar{0.05}{0.53}{posterior: after the heat}{success!60!black}
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \node[chipr,font=\scriptsize,text width=4.3cm,align=center] at (2.2,-0.95)
+    {next reading: a voice. May the robot reuse $P(\voi \cond \per) = 0.6$?};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\xstep{1}{1}{Write the rule for this case:
+\fml{$\displaystyle P(\per \cond \hea) = \frac{P(\hea \cond \per)\,P(\per)}{P(\hea)}$}}
+\xstep{2}{2}{Read the measured numbers:\\
+$P(\per) = 0.2$, \ $P(\hea \cond \per) = 0.9$, \ $P(\hea \cond \nper) = 0.2$.}
+\xstep{3}{3}{Compute the evidence (heat with or without a person):
+\fml{$P(\hea) = 0.9 \times 0.2 + 0.2 \times 0.8 = 0.34$}}
+\xstep{4}{4}{Divide:
+\fml{$\displaystyle P(\per \cond \hea) = \frac{0.9 \times 0.2}{0.34} = \frac{0.18}{0.34} = 0.529$}
+\why{the same 180 / 340 as the 1\,000 rooms.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now we run the formula on the robot, one step per click. Step one:
+write the rule for this exact case. a is person, b is heat. P of person
+given heat equals P of heat given person, times P of person, divided by P
+of heat.}%
+\only<2>{Step two: read the numbers that were measured. The prior, P of person,
+zero point two. The likelihood, P of heat given person, zero point nine.
+And for the evidence, we also need P of heat given no person, zero point
+two, from the same lab test with an empty room.}%
+\only<3>{Step three: compute the evidence. Heat with a person: zero point nine
+times zero point two, zero point one eight. Heat without a person: zero
+point two times zero point eight, zero point one six. Together, zero point
+three four.}%
+\only<4>{Step four: divide. Zero point one eight over zero point three four is
+zero point five two nine. It is exactly the one hundred and eighty over
+three hundred and forty we counted, and the zero point five three of the
+Lecture 10 table. But this time we used three measured numbers and no
+table.}%
+\only<5>{The meaning: the probability of a person moved from zero point two to
+zero point five three. This posterior becomes the prior for the next
+reading, a voice. The lab measured P of voice given person, zero point six, but
+without the camera. After the heat, may the robot still use zero point six?
+Hold this question. It opens Part 2.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% The clinic: P(d|t) = 0.9 x 0.1 / 0.27 = 1/3. 1000 dots, 40 x 25.
+% Sick = the 10 x 10 block top left; its first 9 rows (90) test positive.
+% Healthy positives = columns 10-39, rows 0-5 (30 x 6 = 180).
+\begin{frame}{The Base Rate: Why a Positive Test Means Only 1 in 3}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi] at (3.1,-4.25) {1\,000 screened patients, one dot each (illustrative values)};
+  \pblock{0}{39}{0}{24}{primary!18}
+  \begin{scope}[visible on=<2->]
+  \pblock{0}{9}{0}{9}{danger!75}
+  \draw[danger!70,thick,rounded corners=2pt] (-0.11,0.11) rectangle (1.55,-1.55);
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=east] at (-0.15,-0.72) {sick};
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=east] at (-0.15,-1.02) {100};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \pblock{10}{39}{0}{5}{warning!75}
+  \draw[warning!85!black,line width=1.4pt,rounded corners=2pt] (-0.09,0.09) rectangle (1.53,-1.37);
+  \draw[warning!85!black,line width=1.4pt,rounded corners=2pt] (1.51,0.09) rectangle (6.33,-0.89);
+  \node[font=\scriptsize\bfseries,text=warning!60!black,anchor=south] at (3.92,0.09) {healthy but positive: 180};
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \fill[white,opacity=0.82] (-0.11,-1.40) rectangle (1.55,-1.55);
+  \fill[white,opacity=0.82] (1.53,-0.92) rectangle (6.35,-3.95);
+  \fill[white,opacity=0.82] (-0.11,-1.57) rectangle (1.53,-3.95);
+  \node[chipy,font=\scriptsize] at (3.1,-2.45) {positive: $90 + 180 = 270$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{alertblock}{\rtag{Problem}: a positive test}
+\small
+\begin{cardlist}
+\item 1 person in 10 is sick.
+\item The test finds 90\% of the sick.
+\item It also flags 20\% of the healthy.
+\end{cardlist}
+\end{alertblock}
+\only<1-3| handout:0>{\begin{block}{Question}
+\small You test positive. Are you sick with probability 0.9?
+\end{block}}%
+\only<4| handout:0>{\begin{block}{\rtag{Idea}: keep the positives}
+\small 90 are sick, 180 are healthy.\\[2pt]
+$P(\dd \cond \tp) = \dfrac{90}{270} = \dfrac{1}{3}$
+\end{block}}%
+\only<5| handout:0>{\begin{block}{\rtag{Formula}: Bayes' rule agrees}
+\small
+$\displaystyle P(\dd \cond \tp) = \frac{P(\tp \cond \dd)\,P(\dd)}{P(\tp)} = \frac{0.9 \times 0.1}{0.27} = 0.333$\\[2pt]
+$P(\tp) = 0.9 \times 0.1 + 0.2 \times 0.9 = 0.27$
+\end{block}}%
+\only<6>{\begin{exampleblock}{\rtag{Meaning}: the base rate is the prior}
+\small \mode<handout>{$P(\dd \cond \tp) = 90/270 = 1/3$.\ }The sick are rare. A small false-alarm rate on 900 healthy people gives more positives than the 90 true ones.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Why does the prior matter so much? Here is a second domain, a clinic. A
+screening test finds ninety percent of the sick. It also gives a false
+alarm for twenty percent of healthy people. One person in ten is sick. You
+test positive. Are you sick with probability zero point nine? Most people
+say yes. Let us count, as we did with the rooms. Here are one thousand
+patients, one dot each.}%
+\only<2>{One hundred of them are sick, in red. That is P of disease, zero point
+one: the base rate. Most people are healthy.}%
+\only<3>{Now the test. It finds ninety of the hundred sick patients: the box
+around the first nine rows of red. But it also says positive for one hundred
+and eighty healthy people: twenty percent of nine hundred, in orange. Those
+are false alarms.}%
+\only<4>{You tested positive, so keep only the positive tests. Ninety are sick,
+one hundred and eighty are healthy. So a positive test means sick with
+probability ninety over two hundred and seventy: one third. Not ninety
+percent.}%
+\only<5>{Bayes' rule gives the same answer without drawing a single dot. P of
+positive given disease, zero point nine, times P of disease, zero point one,
+divided by P of positive. P of positive is the sum of the two ways to be
+positive: zero point zero nine plus zero point one eight, zero point two
+seven. The answer: zero point three three three.}%
+\only<6>{The meaning. The base rate is simply the prior, P of disease. The
+disease is rare. A small false-alarm rate on the many healthy people
+produces more positives than a high hit rate on the few sick ones.
+Forgetting the base rate is called the base-rate fallacy, and doctors,
+judges and AI systems all make this mistake. Bayes' rule avoids it, because
+P of disease is a factor in the formula.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% ---- Desert drone: five frames, one stage each --------------------------
+% Project Phase 4: belief 0.5 / 0.3 / 0.2; scan A (sand, d = 0.9), miss.
+% P(miss) = 0.55; A 0.091, B 0.545, C 0.364 (verify_l11.py).
+\begin{frame}{Practice: The Drone Problem in the Desert}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \dcell{0}{A}{sand} \dcell{2.1}{B}{rocks} \dcell{4.2}{C}{dunes}
+  \foreach \x in {0,2.1,4.2} \ubarframe{\x}
+  \ubar{0}{0.5}{secondary!60}{1-}
+  \ubar{2.1}{0.3}{secondary!60}{1-}
+  \ubar{4.2}{0.2}{secondary!60}{1-}
+  \node[font=\LARGE,text=primary] (dr) at (0,1.35) {\faHelicopter};
+  \draw[warning!80!black,thick,dashed,visible on=<3->] (dr.south) -- (cA.north);
+  \node[chipr,font=\scriptsize,visible on=<3->,anchor=west] at (0.55,1.35) {camera over A: nothing};
+  \node[flabi] at (2.1,-3.25) {prior belief: where is the hiker?};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{The situation}
+\small
+\begin{cardlist}
+\item A hiker is lost in exactly one of three cells.
+\item The drone believes: A 0.5, B 0.3, C 0.2.
+\item<2-> On sand, the camera detects a hiker 9 times in 10.
+\item<2-> So it misses a hiker 1 time in 10.
+\end{cardlist}
+\end{block}
+\begin{alertblock}<3->{\rtag{Problem}: the scan of A finds nothing}
+\small
+\begin{cardlist}
+\item The drone scans cell A. The camera detects nothing.
+\item What should it believe now about A, B and C?
+\item<4-> Why it matters: the answer decides where it flies next.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Practice, on your course project. A hiker is lost in the desert, in
+exactly one of three cells. The drone has a belief for each cell: cell A,
+on sand, zero point five. Cell B, on rocks, zero point three. Cell C, in
+the dunes, zero point two. The three numbers add to one, because the hiker
+is in exactly one cell.}%
+\only<2>{The drone has a thermal camera. On sand, when a hiker is really there,
+the camera detects the hiker nine times in ten. So one time in ten, it misses
+a hiker who is there.}%
+\only<3>{The drone flies over cell A, and the camera detects nothing. Here is the
+problem. What should the drone believe now, about A, about B, and about C?}%
+\only<4>{Why does this matter? Because the drone has limited battery. After each
+scan it must choose the next cell. If its beliefs are wrong, it searches
+the wrong cell while the hiker waits. We will solve this in four stages:
+the idea, the formula, a run step by step, and then the same thing as an
+algorithm.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Idea: a probability bar of 10 cm. A = [0,5], split 4.5 seen / 0.5 missed.
+% After the miss, 5.5 cm remain; stretched to 10 cm: 0.91, 5.45, 3.64.
+\begin{frame}{Practice: The Idea --- Remove ``Hiker in A, Detected''}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  seg/.style={draw=white,line width=1pt},
+  sl/.style={font=\footnotesize\bfseries,text=white}]
+  \node[flabi,anchor=west] at (0,1.75) {before the scan: every way the world can be (total 1)};
+  % A as one block (overlay 1), then split (overlay 2-)
+  \fill[secondary!70,visible on=<1| handout:0>] (0,0) rectangle (5,0.7);
+  \node[sl,visible on=<1| handout:0>] at (2.5,0.35) {hiker in A: 0.5};
+  \begin{scope}[visible on=<2->]
+  \fill[secondary!45,alt=<3->{opacity=0.25}{}] (0,0) rectangle (4.5,0.7);
+  \node[font=\scriptsize\bfseries,text=primary,alt=<3->{opacity=0.35}{}] at (2.25,0.35)
+    {in A, seen: $0.5 \times 0.9 = 0.45$};
+  \fill[warning!80] (4.5,0) rectangle (5,0.7);
+  \draw[warning!80!black,thick] (4.75,0) -- (4.75,-0.45)
+    node[below,font=\scriptsize\bfseries,text=warning!60!black,align=center]
+    {in A, camera misses\\$0.5 \times 0.1 = 0.05$};
+  \end{scope}
+  \fill[success!55!black] (5,0) rectangle (8,0.7);
+  \node[sl] at (6.5,0.35) {hiker in B: 0.3};
+  \fill[primary!60] (8,0) rectangle (10,0.7);
+  \node[sl] at (9,0.35) {in C: 0.2};
+  \foreach \x in {5,8} \draw[seg] (\x,0) -- (\x,0.7);
+  \begin{scope}[visible on=<3->]
+  \draw[danger!75,line width=2pt] (0.15,0.08) -- (4.35,0.62);
+  \draw[danger!75,line width=2pt] (0.15,0.62) -- (4.35,0.08);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \draw[decorate,decoration={brace,amplitude=6pt},thick,primary] (4.5,0.85) -- (10,0.85)
+    node[midway,above=6pt,font=\scriptsize\bfseries,text=primary] {what is left: $0.05 + 0.3 + 0.2 = 0.55$};
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \node[flabi,anchor=west] at (0,-1.55) {after the scan: divide what is left by 0.55, so the total is 1 again};
+  \fill[warning!80] (0,-2.65) rectangle (0.91,-1.95);
+  \fill[success!55!black] (0.91,-2.65) rectangle (6.36,-1.95);
+  \fill[primary!60] (6.36,-2.65) rectangle (10,-1.95);
+  \foreach \x in {0.91,6.36} \draw[seg] (\x,-2.65) -- (\x,-1.95);
+  \node[sl] at (3.64,-2.30) {B: $0.3 / 0.55 = 0.545$};
+  \node[sl] at (8.18,-2.30) {C: $0.2 / 0.55 = 0.364$};
+  \draw[warning!80!black,thick] (0.45,-2.65) -- (0.45,-2.95)
+    node[below,font=\scriptsize\bfseries,text=warning!60!black] {A: $0.05 / 0.55 = 0.091$};
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.1cm}
+\begin{block}{\rtag{Idea}: remove the case the scan ruled out}
+\small
+\only<1| handout:0>{The bar holds every possibility. Its total length is 1.}%
+\only<2| handout:0>{If the hiker is in A, the camera either sees the hiker (0.45) or misses (0.05).}%
+\only<3| handout:0>{The camera saw nothing. So ``in A and seen'' did not happen. Remove it.\mode<handout>{\ }}%
+\only<4| handout:0>{Only 0.55 of the bar is left. One of these possibilities is the true one.}%
+\only<5>{Divide the rest by 0.55, so it sums to 1. Belief moves away from A, to B and C.}
+\end{block}
+
+\note{%
+\only<1>{Before any formula, look at a bar. This bar holds every way the
+world can be. Its total length is one. Half of it is the hiker in A, zero
+point three is the hiker in B, and zero point two is the hiker in C.}%
+\only<2>{Now think about the camera. If the hiker is in A, two things can
+happen. The camera sees the hiker: zero point five times zero point nine,
+zero point four five. Or the camera misses: zero point five times zero
+point one, zero point zero five. That is the small orange piece. If the
+hiker is in B or in C, cell A is empty, so the camera over A always sees
+nothing.}%
+\only<3>{The camera detected nothing. So the possibility "hiker in A, and the camera
+detects the hiker" did not happen. We remove it from the bar. This is the
+whole idea of Bayes' rule: evidence removes the possibilities that do not
+match it.}%
+\only<4>{What is left? The small orange piece, zero point zero five, plus B,
+zero point three, plus C, zero point two. Together, zero point five five.
+The hiker's true cell is in one of these remaining cases.}%
+\only<5>{But beliefs must add to one. So we rescale what is left to a total of
+one: we divide every piece by zero point five five. A becomes zero point
+zero nine one. B becomes zero point five four five. C becomes zero point
+three six four. The miss did not prove the hiker is absent from A. It
+moved belief away from A, toward the cells the drone did not scan.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Practice: The Formula for Each Cell}
+\vspace{0.02cm}
+\begin{block}{\rtag{Formula}: Bayes' rule, with $a$ = ``hiker in cell $c$'' and $b$ = ``miss in A''}
+\centering
+$\displaystyle P(c \cond \text{miss}) = \frac{P(\text{miss} \cond c)\;P(c)}{P(\text{miss})}
+\qquad\qquad
+P(\text{miss}) = \sum_{c \,\in\, \{A,B,C\}} P(\text{miss} \cond c)\,P(c)$
+\end{block}
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\uncover<2->{%
+\begin{block}{Likelihoods: $P(\text{miss in A} \cond \text{hiker in } c)$}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}c c l@{}}
+cell & value & why \\\hline
+A & $0.1$ & \uncover<3->{the camera fails 1 time in 10} \\
+B & $1$ & \uncover<4->{the hiker is in B, so A is empty} \\
+C & $1$ & \uncover<4->{the hiker is in C, so A is empty} \\
+\end{tabular}
+\end{block}}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{exampleblock}<5->{Evidence: a miss can happen 3 ways}
+\small
+$P(\text{miss}) = 0.1(0.5) + 1(0.3) + 1(0.2)$\\[2pt]
+$\phantom{P(\text{miss})} = 0.05 + 0.3 + 0.2 = 0.55$
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now the formula. It is Bayes' rule again. The hypothesis a is: the
+hiker is in cell c. The evidence b is: the camera missed in cell A. So P
+of c given a miss equals P of miss given c, times the prior of c, divided
+by P of miss. And P of miss is a sum over the three cells, because a miss
+can happen with the hiker in A, in B, or in C.}%
+\only<2>{The formula needs one likelihood per cell: the chance of a miss in A,
+if the hiker is in that cell.}%
+\only<3>{If the hiker is in A, a miss means the camera failed. That happens one
+time in ten. The likelihood is zero point one.}%
+\only<4>{If the hiker is in B, then cell A is empty. Scanning an empty cell
+always gives nothing. So a miss is certain, and the likelihood is one. The
+same is true for C. This step is where most students make a mistake: they
+put zero point nine here. But the camera's ninety percent only applies to
+the cell the hiker is really in.}%
+\only<5>{Now the evidence. Zero point one times zero point five, plus one times
+zero point three, plus one times zero point two. Zero point zero five plus
+zero point three plus zero point two: zero point five five. These are the
+three pieces left on the bar in the previous slide.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Run it: prior -> times likelihood -> sum -> divide -> check.
+\begin{frame}{Practice: Run the Update Step by Step}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \dcell{0}{A}{sand} \dcell{2.1}{B}{rocks} \dcell{4.2}{C}{dunes}
+  \foreach \x in {0,2.1,4.2} \ubarframe{\x}
+  % prior (1), likelihood x prior (2-3), posterior (4-)
+  \ubar{0}{0.5}{secondary!60}{1| handout:0}   \ubar{2.1}{0.3}{secondary!60}{1| handout:0}   \ubar{4.2}{0.2}{secondary!60}{1| handout:0}
+  \ubar{0}{0.05}{warning!80}{2-3| handout:0}  \ubar{2.1}{0.3}{warning!80}{2-3| handout:0}   \ubar{4.2}{0.2}{warning!80}{2-3| handout:0}
+  \ubar{0}{0.091}{success!60!black}{4-} \ubar{2.1}{0.545}{success!60!black}{4-} \ubar{4.2}{0.364}{success!60!black}{4-}
+  \node[flabi] at (2.1,-3.25) {\only<1| handout:0>{prior}\only<2-3| handout:0>{prior $\times$ likelihood}\only<4->{posterior after the miss}};
+  \node[font=\LARGE,text=primary,visible on=<5->] at (2.1,1.3) {\faHelicopter};
+  \draw[farr,success!50!black,line width=1.5pt,visible on=<5->] (2.1,0.95) -- (cB.north);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\xstep{1}{1}{Start from the prior: \ A 0.5, \ B 0.3, \ C 0.2.}
+\xstep{2}{2}{Multiply each prior by its likelihood:\\
+A: $0.5 \times 0.1 = 0.05$, \ B: $0.3 \times 1 = 0.3$, \ C: $0.2 \times 1 = 0.2$.
+\why{this is the numerator of Bayes' rule.}}
+\xstep{3}{3}{Add the three results: \ $0.05 + 0.3 + 0.2 = 0.55 = P(\text{miss})$.}
+\xstep{4}{4}{Divide each result by 0.55:\\
+A: $\dfrac{0.05}{0.55} = 0.091$, \ B: $\dfrac{0.3}{0.55} = 0.545$, \ C: $\dfrac{0.2}{0.55} = 0.364$.
+\why{beliefs must add to 1.}}
+\xstep{5}{5}{Check: \ $0.091 + 0.545 + 0.364 = 1$. \ Next scan: cell B.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now we run the update like a program, one step per click, and the bars
+on the left follow each step. Step one: start from the prior. Zero point
+five, zero point three, zero point two.}%
+\only<2>{Step two: multiply each prior by its likelihood. A: zero point five
+times zero point one, zero point zero five. B: zero point three times one,
+zero point three. C: zero point two times one, zero point two. Look at the
+bars: only A shrinks, because only A could have produced a detection. This
+is the numerator of Bayes' rule.}%
+\only<3>{Step three: add the three results. Zero point five five. This sum is
+P of miss, the denominator of Bayes' rule. We did not need a separate
+calculation for it.}%
+\only<4>{Step four: divide each result by zero point five five. A: zero point
+zero nine one. B: zero point five four five. C: zero point three six four.
+Why divide? Because the three beliefs must add to one again. Look at the
+bars: B and C grew, A dropped from zero point five to zero point zero nine one.}%
+\only<5>{Step five: check. The three posteriors add to one. And the meaning:
+cell A went from the best cell to the worst one. The best cell is now B,
+so the drone should scan B next. A miss does not prove that the hiker is not
+in A. It moves belief to the cells the drone did not scan.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% The same update as pseudocode, executed line by line with a trace.
+\begin{frame}{Practice: The Update as an Algorithm}
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.53\textwidth}
+\begin{pseudobox}{Pseudocode: update the belief map after a miss}
+\pl{1}{0}{\kw{function} \textsc{UpdateAfterMiss}(belief, $s$, $d$)}
+\pl{2-3}{1}{\kw{for each} cell $c$ \kw{do}}
+\pl{2}{2}{\kw{if} $c = s$: \ belief[$c$] $\gets$ belief[$c$] $\times (1 - d)$}
+\pl{3}{2}{\kw{else}: \ belief[$c$] $\gets$ belief[$c$] $\times 1$}
+\pl{4}{1}{total $\gets$ sum of belief[$c$] over all cells}
+\pl{5}{1}{\kw{for each} cell $c$: \ belief[$c$] $\gets$ belief[$c$] / total}
+\pl{6}{1}{\kw{return} belief}
+\end{pseudobox}
+\begin{block}{Why each line}
+\scriptsize
+\only<1>{$s$ is the scanned cell. $d$ is the detection rate: 0.9 on sand.\mode<handout>{\ }}%
+\only<2>{Line 3: in the scanned cell, a miss means the camera failed.\mode<handout>{\ }}%
+\only<3>{Line 4: in the other cells, a miss in $s$ is certain.\mode<handout>{\ }}%
+\only<4>{Line 5: the total is $P(\text{miss})$, the evidence.\mode<handout>{\ }}%
+\only<5>{Line 6: dividing makes the beliefs add to 1 again.\mode<handout>{\ }}%
+\only<6| handout:0>{Project Phase 4: you write this function for every cell of the map.}
+\end{block}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{kbconsole}[Trace]
+\uncover<1->{call: belief=(0.5, 0.3, 0.2)}\\
+\uncover<1->{\phantom{call: }s=A, d=0.9}\\
+\uncover<2->{c = A: \ 0.5 $\times$ 0.1 = 0.05 \ {\color{termcom}// missed}}\\
+\uncover<3->{c = B: \ 0.3 $\times$ 1 = 0.3}\\
+\uncover<3->{c = C: \ 0.2 $\times$ 1 = 0.2}\\
+\uncover<4->{total = 0.55 \ {\color{termcom}// P(miss)}}\\
+\uncover<5->{{\color{kbinfc}belief = (0.091, 0.545, 0.364)}}\\
+\uncover<6->{return \ {\color{termcom}// next scan: B}}
+\end{kbconsole}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{In your project, the drone does not compute this by hand. It runs a
+function. Here is the same update as pseudocode, and on the right, a trace
+of the variables while it runs. The function receives the belief map, the
+scanned cell s, and the detection rate d. Here: belief zero point five,
+zero point three, zero point two; s is A; d is zero point nine, because A
+is sand.}%
+\only<2>{The loop visits each cell. For the scanned cell A, line three
+multiplies by one minus d, zero point one, because a miss there means the
+camera failed. Zero point five becomes zero point zero five.}%
+\only<3>{For B and C, line four multiplies by one. If the hiker is in B, cell A
+is empty, so a miss in A was certain. Their values do not change yet.}%
+\only<4>{Line five adds the values: zero point five five. That total is P of
+miss, the evidence.}%
+\only<5>{Line six divides each value by the total. The belief map becomes zero
+point zero nine one, zero point five four five, zero point three six four:
+the same numbers as before, now produced by code.}%
+\only<6>{The function returns the new map, and the drone flies to B. In Phase 4
+of the project, you write exactly this function, for every cell of a
+larger map. Multiply by the likelihood, add, divide. That is Bayes' rule as
+an algorithm.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{After the heat, may the robot still use $P(\mathit{voice} \mid \mathit{person}) = 0.6$?}
+\section{Two Sensor Readings at Once}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Independence: Weather and Person}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape},
+  tb/.style={draw=primary!50,thick,rounded corners=4pt,font=\footnotesize,align=center}]
+  \node[tb,fill=danger!8,minimum width=4.6cm,minimum height=1.35cm] (big) at (0,1.6)
+    {$\Pb(\Per,\Hea,\Voi,\p{Weather})$\\$8 \times 4 = 32$ cells};
+  \begin{scope}[visible on=<4->]
+  \node[tb,fill=secondary!8,minimum width=2.75cm,minimum height=1.1cm] (l) at (-1.25,-0.6)
+    {$\Pb(\Per,\Hea,\Voi)$\\8 cells};
+  \node[tb,fill=warning!12,minimum width=1.7cm,minimum height=1.1cm] (r) at (1.75,-0.6)
+    {$\Pb(\p{Weather})$\\4 cells};
+  \draw[farr] (big.south) -- (l.north);
+  \draw[farr] (big.south) -- (r.north);
+  \node[chipg,font=\footnotesize] at (0.25,-1.65) {$8 + 4 = 12$ cells, not 32};
+  \end{scope}
+\end{tikzpicture}
+
+{\scriptsize\color{primary!70} Weather in Riyadh: sunny, cloudy, dusty, rainy}
+\end{column}
+\begin{column}{0.46\textwidth}
+\only<1| handout:0>{\begin{alertblock}{\rtag{Problem}: one more variable}
+\small
+\begin{cardlist}
+\item Add the weather (4 values) to the table.
+\item The table grows from 8 to 32 cells.
+\end{cardlist}
+\end{alertblock}}%
+\only<2| handout:0>{\begin{block}{\rtag{Idea}: weather does not change $P(\per)$}
+\small
+\begin{cardlist}
+\item The weather in Riyadh does not depend on a person inside.
+\item Knowing one does not change the probability of the other.
+\end{cardlist}
+\end{block}}%
+\only<3>{\begin{block}{\rtag{Formula}: independence}
+\small
+\fml{$P(a \cond b) = P(a)$}
+Equivalent: \ $P(a \land b) = P(a)\,P(b)$.
+\why{product rule $P(a \land b) = P(a \cond b)\,P(b)$, then replace $P(a \cond b)$ by $P(a)$.}
+\end{block}}%
+\only<4>{\begin{exampleblock}{\rtag{Meaning}: two small tables}
+\small
+\begin{cardlist}
+\item Store two small tables: 12 numbers.
+\item Any cell of the big table = one number from each.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{To answer the question of Part 2, we need one new word first:
+independence. Start with the problem. Add a fourth variable to the robot's
+table: the weather in Riyadh, with four values, sunny, cloudy, dusty or
+rainy. The table grows from eight cells to eight times four, thirty two
+cells.}%
+\only<2>{The idea. Does the weather outside tell us anything about the person
+inside the burning building? No. Learning the weather does not change our
+belief about the person, and the other way round.}%
+\only<3>{The formula. a and b are independent when P of a given b equals P of a.
+Learning b leaves the belief in a unchanged. There is an equivalent form:
+P of a and b equals P of a times P of b. Why are the two forms the same?
+Start from the product rule: P of a and b is P of a given b times P of b.
+Then replace P of a given b by P of a.}%
+\only<4>{The meaning. The big table splits into two small ones: eight cells for
+the room, and four for the weather. Any cell of the big table is the
+product of one cell from each. Twelve numbers instead of thirty two. This is
+the first way to make the table smaller. The question is whether our own
+sensor readings, heat and voice, are independent.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Run the Test: Does Heat Change the Probability of a Voice?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,2.3) {probability of a voice};
+  \begin{scope}[visible on=<2->]
+  \fill[secondary!50] (0,1.45) rectangle (0.16*10,1.85);
+  \node[font=\footnotesize,anchor=west] at (1.7,1.65) {$P(\voi) = 0.16$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \fill[warning!60] (0,0.75) rectangle (0.341*10,1.15);
+  \node[font=\footnotesize,anchor=west] at (3.5,0.95) {$0.341$};
+  \node[font=\scriptsize,anchor=west,text=primary!70] at (0,0.55) {$P(\voi \cond \hea)$};
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \node[chip,draw=danger!70,fill=danger!8,font=\footnotesize] (P) at (2.2,-0.45) {\icP\ $\Per$};
+  \node[chip,font=\footnotesize] (H) at (0.8,-1.65) {\icH\ $\Hea$};
+  \node[chip,font=\footnotesize] (V) at (3.6,-1.65) {\icV\ $\Voi$};
+  \draw[farr] (P) -- (H); \draw[farr] (P) -- (V);
+  \node[font=\scriptsize,text=primary!65] at (2.2,-2.25) {one cause, two effects};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\xstep{1}{1}{The test: is $P(\voi \cond \hea) = P(\voi)$?
+\why{if heat changes the chance of a voice, they are dependent.}}
+\xstep{2}{2}{Voice with or without a person:\\
+$P(\voi) = 0.6 \times 0.2 + 0.05 \times 0.8 = 0.16$}
+\xstep{3}{3}{From the joint table of Lecture 10a:
+\fml{$\displaystyle P(\voi \cond \hea) = \frac{P(\voi \land \hea)}{P(\hea)}$\\[2pt]$\displaystyle \phantom{P(\voi \cond \hea)} = \frac{0.108 + 0.008}{0.34} = 0.341$}}
+\xstep{4}{4}{$0.341 \neq 0.16$: \textbf{not independent}. Heat doubles the chance of a voice.}
+\xstep{5}{5}{Why dependent? A \textbf{person} produces both.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Can we split the robot's own table the same way? Let us run the test
+on heat and voice. The test is the definition: compare P of voice given
+heat with P of voice. If heat changes the chance of a voice, the two are
+dependent, and the table does not split.}%
+\only<2>{First, P of voice, before any reading. A voice can come with a person,
+zero point six times zero point two, or without, zero point zero five times
+zero point eight. Zero point one two plus zero point zero four: zero point
+one six.}%
+\only<3>{Second, P of voice given heat. From the joint table of Lecture 10a, the
+cells with both voice and heat add to zero point one one six. Divide by P
+of heat, zero point three four: zero point three four one.}%
+\only<4>{Compare. Zero point three four one is not zero point one six. Heat
+doubles the chance of a voice. So heat and voice are not independent, and
+plain independence does not help us here.}%
+\only<5>{Why are they dependent? The camera does not measure sound. Both
+sensors react to the same cause: the person. A person produces heat and a voice.
+So detecting heat raises the probability of a person, and a person raises the
+probability of a voice. Now the key question: suppose we already knew whether
+the person is there. Would heat still change the probability of a voice?}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Factorization, stage 1: the chain rule is a factorization that is always
+% true. 0.2 x 0.9 x 0.6 = 0.108 (cell p,h,v of the L10a joint); 1+2+4 = 7.
+\begin{frame}{Factorization: Write the Joint Table as a Product}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}<3->{\rtag{Formula}: the chain rule, always true}
+\small
+\fml{$P(x_1,\ldots,x_n) = P(x_1)\,P(x_2 \cond x_1)\,P(x_3 \cond x_1, x_2)$\\[2pt]
+$\cdots\,P(x_n \cond x_1,\ldots,x_{n-1})$\\[3pt]
+$\displaystyle = \prod_{i=1}^{n} P(x_i \cond x_1,\ldots,x_{i-1})$}
+Read: each variable given \textbf{all} the variables before it.
+\end{block}
+\centering
+\begin{tikzpicture}[scale=0.76,every node/.style={transform shape},
+  fa/.style={chip,font=\small,minimum height=0.6cm,minimum width=3.2cm},
+  nb/.style={font=\scriptsize\bfseries,text=primary!70,anchor=west}]
+  \node[flabi] at (0,1.85) {the robot: $P(\Per,\Hea,\Voi)$, 8 cells};
+  \node[fa] (f1) at (0,1.2)  {$P(p)$};
+  \node[fa] (f2) at (0,0.4)  {$\times\ P(h \cond p)$};
+  \node[fa] (f3) at (0,-0.4) {$\times\ P(v \cond p, h)$};
+  \node[nb] at (1.75,1.2)  {1 number};
+  \node[nb] at (1.75,0.4)  {2 numbers};
+  \node[nb] at (1.75,-0.4) {4 numbers};
+  \begin{scope}[visible on=<4->]
+  \node[font=\small,text=mathink,anchor=east] at (-1.75,1.2)  {0.2};
+  \node[font=\small,text=mathink,anchor=east] at (-1.75,0.4)  {0.9};
+  \node[font=\small,text=mathink,anchor=east] at (-1.75,-0.4) {0.6};
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \node[chip,draw=warning!75!black,fill=warning!18,font=\small] at (0,-1.3)
+    {$1 + 2 + 4 = 7 = 2^3 - 1$: no saving yet};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\xstep{1}{1}{\textbf{Problem.} A joint table has $2^n$ cells. Store it in small pieces?}
+\xstep{2}{2}{\textbf{Idea.} Factor a number: $12 = 3 \times 4$. Factor a table: a product of small factors, one per variable.}
+\xstep{3}{3}{\textbf{Formula} (left). For the robot, $n = 3$:
+\fml{$P(p, h, v) = P(p)\,P(h \cond p)\,P(v \cond p, h)$}
+\why{the product rule $P(a, b) = P(a)\,P(b \cond a)$, applied twice.}}
+\xstep{4}{4}{\textbf{Run it} for one world, from the table of Lecture 10a:
+\fml{$P(p, h, v) = 0.2 \times 0.9 \times 0.6 = 0.108$}
+\why{0.108 is exactly the cell $(p, h, v)$ of that table.}}
+\xstep{5}{5}{\textbf{Meaning.} Exact, but the last factor uses every earlier variable: 7 numbers, no saving yet.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Keep that question in mind. To see why the answer matters, we need one
+more idea: factorization. Here is the problem. The joint table of n true or
+false variables has two to the power n cells. Can we store it as small
+pieces instead of one big table?}%
+\only<2>{The idea comes from arithmetic. To factor twelve, we write it as three
+times four. To factor a probability table, we write it as a product of
+small factors, one factor per variable.}%
+\only<3>{The formula is the chain rule. The first variable alone, times the
+second given the first, times the third given the first two, and so on.
+Each variable is conditioned on all the variables before it. Why is it
+true? It is the product rule, P of a and b equals P of a times P of b given
+a, applied again and again. For the robot: P of person, times P of heat
+given person, times P of voice given person and heat.}%
+\only<4>{Let us run it for one world: a person, heat, and a voice. Zero point
+two, times zero point nine, times zero point six. Zero point one zero
+eight. That is exactly the cell of the joint table of Lecture 10a.}%
+\only<5>{Now count the numbers. One for the person, two for heat, four for the
+voice: seven. The full table also has seven free numbers, two to the
+three, minus one. So the chain rule is exact, but it saves nothing yet,
+because the last factor still asks about every earlier variable.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Factorization, stage 2: drop what a variable does not need.
+% 1+2+2 = 5; n = 30 with at most 3 parents: 30 x 2^3 = 240 vs 2^30 - 1.
+\begin{frame}{Factorization: Keep Only the Direct Causes}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}<3->{\rtag{Formula}: factorization of a Bayesian network}
+\small
+\fml{$\displaystyle P(x_1,\ldots,x_n) = \prod_{i=1}^{n} P\big(x_i \cond \Par(X_i)\big)$\\[3pt]
+robot: \ $P(p, h, v) = P(p)\,P(h \cond p)\,P(v \cond p)$}
+Read: each variable given \textbf{only its parents}, its direct causes.
+\end{block}
+\centering
+\begin{tikzpicture}[scale=0.8,every node/.style={transform shape},
+  fa/.style={chip,font=\small,minimum height=0.6cm,minimum width=2.6cm}]
+  \node[flabi] at (0,2.25) {chain rule};
+  \node[fa,draw=warning!75!black,fill=warning!14] (f1) at (0,1.6)  {$P(p)$};
+  \node[fa,draw=warning!75!black,fill=warning!14] (f2) at (0,0.8)  {$P(h \cond p)$};
+  \node[fa,draw=warning!75!black,fill=warning!14] (f3) at (0,0)    {$P(v \cond p, \alt<2->{\cancel{h}}{h})$};
+  \node[font=\scriptsize\bfseries,text=warning!60!black] at (0,-0.6) {$1 + 2 + 4 = 7$};
+  \begin{scope}[visible on=<2->]
+  \node[flabi] at (3.6,2.25) {only the direct causes};
+  \node[fa,draw=success!65!black,fill=success!12] (g1) at (3.6,1.6) {$P(p)$};
+  \node[fa,draw=success!65!black,fill=success!12] (g2) at (3.6,0.8) {$P(h \cond p)$};
+  \node[fa,draw=success!65!black,fill=success!12] (g3) at (3.6,0)   {$P(v \cond p)$};
+  \foreach \i in {1,2,3} \draw[farr] (f\i) -- (g\i);
+  \node[font=\scriptsize\bfseries,text=success!40!black] at (3.6,-0.6) {$1 + 2 + 2 = 5$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\xstep{1}{1}{The last factor, $P(v \cond p, h)$, asks for the heat.
+\why{does the voice need the camera reading if we already know the person?}}
+\xstep{2}{2}{If not, drop heat: \ $P(v \cond p, h) = P(v \cond p)$. \ 7 numbers become 5.}
+\xstep{3}{3}{Keep for each variable only its \textbf{direct causes}, its \emph{parents} (formula, left). Here Person is the parent of Heat and of Voice.
+\why{each factor is a small local table.}}
+\xstep{4}{4}{30 variables, at most 3 parents each: \ $30 \times 2^3 = 240$ numbers instead of $2^{30} - 1 \approx 10^9$.}
+\xstep{5}{5}{\textbf{Open question:} when may we drop a variable? \ That is \textbf{conditional independence}.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now look at the last factor: P of voice given person and heat. It asks
+for the heat reading. But think about it. If we already know whether the
+person is there, does the voice need the camera reading?}%
+\only<2>{If the answer is no, we drop heat from that factor. P of voice given
+person and heat becomes P of voice given person. The voice table shrinks
+from four numbers to two, and the total from seven to five.}%
+\only<3>{This is the key step of the whole lecture. For each variable, keep only
+its direct causes. We call them its parents. The joint probability is then
+the product, over all variables, of P of the variable given its parents.
+I mean, every factor is a small local table. Here, person is the parent of
+heat and of voice.}%
+\only<4>{Why does it matter so much? With thirty variables and at most three
+parents each, we store thirty times eight, two hundred and forty numbers.
+The full table needs two to the thirty, minus one: about one billion.}%
+\only<5>{But one question is still open. When are we allowed to drop a
+variable? We may drop heat only if, once the person is known, heat does
+not change the probability of a voice. That property has a name: conditional
+independence. It is the next slide.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Idea stage of conditional independence: the path through the cause.
+\begin{frame}{Conditional Independence: The Idea}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  % panel 1: person unknown
+  \node[flabi] at (1.25,2.6) {person unknown};
+  \node[bnv,minimum width=1.6cm] (P1) at (1.25,1.85) {\icP\ Person};
+  \node[bnv,minimum width=1.35cm] (H1) at (0.3,0.45) {\icH\ Heat};
+  \node[bnv,minimum width=1.35cm] (V1) at (2.2,0.45) {\icV\ Voice};
+  \draw[bnarr] (P1) -- (H1); \draw[bnarr] (P1) -- (V1);
+  \draw[bnhot,line width=1.6pt] ([xshift=-0.25cm]H1.north) to[bend left=35] (P1.west);
+  \draw[bnhot,line width=1.6pt] (P1.east) to[bend left=35] ([xshift=0.25cm]V1.north);
+  \node[font=\scriptsize,text=warning!60!black,align=center] at (1.25,-0.35) {$0.16 \to 0.341$\\heat changes voice};
+  % panel 2: person known
+  \begin{scope}[visible on=<2->,xshift=3.6cm]
+  \node[flabi] at (1.25,2.6) {person known};
+  \node[bnobs,minimum width=1.6cm] (P2) at (1.25,1.85) {\icP\ Person};
+  \node[bnv,minimum width=1.35cm] (H2) at (0.3,0.45) {\icH\ Heat};
+  \node[bnv,minimum width=1.35cm] (V2) at (2.2,0.45) {\icV\ Voice};
+  \draw[bnarr] (P2) -- (H2); \draw[bnarr] (P2) -- (V2);
+  \node[font=\large,text=danger!75] at (1.25,1.0) {\faCut};
+  \node[font=\scriptsize,text=success!40!black,align=center] at (1.25,-0.35) {$0.6 \to 0.6$\\heat: no change};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}{\rtag{Problem}: heat changes $P(\voi)$}
+\small
+\begin{cardlist}
+\item Heat raises $P(\voi)$ from 0.16 to 0.341.
+\item Must the robot store $P(\voi \cond \per, \hea)$?
+\end{cardlist}
+\end{alertblock}
+\begin{block}<2->{\rtag{Idea}: observe Person}
+\small
+\begin{cardlist}
+\item Heat changes $P(\voi)$ only through Person.
+\item If Person is known, heat does not change $P(\voi)$.
+\item<3-> With a person present, $P(\voi) = 0.6$, with or without heat.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the problem. Heat and voice are dependent. If the robot had to
+store how every pair of readings depends on each other, we would be back to
+the big table. Look at why they are dependent. When the robot does not know
+whether a person is inside, detecting heat raises the probability of a
+person, and a person raises the probability of a voice: zero point one six
+becomes zero point three four one.}%
+\only<2>{Now the idea. Suppose the person is known: a firefighter already saw
+someone inside. The person node is filled in. Heat changed the probability
+of a voice only through the person. Heat can no longer change the
+probability of a person, because we already know it.}%
+\only<3>{So, once the person is known, the probability of a voice depends only
+on the person: with a person present it is zero point six, with or without
+heat. Once the cause is known, one effect does not change the probability of
+the other. Next slide: the formula, and a numerical check.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Formula + check: P(v | h, p) = 0.108 / 0.18 = 0.6 = P(v | p);
+% P(v | h, -p) = 0.008 / 0.16 = 0.05 = P(v | -p).
+\begin{frame}{Conditional Independence: Formula and Check}
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\begin{block}{\rtag{Formula}: conditional independence}
+\small
+\fml{$P(x \cond y, z) = P(x \cond z)$\\[2pt]for every value $z$ of $Z$.}
+\vspace{2pt}
+We write $X \ci Y \mid Z$. \ Read: $X$ is independent of $Y$ given $Z$.
+\end{block}
+\begin{exampleblock}<5->{\rtag{Meaning}: yes, reuse 0.6}
+\small After the camera detects heat, the robot may still use the lab's 0.6. That number already assumes the person is known.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.52\textwidth}
+\xstep{2}{1}{Person present. Use the joint table of Lecture 10a:
+\fml{$\displaystyle P(\voi \cond \hea, \per) = \frac{P(\voi, \hea, \per)}{P(\hea, \per)}$\\[2pt]$\displaystyle \phantom{P(\voi \cond \hea, \per)} = \frac{0.108}{0.108 + 0.072} = 0.6$}}
+\xstep{3}{2}{Person absent, same table:
+\fml{$\displaystyle P(\voi \cond \hea, \nper) = \frac{0.008}{0.008 + 0.152} = 0.05$}}
+\xstep{4}{3}{The lab measured $P(\voi \cond \per) = 0.6$ and $P(\voi \cond \nper) = 0.05$. Both match, so \ $\Voi \ci \Hea \mid \Per$.
+\why{the rule must hold for both values of $\Per$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now the formula. X is independent of Y given Z when P of x given y and
+z equals P of x given z, for every value of Z. In words: once Z is known,
+learning Y adds nothing about X. We write X, the perpendicular symbol, Y,
+given Z. We also say that Z screens off X from Y.}%
+\only<2>{Let us run the check on the robot, with the joint table of Lecture 10a.
+Step one, a person is present. P of voice given heat and person is P of
+voice, heat and person, zero point one zero eight, divided by P of heat and
+person, zero point one zero eight plus zero point zero seven two. The
+answer: zero point six.}%
+\only<3>{Step two, no person. Zero point zero zero eight over zero point zero
+zero eight plus zero point one five two: zero point zero five.}%
+\only<4>{Step three: compare with the lab. Without the camera, the lab measured
+zero point six with a person and zero point zero five without. Both values
+are the same with heat and without heat. Why check both values? Because
+the definition says: for every value of Z. So voice is independent of heat
+given person.}%
+\only<5>{And that answers the question of Part 2: yes. After the camera detects heat, the
+robot may still use the lab's zero point six, because that number already
+assumes the person is known.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% 0.2 x 0.9 x 0.6 = 0.108; 0.8 x 0.2 x 0.05 = 0.008; 0.108 / 0.116 = 0.931.
+\begin{frame}{Run It: Heat and Voice, Five Numbers, 0.20 $\to$ 0.53 $\to$ 0.93}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.98,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,3.1) {the robot's belief in $\per$};
+  \beliefbar{2.4}{0.20}{prior}{secondary!65}
+  \beliefbar{1.2}{0.53}{after the heat (Part 1)}{warning!85!black}
+  \begin{scope}[visible on=<5->]
+  \beliefbar{0.0}{0.93}{after heat and voice}{success!60!black}
+  \node[chipg,font=\scriptsize] at (2.2,-0.85) {\faCheckCircle\ Lecture 10a's goal, without the table};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\xstep{1}{1}{Bayes' rule, both readings as evidence:
+\fml{$P(\per \cond \hea, \voi) = \alpha\; P(\hea, \voi \cond \per)\, P(\per)$}}
+\xstep{2}{2}{Split, since $\Hea \ci \Voi \mid \Per$:
+\fml{$P(\hea, \voi \cond \per) = P(\hea \cond \per)\, P(\voi \cond \per)$}}
+\xstep{3}{3}{Multiply, once per case:
+\fml{$\per$: \ $0.2 \times 0.9 \times 0.6 = 0.108$\\[1pt]$\nper$: \ $0.8 \times 0.2 \times 0.05 = 0.008$}}
+\xstep{4}{4}{Normalise, so the two cases sum to 1:
+\fml{$P(\per \cond \hea, \voi) = \dfrac{0.108}{0.108 + 0.008} = 0.931$}}
+\xstep{6}{5}{Count: $1 + 2 + 2 =$ \textbf{5 numbers}.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now the robot can finish the job Lecture 10a started, and we run it
+step by step. Step one: Bayes' rule, with two readings as the evidence. P of
+person given heat and voice is alpha times the likelihood of both readings,
+times the prior. Alpha is one over P of heat and voice. We do not compute
+it directly. It is simply the number that makes the two answers, person
+and no person, add to one.}%
+\only<2>{Step two: split the likelihood of both readings into two factors. This is
+allowed only because heat and voice are independent given the person. That
+is why we needed the previous slide.}%
+\only<3>{Step three: multiply local numbers, once for each case. With a person:
+zero point two, times zero point nine, times zero point six: zero point one
+zero eight. Without a person: zero point eight, times zero point two, times
+zero point zero five: zero point zero zero eight.}%
+\only<4>{Step four: normalise. Divide each result by their sum, zero point one
+one six. Zero point one zero eight over zero point one one six is zero point
+nine three one.}%
+\only<5>{Zero point nine three. The same number the full table gave in Lecture
+10a. The goal is reached, and no table was needed.}%
+\only<6>{Count what we used. One prior. Two numbers for the camera, with and
+without a person. Two for the microphone. Five numbers, and each can be
+measured in a lab. The full table needs seven free numbers. That is a small
+saving here, but it grows very fast. And notice what made it possible: one
+cause, Person, with an arrow to Heat and an arrow to Voice. Lecture 11b
+draws this as a Bayesian network, with one probability table per node.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+\vspace{0.12cm}
+\begin{block}{Three things}
+\small
+\begin{cardlist}
+\item \textbf{Bayes' rule} computes $P(a \cond b)$ from the measured $P(b \cond a)$: $P(a \cond b) = P(b \cond a)\,P(a) / P(b)$.
+\item \textbf{The base rate} is the prior. Include it in every update.
+\item \textbf{Conditional independence}: once Person is known, heat does not change $P(\voi)$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 11b, Bayesian networks and d-separation}
+\small Five numbers replaced seven. A Bayesian network shows which table each node needs.
+\end{exampleblock}
+
+\note{%
+Three things should stay with you. First, Bayes' rule: engineers measure the
+effect given the cause; Bayes' rule computes the cause given the
+effect. The posterior is the likelihood times the prior, divided by the
+evidence. Second, the base rate is the prior. A rare disease stays unlikely
+even after a good test says positive. Third, conditional independence: heat
+and voice are dependent, but once we know whether the person is there, heat
+does not change the probability of a voice. That is why five numbers took the
+robot to zero point nine three. Next lecture: the graph behind those five
+numbers, the Bayesian network, and the readings the robot may ignore.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: What We Answered}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks I};
+  \mapbranch{-3.2,2.55}{secondary}{b1}{1. Bayes' rule}{\yes\ Posterior from prior\\\yes\ Base rate = prior}
+  \mapbranch{3.2,2.55}{success}{b2}{2. Two readings at once}{\yes\ Independent given Person\\\yes\ 0.20 $\to$ 0.53 $\to$ 0.93}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b2l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next, Lecture 11b: Bayesian networks, one table per node given its parents};
+\end{tikzpicture}
+
+\note{%
+Back at the map, and every question has an answer. The camera was tested
+from cause to effect; Bayes' rule computes the probability of a person given
+heat from the probability of heat given a person, and the base rate is
+simply the prior. Two readings at once: heat and voice are independent given
+the person, so five numbers take the robot from zero point two to zero point
+five three to zero point nine three, the goal Lecture 10a set. Next lecture:
+the Bayesian network, which shows which probability tables the robot needs.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 11b} --- Bayesian networks and d-separation.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~12.4--12.6\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

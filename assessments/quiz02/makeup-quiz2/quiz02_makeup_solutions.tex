@@ -1,0 +1,165 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 2 --- Makeup --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 2 --- Makeup Quiz}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\textbf{Topics:} & Constraint satisfaction (L06); knowledge-based agents (L07a)\\
+\end{tabular}
+\section*{\color{quizblue}Quiz Structure Overview}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Question type & Quantity & Marks each & Total\\\midrule
+Multiple Choice (MCQ) & 5 & 1 & 5\\
+Multiple Select (MSQ) & 5 & 1 & 5\\
+\midrule\textbf{Total} & \textbf{10} & & \textbf{10}\\\bottomrule
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item MCQ questions have exactly one correct answer.
+\item MSQ questions may have more than one correct answer; select every correct option.
+\item Each question carries one mark. The model answer follows each question.
+\item Symbols: $\land$ and, $\Rightarrow$ implies, $\models$ entails.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ}
+We colour the map of Saudi Arabia so that two regions that share a border get different colours. We write this problem as a CSP. What are the variables?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The four colours: red, green, blue and yellow.
+\item The 13 regions of the map, one variable per region.
+\item The borders between regions, one variable per border.
+\item The rule that two neighbours must get different colours.
+\item The order in which the solver colours the regions.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} A variable is a thing that needs a value. Each region needs a colour, so the variables are the 13 regions. The colours are the domain (A), and each border gives one constraint: different colours (C, D). The order of colouring is a choice of the solver, not part of the problem (E).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MCQ}
+A hospital rota is written as a CSP with 500 variables. Team 1 runs min-conflicts; it stops after 100,000 steps with 2 conflicts left. Team 2 runs backtracking with MAC and MRV; after a long run it returns failure. Which conclusion is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Both teams have proved that no rota exists, because two different methods failed on the same CSP.
+\item Team 1 has proved that no rota exists, because 100,000 steps were not enough to remove every conflict.
+\item Team 2's failure is not a proof, because MAC removes values and may have removed a valid rota.
+\item Only Team 2 has proved that no rota exists. Team 1's result says nothing about whether one exists.
+\item Team 2's failure is caused by MRV. With another variable order, backtracking could still find a rota.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} Backtracking is complete for finite domains: when it returns failure, no solution exists. MAC only removes values that cannot be part of any solution, and MRV changes only the order, so neither can hide a solution (C and E wrong). Min-conflicts is not complete: it cannot prove that no solution exists. Stopping at its step limit says nothing (A and B wrong).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MSQ}
+Which statements about knowledge-based agents and the monster cave are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A reflex agent that maps only the current percept to an action cannot combine a wind felt at one time with no wind felt later.
+\item If the cave were fully observable, the agent would still need inference to find where the holes are.
+\item The cave is stochastic, because the agent does not know in advance where the holes and the monster are.
+\item The knowledge-level description of an agent names the data structures that store its sentences.
+\item A sound but incomplete inference procedure derives only sentences that the KB entails, and may miss some that the KB entails.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, E.} A reflex agent has no memory of earlier percepts, so two percepts from different times never meet (A). Inference is needed because the cave is partially observable; with the whole cave visible, there would be nothing to infer (B wrong). The cave is deterministic: every action has one predictable outcome. Not knowing where things are is partial observability, not randomness (C wrong). The knowledge level says what the agent knows; data structures belong to the implementation level (D wrong). Sound means deriving only sentences that the KB entails (so nothing false comes from true sentences); complete means deriving every sentence the KB entails. An incomplete procedure may miss some (E).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MSQ}
+A clinic agent has a knowledge base (KB) and a reasoner. The designer used Tell for three sentences: Fever(Ali), Cough(Ali), and the rule ``fever \ensuremath{\land} cough \ensuremath{\Rightarrow} flu''. Nothing was told about a second patient, Sara. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Ask(KB, Flu(Ali)) can return Yes, although the sentence Flu(Ali) was never told to the KB.
+\item A database that stores the same three rows, with no reasoner, never gives back Flu(Ali).
+\item Ask(KB, Flu(Sara)) returns No, because the KB holds no sentence that says Sara has flu.
+\item To add a forgotten rule, the designer uses one more Tell. The inference procedure does not change.
+\item At each step, KB-Agent tells the percept, asks for an action, then tells the KB the action.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, B, D, E.} A knowledge base returns what was told plus what follows from it, so Flu(Ali) follows from the two facts and the rule (A). A database returns only what was stored; with no reasoner, nothing applies the rule (B). For Sara, neither Flu(Sara) nor its opposite follows, so Ask answers Unknown, not No (C wrong). In the declarative approach, knowledge is added as sentences with Tell; the inference procedure is general (D). KB-Agent does Tell(percept), Ask(action), Tell(action) at every step (E).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ}
+Four variables A, B, C, D each have the domain \{1, 2, 3, 4, 5\}. The constraints are A \ensuremath{>} B, B = C + 1 and C \ensuremath{>} D. We run AC-3 until the queue is empty. What are the final domains?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A = \{2, 3, 4, 5\},  B = \{2, 3, 4\},  C = \{2, 3\},  D = \{1, 2\}
+\item A = \{5\},  B = \{4\},  C = \{3\},  D = \{2\}
+\item A = \{3, 4, 5\},  B = \{3, 4\},  C = \{2, 3\},  D = \{1, 2\}
+\item AC-3 returns false, because one of the domains becomes empty
+\item A = \{4, 5\},  B = \{3, 4\},  C = \{2, 3\},  D = \{1, 2\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Arcs in queue order. A \ensuremath{\to} B: A = 1 has no smaller B, so A = \{2, 3, 4, 5\}. B \ensuremath{\to} A: B = 5 has no larger A, so B = \{1, 2, 3, 4\}. B \ensuremath{\to} C: B = 1 would need C = 0, so B = \{2, 3, 4\}; arc A \ensuremath{\to} B goes back in the queue. C \ensuremath{\to} B: C = 4 and C = 5 would need B = 5 or 6, so C = \{1, 2, 3\}. C \ensuremath{\to} D: C = 1 has no smaller D, so C = \{2, 3\}; arc B \ensuremath{\to} C goes back in the queue. D \ensuremath{\to} C: D must be smaller than 2 or 3, so D = \{1, 2\}. A \ensuremath{\to} B again: A = 2 would need B = 1, so A = \{3, 4, 5\}. B \ensuremath{\to} C again: B = 2 would need C = 1, so B = \{3, 4\}; A \ensuremath{\to} B goes back once more. A \ensuremath{\to} B: A = 3 would need B = 2, so A = \{4, 5\}. Result A = \{4, 5\}, B = \{3, 4\}, C = \{2, 3\}, D = \{1, 2\}. Option A stops after the first pass; option C misses the last re-check of A \ensuremath{\to} B. Option B is one solution, but AC-3 removes values; it does not choose them. No domain becomes empty (four solutions exist).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MCQ}
+In the monster cave, the agent senses nothing at (1,1), then a wind at (1,2). Look only at holes in three squares: (2,1), (2,2) and (1,3). This gives 8 possible worlds. KB \ensuremath{\models} \ensuremath{\alpha} means \ensuremath{\alpha} is true in every world where the KB is true. How many worlds make the KB true, and what does the KB entail?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item 2 worlds, one hole in each. KB \ensuremath{\models} ``there is a hole in (1,3) or in (2,2)'' and nothing more.
+\item 3 worlds. KB \ensuremath{\models} ``there is a hole in (1,3)'', because it is true in most of these worlds.
+\item 3 worlds. KB \ensuremath{\models} ``no hole in (2,1)'', but the KB does not entail ``there is a hole in (1,3)''.
+\item 4 worlds. KB \ensuremath{\models} ``no hole in (2,1)'', and the KB also entails ``no hole in (2,2)''.
+\item 1 world. KB \ensuremath{\models} ``there is a hole in (1,3)'' and ``no hole in (2,1)'' and ``no hole in (2,2)''.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Nothing at (1,1) means no hole in (2,1); the wind at (1,2) means a hole in (2,2) or (1,3), or both. With (2,1) empty, the worlds for ((2,2), (1,3)) are (hole, no hole), (no hole, hole) and (hole, hole): 3 worlds. ``No hole in (2,1)'' is true in all 3, so it is entailed. ``Hole in (1,3)'' is true in 2 of the 3, so it is not entailed: being true in most worlds is not enough. Option A forgets the world with two holes.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ}
+The cave has 4 \ensuremath{\times} 4 squares, written (column, row); the agent starts at (1,1). There is exactly one monster and any number of holes. Wind blows in the squares next to a hole; a smell fills the squares next to the monster. A square the agent has stood on has no hole and no monster. The agent senses nothing at (1,1). At (1,2) it senses a wind and a smell. It goes back through (1,1) to (2,1), where it senses a smell and no wind. It then moves to (3,1), where it senses a wind and no smell. What can the agent prove?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The hole next to (1,2) is at (1,3) and the monster is at (2,2). Ask(Safe(3,2)) returns Unknown.
+\item The hole next to (1,2) is at (2,2) and the monster is at (1,3). The square (3,2) has a hole.
+\item The hole next to (1,2) is at (1,3) and the monster is at (2,2). The square (3,2) has a hole.
+\item The hole next to (1,2) is at (1,3), but the monster may be at (2,2) or (3,1).
+\item The monster is at (2,2), but the hole next to (1,2) may be at (1,3) or at (2,2).
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} Smell at (1,2): the monster is in (1,3) or (2,2). Smell at (2,1): it is in (2,2) or (3,1). There is one monster, so it is at (2,2), the square in both lists. (This is also why (3,1) was safe to enter: no wind at (2,1) means no hole in (3,1).) No wind at (2,1) means no hole in (2,2), so the wind at (1,2) puts the hole at (1,3). Wind at (3,1): a hole is in (4,1), (3,2) or (2,2); (2,2) has none, so it is in (4,1) or (3,2), and the agent cannot tell which. Ask(Safe(3,2)) returns Unknown (option C picks one without proof). The agent stood on (3,1), so option D is wrong.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MSQ}
+We colour the Saudi map. Eight regions are already coloured, and forward checking has updated the domains. The table shows the five regions that are not coloured yet. The solver uses MRV, breaks an MRV tie with the degree heuristic, and orders values with LCV. Which statements are correct?
+\begin{center}\begin{tabular}{@{}lll@{}}\toprule
+\textbf{Region} & \textbf{Values left} & \textbf{Uncoloured neighbours}\\\midrule
+TBK & \{R, G, B, Y\} & HAL, JOF, MDN\\
+JOF & \{R, G, Y\} & TBK, HAL\\
+MDN & \{G, B\} & QSM, TBK, HAL\\
+HAL & \{R, G, Y\} & JOF, MDN, QSM, TBK\\
+QSM & \{G, Y\} & HAL, MDN\\
+\bottomrule\end{tabular}\\[0.2em]{\small R red, G green, B blue, Y yellow}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item MRV gives a tie between MDN and QSM, and the degree heuristic picks MDN, which has 3 uncoloured neighbours.
+\item HAL is picked next, because it has the most uncoloured neighbours (4), so it is the most constrained region.
+\item For MDN, LCV tries green first, because green is still allowed in the most neighbouring domains.
+\item For MDN, LCV tries blue first: blue removes a value from 1 neighbour (TBK), green from 3.
+\item After MDN = blue, forward checking leaves TBK with 3 values and QSM with 2 values.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A, D, E.} MRV first: MDN and QSM have 2 values; all others have 3 or 4. The degree breaks the tie: MDN has 3 uncoloured neighbours (TBK, HAL, QSM), QSM has 2, so MDN is next (A). HAL has the largest degree but 3 values, so MRV never reaches it (B wrong). LCV for MDN: green is in the domains of TBK, HAL and QSM, so it would remove 3 values; blue is only in TBK, so it removes 1. LCV tries blue first (D, not C). After MDN = blue, TBK loses blue and keeps \{R, G, Y\}; QSM never had blue and keeps \{G, Y\} (E). (Coloured: MKH yellow, EST green, ASR green, NJR yellow, RYD red, JZN blue, NBR blue, BAH blue.)}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MSQ}
+During backtracking with forward checking, all regions are coloured except P, Q and R. Each of the three borders the other two (a triangle). After forward checking, each of them has the domain \{red, blue\}. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Forward checking reports a failure now, because three regions that all touch cannot share two colours.
+\item AC-3 run now removes no value and returns true, because every value has a support on every arc.
+\item No complete colouring exists below this point, so backtracking must later undo an earlier colour.
+\item If the solver colours P red next, forward checking makes a domain empty at once.
+\item With MAC (AC-3 after every assignment), the failure is found right after P gets its colour.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, C, E.} Forward checking compares only a region that was just coloured with its neighbours; no domain is empty, so it reports nothing (A wrong). AC-3 also removes nothing: red has blue as support on every arc and blue has red, so it returns true (B). Yet three regions that all touch need three colours, so this branch has no solution and the search must undo an earlier colour (C). If P = red, forward checking leaves Q = \{blue\} and R = \{blue\}: no domain is empty yet, so the failure appears only when Q is coloured (D wrong). MAC runs AC-3 after P = red: the arc Q \ensuremath{\to} R has no support for blue, Q becomes empty, and the failure is found at once (E).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MSQ}
+The cave has 4 \ensuremath{\times} 4 squares, written (column, row); the agent starts at (1,1). There is exactly one monster and any number of holes. Wind blows in the squares next to a hole; a smell fills the squares next to the monster. A square the agent has stood on has no hole and no monster. The agent senses nothing at (1,1). At (2,1) it senses a smell and no wind. At (1,2) it senses a wind and no smell. At (2,2) it senses nothing. At (2,3) it senses a wind and no smell. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The wind at (2,3) proves that there is a hole in (3,3) or in (2,4).
+\item The hole next to (1,2) is at (1,3).
+\item Ask(Safe(3,3)) returns No, because (3,3) is next to a square where wind blows.
+\item The monster is at (3,1).
+\item (3,2) is safe. The agent has never stood on it, but (2,2) gave no percept.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B, D, E.} Wind at (1,2): a hole is in (1,3) or (2,2); the agent stood on (2,2), so the hole is at (1,3) (B). Smell at (2,1): the monster is in (3,1) or (2,2), and (2,2) is safe, so it is at (3,1) (D). Nothing at (2,2) means no hole and no monster in (3,2) (E). The wind at (2,3) is already explained by the hole at (1,3), which is next to (2,3). So (3,3) and (2,4) may or may not have a hole: Ask returns Unknown for both, not No (A and C wrong).}\par\medskip
+\end{document}

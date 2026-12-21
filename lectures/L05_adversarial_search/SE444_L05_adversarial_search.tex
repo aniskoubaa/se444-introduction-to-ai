@@ -1,0 +1,2350 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 05: Adversarial Search and Games
+%
+% Teaching story:
+%   L03 and L04 had ONE decision maker: the roads and the queens never
+%   answered back -> add an opponent and the offline plan breaks -> write
+%   the task as PEAS and see that exactly one environment property changed
+%   (single-agent -> multi-agent) -> formulate a game with six components
+%   and draw its tree -> the answer is now a STRATEGY, not a path -> minimax:
+%   "assume the opponent replies with the move that hurts me most" -> trace
+%   it on one small tree -> the tree is far too big (chess ~10^154) -> ask
+%   whether every leaf is needed -> alpha-beta keeps two bounds and skips
+%   leaves that cannot change the decision -> order decides how much it
+%   skips -> real games cut the tree and estimate: Deep Blue.
+%
+% Spine examples: tic-tac-toe (PEAS, formulation, game tree) and ONE
+% three-branch tree with leaves 3,12,8 | 2,4,6 | 14,5,2 (AIMA Fig. 5.2),
+% used for minimax, alpha-beta and move ordering, so students compare
+% algorithms on the same tree. Chess, checkers, Go and backgammon appear
+% only in Part 5 as the scale test.
+%
+% EVERY NUMBER ON EVERY SLIDE COMES FROM tmp/game_data.py (tic-tac-toe
+% counts, minimax values, alpha-beta trace, leaf counts, 35^d costs):
+%     cd tmp && python3 game_data.py > report.txt
+% Chess tree/graph sizes, material values and b(Go) are quoted from AIMA.
+%
+% The two step-by-step animations (13 and 12 overlays) are GENERATED from a
+% real run of each algorithm -- tree colours, v, alpha, beta, highlighted
+% pseudocode line, caption and per-step \note<k>:
+%     cd tmp && python3 animate.py     # -> tmp/anim_minimax.tex, anim_alphabeta.tex
+% The Python slides include code/*.py verbatim; every file runs and prints
+% exactly the output shown on its slide.
+%
+% Legacy source: legacy/L05_adversarial_search (46 slides) -- consolidated;
+% the legacy alpha-beta "step" slides became one generated animation.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 5.1--5.3
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Adversarial Search]{Adversarial Search and Games}
+\subtitle{Minimax and Alpha--Beta Pruning}
+
+% ---------------------------------------------------------------------
+% Tic-tac-toe board. Cells are listed row by row, top-left first:
+%   X = MAX's mark (indigo), O = MIN's mark (red), e = empty.
+% \tttat{x,y}{cells} draws inside an existing tikzpicture;
+% \ttt[cell size]{cells} draws a stand-alone board.
+% ---------------------------------------------------------------------
+\tikzset{
+  cellX/.style={font=\scriptsize\bfseries,text=secondary},
+  cellO/.style={font=\scriptsize\bfseries,text=danger},
+  celle/.style={},
+}
+\newcommand{\tttbody}[1]{%
+  \fill[white] (0,0) rectangle (3,3);
+  \draw[primary!55] (1,0)--(1,3) (2,0)--(2,3) (0,1)--(3,1) (0,2)--(3,2);
+  \draw[primary!30] (0,0) rectangle (3,3);
+  \foreach \s [count=\i from 0] in {#1}{
+    \pgfmathtruncatemacro{\cc}{mod(\i,3)}
+    \pgfmathtruncatemacro{\rr}{2-int(\i/3)}
+    \ifnum\pdfstrcmp{\s}{e}=0\else
+      \node[cell\s,inner sep=0pt] at (\cc+0.5,\rr+0.5) {\s};\fi}}
+\newcommand{\tttat}[2]{%
+  \begin{scope}[shift={(#1)},scale=0.30,shift={(-1.5,-1.5)}]
+  \tttbody{#2}\end{scope}}
+\newcommand{\ttt}[2][0.34]{%
+  \begin{tikzpicture}[scale=#1,baseline={(0,1.2)}]\tttbody{#2}\end{tikzpicture}}
+
+% ---------------------------------------------------------------------
+% The spine tree: one MAX root, three MIN nodes, nine leaves.
+%   \gametree[scale]{root text}{root code}{MIN list}{leaf list}{extra}
+% List entries are text/code. Codes:
+%   n = not yet known    d = value known (done)    h = just evaluated
+%   p = pruned (never evaluated)
+% Nodes are named r, m1..m3, l1..l9 so {extra} can annotate them.
+% This is the workhorse macro of the deck: every minimax and alpha-beta
+% slide is the same tree with different fills.
+% ---------------------------------------------------------------------
+\tikzset{
+  maxbase/.style={regular polygon,regular polygon sides=3,draw=primary,
+    thick,minimum size=1.15cm,inner sep=0pt,font=\small\bfseries},
+  minbase/.style={maxbase,shape border rotate=180},
+  maxn/.style={maxbase,fill=secondary!12},
+  maxd/.style={maxbase,fill=secondary!45},
+  minn/.style={minbase,fill=warning!12},
+  mind/.style={minbase,fill=warning!55},
+  minh/.style={minbase,fill=warning!55,draw=danger,very thick},
+  minp/.style={minbase,fill=white,draw=danger!70,dashed},
+  leafbase/.style={draw=primary!70,minimum size=0.62cm,inner sep=0pt,
+    font=\small},
+  leafn/.style={leafbase,fill=white,text=primary!45},
+  leafd/.style={leafbase,fill=secondary!10},
+  leafh/.style={leafbase,fill=success!45,draw=success!60!black,very thick,
+    font=\small\bfseries},
+  leafp/.style={leafbase,fill=white,draw=danger!70,dashed,text=danger!60},
+  edgen/.style={primary!45},
+  edged/.style={primary!70},
+  edgeh/.style={success!60!black,very thick},
+  edgep/.style={danger!60,dashed},
+  gnote/.style={font=\small,text=primary,align=center},
+  maxa/.style={maxbase,fill=secondary!30,draw=danger,very thick},
+  mina/.style={minbase,fill=warning!30,draw=danger,very thick},
+  edgea/.style={secondary,very thick},
+}
+% Animation helpers used by the generated step-by-step frames.
+% \hl<spec>{text}: yellow background on the listed overlays only; a white
+% box otherwise, so the pseudocode never shifts between steps.
+\newcommand<>{\hl}[1]{\alt#2{\colorbox{warning!45}{#1}}{\colorbox{white}{#1}}}
+\newcommand{\stepbadge}[2]{\tikz\node[fill=secondary,text=white,
+  rounded corners=2pt,font=\scriptsize\bfseries,inner sep=3pt]
+  {Step #1 of #2};}
+
+% Flowchart styles (one visual grammar for both algorithms).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  fnew/.style={draw=danger,very thick},
+  fprune/.style={fbase,rounded rectangle,fill=danger!20,draw=danger,
+    very thick},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+\newcommand{\gametree}[6][0.66]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \node[max#3] (r) at (0,0) {#2};
+  \foreach \tx/\k [count=\p] in {#4}{
+    \node[min\k] (m\p) at ({(\p-2)*3.3},-1.55) {\tx};
+    \draw[edge\k] (r) -- node[fill=white,inner sep=1pt,font=\footnotesize,
+        text=primary!70] {$a_{\p}$} (m\p);}
+  \foreach \tx/\k [count=\i] in {#5}{
+    \pgfmathtruncatemacro{\p}{int((\i-1)/3)+1}
+    \pgfmathtruncatemacro{\j}{\i-3*(\p-1)}
+    \node[leaf\k] (l\i) at ({(\p-2)*3.3+(\j-2)*1.0},-3.05) {\tx};
+    \draw[edge\k] (m\p) -- (l\i);}
+  #6
+\end{tikzpicture}}
+\newcommand{\layerlabels}{%
+  \node[font=\footnotesize\bfseries,text=secondary,anchor=east] at (-4.7,0)
+      {MAX};
+  \node[font=\footnotesize\bfseries,text=warning!70!black,anchor=east]
+      at (-4.7,-1.55) {MIN};}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 05 --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~5.1--5.3}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\vspace{-0.15cm}
+{\small In Lectures 03 and 04, only \textbf{our agent} made decisions. Today
+a \textbf{second agent} also makes decisions, and it wants us to lose.\par}
+\vspace{0.12cm}
+
+\hspace{0.30cm}
+\begin{tikzpicture}[
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\small\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\scriptsize,text=primary!80,anchor=west},
+  gap/.style={font=\scriptsize\itshape,text=danger!85,anchor=west}]
+
+  \def\rowa{5.20}\def\rowb{3.90}\def\rowc{2.60}\def\rowd{1.30}\def\rowe{0.00}
+  \draw[secondary!45,line width=1.8pt] (0,\rowa) -- (0,\rowe);
+
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.42,\rowa) {When another agent moves};
+  \node[bdy] at (0.42,{\rowa-0.40}) {PEAS and environment: exactly one
+    property changes --- \textbf{single-agent} becomes \textbf{multi-agent}.};
+  \node[gap] at (0.55,{\rowa-0.82}) {$\rightarrow$ so we need a new problem
+    formulation:};
+
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.42,\rowb) {Formulating a game};
+  \node[bdy] at (0.42,{\rowb-0.40}) {Six components and a game tree. The
+    answer is a \textbf{strategy}, not a path.};
+  \node[gap] at (0.55,{\rowb-0.82}) {$\rightarrow$ how do we choose a move in
+    this tree?};
+
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.42,\rowc) {Minimax};
+  \node[bdy] at (0.42,{\rowc-0.40}) {Assume the opponent always replies with
+    the move that is \textbf{worst for us}.};
+  \node[gap] at (0.55,{\rowc-0.82}) {$\rightarrow$ correct, but the chess
+    tree has about $10^{154}$ nodes:};
+
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.42,\rowd) {Alpha--beta pruning};
+  \node[bdy] at (0.42,{\rowd-0.40}) {Same answer as minimax, but it
+    \textbf{skips} branches that cannot change the decision.};
+  \node[gap] at (0.55,{\rowd-0.82}) {$\rightarrow$ still too big for chess,
+    so:};
+
+  \node[badge] at (0,\rowe) {5};
+  \node[ttl] at (0.42,\rowe) {Playing real games};
+  \node[bdy] at (0.42,{\rowe-0.40}) {Stop early and \textbf{estimate} the
+    position: the method behind Deep Blue.};
+\end{tikzpicture}
+
+\note{%
+In Lectures 03 and 04 there was only one decision maker: our agent. The roads
+did not move. The queens did not move by themselves. Today we add a second
+agent, and this agent wants us to lose. We follow five steps. In Part 1 we write
+the task as PEAS, as in Lecture 02, and we see that only one environment
+property changes: the environment becomes multi-agent. In Part 2 we formulate a
+game with six components and draw its game tree. We will see that the answer is
+no longer a path. It is a strategy. In Part 3 we learn minimax, which assumes
+that the opponent always gives the reply that is worst for us. Minimax is
+correct, but the chess tree is far too large. In Part 4 we learn alpha-beta
+pruning. It returns the same answer and skips branches that cannot change the
+decision. In Part 5 we see how real programs, such as Deep Blue, stop early and
+estimate the value of a position.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.06cm}
+\small
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{Explain}, using PEAS and environment properties, why a game
+needs a \textbf{strategy} and not a fixed plan.
+\item \textbf{Formulate} a two-player game with its six components.
+\item \textbf{Compute} minimax values on a game tree by hand, choose MAX's
+move, and \textbf{implement} minimax in Python.
+\item \textbf{Trace} alpha--beta pruning, keeping $\alpha$ and $\beta$, and
+mark every pruned branch.
+\item \textbf{Predict} how move ordering changes the number of nodes that
+alpha--beta evaluates.
+\item \textbf{Explain} how a depth cutoff and an evaluation function make
+large games such as chess playable.
+\end{enumerate}
+
+\vspace{0.02cm}
+\begin{block}{Evidence of learning}
+\small Given a new two-level tree with leaf values, you can compute the root
+value, mark the leaves that alpha--beta never evaluates, and reorder the
+leaves so that it prunes more.
+\end{block}
+
+\note{%
+Six outcomes. The verbs tell you what you will do in the assessment. Outcome
+three and outcome four are the core of the lecture: computing minimax values by
+hand, and tracing alpha-beta with its two numbers, alpha and beta. These are
+step-by-step procedures, so we will trace them slowly on one small tree. Outcome
+five asks you to predict, not to memorise: if I change the order of the leaves,
+does alpha-beta skip more or fewer of them? The evidence box describes the
+typical examination question. You receive a tree you have never seen. You
+compute the root value, you mark the leaves that are never evaluated, and you
+reorder the leaves to prune more.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{When Another Agent Moves}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Recap: One Decision Maker in Lectures 03--04}
+
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[
+  pnl/.style={draw=primary!25,rounded corners=4pt,fill=primary!3,
+              minimum width=6.6cm,minimum height=3.7cm},
+  hdr/.style={font=\small\bfseries,text=primary},
+  sub/.style={font=\scriptsize,text=primary!75,align=center}]
+
+  % ---- left panel: one decision maker
+  \node[pnl] (L) at (0,0) {};
+  \node[hdr,anchor=north] at ($(L.north)+(0,-0.10)$)
+       {Lectures 03--04: one decision maker};
+  \node[agentbox,minimum width=1.7cm] (ag) at (-1.75,0.05) {Our\\agent};
+  \node[envbox,minimum width=1.9cm] (en) at (1.75,0.05) {Roads,\\queens};
+  \draw[actionarrow] (ag.north east) to[bend left=18]
+       node[above,font=\scriptsize,text=primary] {action} (en.north west);
+  \draw[perceptarrow] (en.south west) to[bend left=18]
+       node[below,font=\scriptsize,text=primary] {new state} (ag.south east);
+  \node[sub,anchor=south] at ($(L.south)+(0,0.12)$)
+       {Roads and queens \textbf{do not choose}.};
+
+  % ---- right panel: two decision makers
+  \node[pnl] (R) at (7.0,0) {};
+  \node[hdr,anchor=north] at ($(R.north)+(0,-0.10)$)
+       {Lecture 05: two decision makers};
+  \node[agentbox,minimum width=1.5cm] (mx) at (5.3,0.05) {MAX\\(us)};
+  \node[agentbox,minimum width=1.5cm,fill=warning!20,draw=warning!70!black]
+       (mn) at (8.7,0.05) {MIN\\(opponent)};
+  \node at (7.0,0.05) {\ttt[0.26]{X,e,e,e,O,e,e,e,e}};
+  \draw[->,>=Stealth,very thick,secondary] (mx.north east) to[bend left=18]
+       node[above,font=\scriptsize,text=primary] {our move} (mn.north west);
+  \draw[->,>=Stealth,very thick,warning!80!black] (mn.south west)
+       to[bend left=18] node[below,font=\scriptsize,text=primary]
+       {its reply} (mx.south east);
+  \node[sub,anchor=south] at ($(R.south)+(0,0.12)$)
+       {The opponent \textbf{chooses} the worst reply for us.};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Lectures 03--04: plan, then act}
+\small Compute the \textbf{whole plan} first, then execute it. No one changed
+the result of our actions.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Games: a fixed plan can fail}
+\small After each of our moves, the opponent moves. We cannot know its reply in
+advance, so a fixed plan can fail.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us start from what we know. In Lecture 03 the agent planned a route from
+Riyadh to Makkah. In Lecture 04 it placed eight queens. In both cases there was
+one decision maker. The agent acted, and the world simply responded with a new
+state. The world had no goal of its own. This is why the agent could compute
+the whole plan first and then execute it. Now look at the right panel. There
+are two decision makers. We call our agent MAX and the opponent MIN. After our
+move, MIN chooses its reply, and it chooses the reply that hurts us most. So
+here is the question. Can we still compute one fixed sequence of moves before
+the game starts? [pause] No. We do not know which reply the opponent will
+choose. A fixed plan can fail after the first reply. This is the problem that
+today's lecture solves.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Adversarial Search and Games}
+
+\begin{block}{Definition}
+\small \textbf{Adversarial search} is search in a \textbf{multi-agent,
+competitive} environment, where the goals of the agents are in
+\textbf{conflict}. Such problems are called \textbf{games}.
+\end{block}
+
+\vspace{0.02cm}
+{\small This lecture studies the simplest kind of game. It has five
+properties:\par}
+\vspace{0.10cm}
+
+\centering
+\begin{tikzpicture}[
+  prop/.style={draw=secondary!60,thick,rounded corners=3pt,fill=secondary!8,
+    minimum width=2.55cm,minimum height=1.55cm,align=center,
+    font=\scriptsize,text width=2.35cm,inner sep=2pt}]
+  \foreach \ic/\t/\d [count=\i from 0] in
+    {\faUserFriends/Two players/{MAX and MIN},
+     \faRetweet/Turn-taking/{players move one at a time},
+     \faEye/Perfect information/{both see the whole board},
+     \faCogs/Deterministic/{no dice, no chance},
+     \faBalanceScale/Zero-sum/{my gain = your loss}}
+   \node[prop] at (\i*2.78,0)
+     {{\large\color{secondary}\ic}\\[2pt]\textbf{\t}\\\d};
+\end{tikzpicture}
+
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Examples}
+\small Tic-tac-toe, checkers, chess, Go. All five properties hold.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Not in this lecture: dice, hidden cards}
+\small Backgammon (dice) and poker (hidden cards) each lack one property.
+They need extra tools (AIMA 5.5--5.6).
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the definition. Adversarial search is search in a multi-agent,
+competitive environment, where the goals of the agents are in conflict. We
+call these problems games. The word game here is technical. It does not mean
+entertainment. It means any situation where agents have opposite goals. Today
+we study the simplest kind of game, and it has five properties. There are two
+players, MAX and MIN. They take turns. Both players see the whole board, which
+is called perfect information. There is no chance, so the game is
+deterministic. And the game is zero-sum: when one player gains, the other
+player loses exactly the same amount. Tic-tac-toe, checkers, chess and Go have
+all five properties. Backgammon breaks one of them, because it uses dice. Poker
+breaks another, because cards are hidden. These games need extra tools, which
+you can read in sections five point five and five point six.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS Description for a Tic-Tac-Toe Agent}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{0.45cm}p{5.9cm}@{}}
+\toprule
+\textbf{P} & win $=+1$, draw $=0$, loss $=-1$ \\
+\textbf{E} & a $3\times 3$ board and an \textbf{opponent} who chooses its
+             own moves \\
+\textbf{A} & place an X in one empty square \\
+\textbf{S} & the full board, after the opponent's move \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.30cm}
+\begin{tikzpicture}
+  \node at (0,0) {\ttt[0.40]{X,e,e,e,O,e,e,e,e}};
+  \node at (2.4,0) {\ttt[0.40]{X,e,X,e,O,e,e,e,e}};
+  \node at (4.8,0) {\ttt[0.40]{X,O,X,e,O,e,e,e,e}};
+  \draw[->,>=Stealth,thick,secondary] (0.80,0) -- node[above,
+       font=\tiny,text=primary] {we act} (1.60,0);
+  \draw[->,>=Stealth,thick,warning!80!black] (3.20,0) -- node[above,
+       font=\tiny,text=primary] {it acts} (4.00,0);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Our agent is X}
+\small We call X the player \textbf{MAX}: it wants the largest score. O is
+\textbf{MIN}: it wants the smallest score.
+\end{block}
+
+\begin{alertblock}{E now contains an opponent}
+\small The environment contains another agent with the \textbf{opposite}
+performance measure. Our $+1$ is its $-1$.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we choose an algorithm, we describe the task with PEAS, as in Lecture
+02. Our agent plays X. The performance measure is simple: plus one for a win,
+zero for a draw, and minus one for a loss. The environment is the three by
+three board, and it also contains the opponent, who chooses its own moves. The
+actuator places one X in one empty square. The sensor reads the full board
+after the opponent has moved. Look at the three boards at the bottom. We act,
+then the opponent acts, and then we sense the new board. The important line is
+E. In Lecture 03 the environment was a road map. It had no goal. Here the
+environment contains an agent whose performance measure is exactly the
+opposite of ours. Our plus one is its minus one. We name the two players by
+what they want. X is MAX, because it wants the largest score. O is MIN, because
+it wants the smallest score.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Environment Properties: Only One Property Changes}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.7cm}p{2.3cm}p{2.9cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+\textbf{Property (L02)} & \textbf{Route (L03)} & \textbf{Tic-tac-toe}
+ & \textbf{Consequence} \\
+\midrule
+Observable    & fully       & \cellcolor{success!16}fully
+  & we see the whole board \\
+Deterministic & yes         & \cellcolor{success!16}yes
+  & a move has one known result \\
+Episodic?     & sequential  & \cellcolor{success!16}sequential
+  & early moves matter later \\
+Static        & yes         & \cellcolor{success!16}yes
+  & nothing changes while we think \\
+Discrete      & yes         & \cellcolor{success!16}yes
+  & finitely many boards \\
+\textbf{Agents} & single    & \cellcolor{danger!20}\textbf{multi, competitive}
+  & \textbf{opponent picks half the moves} \\
+Known         & yes         & \cellcolor{success!16}yes
+  & we know all the rules \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Six properties stay the same}
+\small We still search a tree of states before we act. The tools of Lecture 03
+remain useful.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Multi-agent: the opponent chooses}
+\small At every second level of the tree, \textbf{the opponent} chooses the
+branch, not us.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This slide places tic-tac-toe next to the route problem of Lecture 03. Read the
+table row by row. The board is fully observable. A move is deterministic: if I
+put X in a corner, X is in the corner. The game is sequential, static, discrete
+and known. Six of the seven properties are the same as for route finding. Only
+one row is red: agents. Route finding had a single agent. Tic-tac-toe has two
+agents, and they compete. So what does this one change mean for the search
+tree? [pause] It means that at every second level of the tree, we do not choose
+the branch. The opponent chooses it. The good news is on the left: we still
+search a tree before we act, so the ideas of Lecture 03 remain useful. We only
+need a new rule for the levels where the opponent chooses.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Formulating a Game}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{A Game Has Six Components}
+
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.25cm}p{4.9cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Tic-tac-toe} \\
+\midrule
+$s_0$ & the empty board \\
+$\textsc{To-Move}(s)$ & whose turn it is in $s$: X or O \\
+$\textsc{Actions}(s)$ & the empty squares of $s$ \\
+$\textsc{Result}(s,a)$ & the board after the mark is placed at $a$ \\
+$\textsc{Is-Terminal}(s)$ & three in a row, or the board is full \\
+$\textsc{Utility}(s,p)$ & $+1$, $0$ or $-1$ for player $p$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+{\scriptsize The first four are the same as in Lecture 03. The last two are
+new: they replace the \textbf{goal test} and the \textbf{path cost}.\par}
+
+\vspace{0.22cm}
+\begin{tikzpicture}[
+  bcap/.style={font=\tiny,text=primary,align=center},
+  mv/.style={->,>=Stealth,thick}]
+  \tttat{0,0}{e,e,e,e,e,e,e,e,e}
+  \tttat{2.0,0}{e,e,e,e,X,e,e,e,e}
+  \tttat{4.0,0}{O,e,e,e,X,e,e,e,e}
+  \tttat{6.3,0}{O,O,X,e,X,e,X,e,e}
+  \draw[success!60!black,very thick,line cap=round] (5.97,-0.33) -- (6.63,0.33);
+  \draw[mv,secondary] (0.58,0) -- node[above,bcap] {X moves} (1.42,0);
+  \draw[mv,warning!80!black] (2.58,0) -- node[above,bcap] {O moves} (3.42,0);
+  \node[font=\small,text=primary!60] at (5.15,0) {$\cdots$};
+  \node[bcap,anchor=north] at (0,-0.52)
+       {$s_0$\\$\textsc{Actions}$: 9 squares};
+  \node[bcap,anchor=north] at (2.0,-0.52)
+       {$\textsc{Result}(s_0,a)$\\$\textsc{To-Move}$: O};
+  \node[bcap,anchor=north] at (4.0,-0.52)
+       {after O's reply\\$\textsc{To-Move}$: X};
+  \node[bcap,anchor=north] at (6.3,-0.52)
+       {$\textsc{Is-Terminal}$: yes\\$\textsc{Utility}$: $+1$ for X};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{MAX and MIN}
+\small MAX moves first and wants a \textbf{high} utility. MIN wants a
+\textbf{low} utility. We always compute utility from MAX's point of view.
+\end{block}
+
+\begin{exampleblock}{Zero-sum}
+\small The two players' utilities always add up to the same constant. X wins:
+$+1$ for X and $-1$ for O. One number is enough.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+To search a game, we write it with six components. Four of them are familiar
+from Lecture 03. The initial state s zero is the empty board. To-Move tells us
+whose turn it is. Actions lists the legal moves, here the empty squares. Result
+gives the new board after a move. Two components are new. Is-Terminal replaces
+the goal test: the game ends when someone has three in a row or when the board
+is full. Utility replaces the path cost: it gives the final score for a player
+at the end of the game. Follow the four boards under the table. The first board
+is s zero, with nine possible actions. X moves, and Result gives the second
+board. Then O replies. Some moves later, the last board has three X in a line.
+Is-Terminal is true, and the utility is plus one for X. Now look at the right
+side. MAX moves first and wants a
+high utility. MIN wants a low utility. Because the game is zero-sum, the two
+utilities always add up to the same constant. When X wins, X gets plus one and O
+gets minus one. So one number, written from MAX's point of view, describes both
+players. This is why we can write one tree with one number at each leaf.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Which Kind of Agent Plays a Game? A Utility-Based Agent}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[
+  arow/.style={draw=primary!30,rounded corners=3pt,fill=primary!3,
+    minimum width=7.7cm,minimum height=0.58cm,inner sep=0pt},
+  nm/.style={font=\scriptsize\bfseries,anchor=west,text=primary!65},
+  why/.style={font=\scriptsize,anchor=west,text=primary!65}]
+  \node[arow] (r1) at (0,0) {};
+  \node[arow] (r2) at (0,-0.70) {};
+  \node[arow] (r3) at (0,-1.40) {};
+  \node[arow,fill=success!22,draw=success!60!black,very thick] (r4)
+       at (0,-2.10) {};
+  \node[arow] (r5) at (0,-2.80) {};
+  \foreach \r/\t in {1/{1. Simple reflex},2/{2. Model-based},
+                     3/{3. Goal-based},5/{5. Learning}}
+    \node[nm] at ([xshift=0.15cm]r\r.west) {\t};
+  \node[nm,text=primary] at ([xshift=0.15cm]r4.west) {4. Utility-based};
+  \node[why] at ([xshift=2.55cm]r1.west)
+       {\textcolor{danger}{\faTimes}\ \ reacts to the board, no look-ahead};
+  \node[why] at ([xshift=2.55cm]r2.west)
+       {\textcolor{secondary}{\faCheck}\ \ used inside: the rules are its
+        model};
+  \node[why] at ([xshift=2.55cm]r3.west)
+       {\textcolor{danger}{\faTimes}\ \ win, draw, loss are not one goal};
+  \node[why,text=primary] at ([xshift=2.55cm]r4.west)
+       {\textcolor{success!55!black}{\faCheck}\ \ \textbf{picks the
+        highest-utility move}};
+  \node[why] at ([xshift=2.55cm]r5.west)
+       {\textcolor{danger}{\faTimes}\ \ rules and utility are given};
+\end{tikzpicture}
+
+\vspace{0.22cm}
+{\scriptsize The agent must \textbf{rank} three outcomes:\par}
+\vspace{0.10cm}
+\begin{tikzpicture}[
+  lab/.style={font=\scriptsize,anchor=west,align=left,text=primary},
+  gt/.style={font=\small\bfseries,text=primary!70}]
+  \tttat{0,0}{X,X,X,O,O,e,e,e,e}
+  \tttat{2.6,0}{X,O,X,X,O,O,O,X,X}
+  \tttat{5.2,0}{O,O,O,X,X,e,X,e,e}
+  \node[lab] at (0.52,0) {win\\$+1$};
+  \node[lab] at (3.12,0) {draw\\$0$};
+  \node[lab] at (5.72,0) {loss\\$-1$};
+  \node[gt] at (1.75,0) {$>$};
+  \node[gt] at (4.35,0) {$>$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{exampleblock}{Answer: utility-based}
+\small It uses a \textbf{model} (the rules) to look ahead. Then it picks the
+move that leads to the highest $\textsc{Utility}$.
+\end{exampleblock}
+
+\begin{alertblock}{Why a goal is not enough}
+\small A goal is reached or not reached. When the agent cannot win, it must
+still prefer a \textbf{draw} to a \textbf{loss}.
+\end{alertblock}
+
+{\centering\scriptsize Lecture 02: \textbf{average} over chance.\\
+Today: no chance, so the \textbf{worst case} over the opponent's replies.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Before we draw the tree, let us place this agent on the ladder of Lecture 02.
+We had five kinds of agent. Which kind plays tic-tac-toe? [pause] Check the
+ladder from the bottom. A simple reflex agent reacts to the current board and does not look
+ahead, so it cannot consider the opponent's reply. A model-based agent keeps a
+model of the world. Our agent needs this: the rules of the game, the Result
+function, are its model. But a model alone does not choose a move. Is it
+goal-based, like the route agent of Lecture 03? Not quite. A goal is reached
+or not reached. A game has three outcomes, and the agent must rank them: a win
+is better than a draw, and a draw is better than a loss. When it cannot win,
+it must still play for the draw. Only a number can express this, and that
+number is the utility. So the answer is a utility-based agent. It is not a
+learning agent, because the rules and the utility are given. One detail is
+different from Lecture 02. There, the agent took the average over chance. Here
+there is no chance, only an opponent. So we will take the worst case, not the
+average. Keep this in mind for Part 3.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Game Tree of Tic-Tac-Toe}
+
+\begin{columns}[T]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[
+  lvl/.style={font=\scriptsize\bfseries,anchor=west},
+  ed/.style={primary!45},
+  dots/.style={font=\small,text=primary!60}]
+  % levels
+  \tttat{0,0}{e,e,e,e,e,e,e,e,e}
+  \tttat{-2.2,-1.35}{X,e,e,e,e,e,e,e,e}
+  \tttat{0,-1.35}{e,e,e,e,X,e,e,e,e}
+  \tttat{2.2,-1.35}{e,X,e,e,e,e,e,e,e}
+  \tttat{-1.1,-2.70}{O,e,e,e,X,e,e,e,e}
+  \tttat{1.1,-2.70}{e,O,e,e,X,e,e,e,e}
+  \tttat{-2.2,-4.50}{X,X,X,O,O,e,e,e,e}
+  \tttat{0,-4.50}{O,O,O,X,X,e,X,e,e}
+  \tttat{2.2,-4.50}{X,O,X,X,O,O,O,X,X}
+  % edges
+  \foreach \x in {-2.2,0,2.2} \draw[ed] (0,-0.48) -- (\x,-0.87);
+  \foreach \x in {-1.1,1.1} \draw[ed] (0,-1.83) -- (\x,-2.22);
+  \node[dots] at (3.2,-1.35) {$\cdots$};
+  \node[dots] at (2.2,-2.70) {$\cdots$};
+  \node[dots] at (0,-3.50) {$\vdots$};
+  % utilities
+  \node[font=\scriptsize\bfseries,text=success!55!black] at (-2.2,-5.15) {$+1$};
+  \node[font=\scriptsize\bfseries,text=danger] at (0,-5.15) {$-1$};
+  \node[font=\scriptsize\bfseries,text=primary] at (2.2,-5.15) {$0$};
+  % level labels
+  \node[lvl,text=secondary] at (3.8,0) {MAX (X)};
+  \node[lvl,text=warning!70!black] at (3.8,-1.35) {MIN (O)};
+  \node[lvl,text=secondary] at (3.8,-2.70) {MAX (X)};
+  \node[lvl,text=primary] at (3.8,-4.50) {terminal};
+  \node[lvl,text=primary] at (3.8,-5.15) {utility};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{Nodes, edges and plies}
+\small A \textbf{node} is a board. An \textbf{edge} is one move. Levels
+alternate: X, O, X, \ldots{} One level is one \textbf{ply}.
+\end{block}
+
+\begin{exampleblock}{Size of the tic-tac-toe tree}
+\small \textbf{255\,168} complete games, but only \textbf{5\,478} different
+boards. With perfect play by both sides, the result is a \textbf{draw}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the game tree of tic-tac-toe. Read it from the top. The root is the
+empty board, and X moves. X has nine possible moves. We show three of them:
+a corner, the centre and an edge. At the next level, O moves. From the centre
+board, O can answer in a corner or on an edge, and so on. The levels alternate
+between X and O. One level is called a ply. At the bottom are terminal boards.
+The left one is a win for X, so its utility is plus one. The middle one is a win
+for O, minus one. The right one is a full board with no line, a draw, zero. How
+big is this tree? We computed it. There are two hundred fifty-five thousand one
+hundred sixty-eight complete games, but only five thousand four hundred
+seventy-eight different boards, because many move orders reach the same board.
+And if both players play perfectly, every game ends in a draw. Keep this in
+mind. We will reach the same conclusion with minimax.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Answer in a Game: a Strategy, Not a Path}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\textbf{Lecture 03: a path}\par}
+\vspace{0.10cm}
+\begin{tikzpicture}[scale=0.85,every node/.style={transform shape}]
+  \foreach \i/\tx in {0/{$s_0$},1/{},2/{},3/{goal}}
+    \node[statenode,minimum size=0.60cm,font=\scriptsize] (p\i) at (\i*1.5,0)
+      {\tx};
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,1,2}
+    \draw[edgearrow] (p\i) -- (p\j);
+\end{tikzpicture}
+\par\vspace{0.05cm}
+{\scriptsize one sequence of actions}
+
+\vspace{0.25cm}
+{\scriptsize\textbf{Lecture 05: a strategy}\par}
+\vspace{0.10cm}
+\begin{tikzpicture}[scale=0.85,every node/.style={transform shape},
+  mx/.style={maxn,minimum size=0.70cm,font=\tiny},
+  mn/.style={minn,minimum size=0.70cm,font=\tiny}]
+  \node[mx] (a) at (0,0) {};
+  \node[mn] (b) at (0,-0.95) {};
+  \draw[very thick,secondary] (a) -- node[right,font=\tiny] {our move} (b);
+  \foreach \x/\n in {-2.1/1,0/2,2.1/3}{
+    \node[mx] (c\n) at (\x,-1.95) {};
+    \draw[warning!80!black] (b) -- (c\n);
+    \node[mn] (d\n) at (\x,-2.90) {};
+    \draw[very thick,secondary] (c\n) -- (d\n);}
+  \node[font=\tiny,text=warning!70!black] at (-1.75,-1.30) {any reply};
+  \node[font=\tiny,text=secondary,anchor=west] at (2.25,-2.45)
+       {our answer};
+\end{tikzpicture}
+
+\vspace{0.12cm}
+\begin{tikzpicture}[
+  lg/.style={font=\scriptsize,anchor=west,text=primary}]
+  \node[maxn,minimum size=0.50cm,font=\tiny] at (0,0) {};
+  \node[lg] at (0.35,0) {\textbf{MAX}: our turn};
+  \node[minn,minimum size=0.50cm,font=\tiny] at (2.95,0) {};
+  \node[lg] at (3.30,0) {\textbf{MIN}: opponent's turn};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Strategy}
+\small A \textbf{strategy} gives our move for \textbf{every} reply the
+opponent may choose. It is a tree inside the game tree, not a line.
+\end{block}
+
+\begin{alertblock}{Size of the chess tree}
+\small Chess: about 35 moves per position and about 100 plies per game. The
+tree has about $35^{100}\approx 10^{154}$ nodes (AIMA \S5.1).
+\end{alertblock}
+
+{\centering\small So we need a rule that picks \textbf{one good move now}.
+That rule is minimax.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Now compare what the answer looks like. In Lecture 03, the answer was a path:
+one sequence of actions from the start to the goal. In a game, one sequence is
+not enough. After our first move, the opponent can choose any reply. So our
+answer must say what we do after each possible reply. This is called a
+strategy. Look at the lower picture, and first read the two shapes. A triangle
+with the nose up is a MAX node: it is our turn to move. A triangle with the
+nose down is a MIN node: it is the opponent's turn. We use these two shapes in
+every tree of this lecture. We choose one move, the thick line. Then
+the opponent may take any of the three branches. For each branch, we must have
+an answer, again a thick line. A strategy is a tree inside the game tree. Now
+the size problem. In chess there are about thirty-five legal moves in a
+position, and a game has about one hundred plies. The tree then has about
+thirty-five to the power one hundred nodes, roughly ten to the power one
+hundred fifty-four. We cannot write a complete strategy for chess. So in
+practice we need a rule that picks one good move now, in the current position.
+That rule is minimax.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Minimax}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Minimax Idea: Plan for the Worst Reply}
+
+\begin{columns}[T]
+\begin{column}{0.36\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80,every node/.style={transform shape}]
+  \node[maxn] (r) at (0,0) {?};
+  \node[mind] (m) at (0,-1.55) {3};
+  \draw[edged] (r) -- node[fill=white,inner sep=1pt,font=\footnotesize]
+       {$a_1$} (m);
+  \foreach \v/\x/\k in {3/-1.2/h,12/0/d,8/1.2/d}{
+    \node[leaf\k] (l\v) at (\x,-3.05) {\v};
+    \draw[edge\k] (m) -- (l\v);}
+  \node[gnote,text=success!50!black,anchor=north] at (-1.2,-3.45)
+       {MIN\\picks 3};
+  \node[gnote,text=danger,anchor=north] at (0.6,-3.45)
+       {12 will not\\happen};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.60\textwidth}
+\begin{block}{Value of move $a_1$}
+\small If we play $a_1$, a perfect opponent answers with the reply that gives
+us \textbf{3}, not 12. So move $a_1$ is \textbf{worth 3}.
+\end{block}
+
+\begin{exampleblock}{Definition}
+\footnotesize
+\vspace{-0.15cm}
+\[
+\textsc{Minimax}(s)=
+\begin{cases}
+\textsc{Utility}(s) & s \text{ terminal}\\[1pt]
+\max_{a} \textsc{Minimax}(\textsc{Result}(s,a)) & \text{MAX to move}\\[1pt]
+\min_{a} \textsc{Minimax}(\textsc{Result}(s,a)) & \text{MIN to move}
+\end{cases}
+\]
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\centering
+\begin{tikzpicture}[
+  lg/.style={font=\scriptsize,anchor=west,text=primary,align=left}]
+  \node[maxn,minimum size=0.55cm,font=\tiny] at (0,0) {};
+  \node[lg] at (0.40,0) {\textbf{Nose up = MAX}: our turn,\\
+       the value is the \textbf{largest} child};
+  \node[mind,minimum size=0.55cm,font=\tiny] at (4.60,0) {};
+  \node[lg] at (5.00,0) {\textbf{Nose down = MIN}: its turn,\\
+       the value is the \textbf{smallest} child};
+  \node[leafd,minimum size=0.42cm] at (9.45,0) {};
+  \node[lg] at (9.75,0) {\textbf{Square = terminal state}:\\
+       game over, number = utility};
+\end{tikzpicture}\par}
+
+\vspace{0.05cm}
+{\centering\small MAX chooses the move with the \textbf{best worst case}: the
+largest of the MIN values.\par}
+
+\note{%
+Here is the idea of minimax, on the smallest possible example. First read the
+three shapes in the legend. A triangle with the nose up is a MAX node: it is
+our turn, and its value is the largest value of its children. The nose points
+up because MAX takes the largest value. A triangle with the nose down is a MIN
+node: it is the opponent's turn, and its value is the smallest value of its
+children. A square is a terminal state: the game is over, and the number
+inside is the utility. Now the example. We play move a
+one. After it, the opponent has three replies. They lead to scores three,
+twelve and eight. What is move a one worth to us? Is it worth twelve, the best
+leaf? [pause] No. A perfect opponent will choose the reply that is worst for us,
+which is three. Twelve will not happen. So move a one is worth three. The
+definition on the right says the same thing for every node. At a terminal node,
+the value is the utility. At a node where MAX moves, the value is the maximum
+over the children. At a node where MIN moves, the value is the minimum over the
+children. The definition is recursive: the value of a node depends on the
+values of its children. MAX then chooses the move with the best worst case: the
+largest of the values that the MIN nodes return.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Both scores: tmp/game_data.py, section 2a.
+\begin{frame}{Where Does a Leaf Number Come From? Scoring a Board}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{minipage}[c][2.55cm][c]{\linewidth}\centering
+\begin{tikzpicture}
+  \begin{scope}[scale=0.58]
+    \tttbody{X,X,X,O,O,e,e,e,e}
+    \draw[success!60!black,line width=5pt,line cap=round,opacity=0.30]
+         (0.25,2.5) -- (2.75,2.5);
+  \end{scope}
+  \node[font=\scriptsize,text=primary,anchor=west,align=left] at (2.05,0.87)
+       {8 lines to check:\\3 rows, 3 columns,\\2 diagonals};
+\end{tikzpicture}
+\end{minipage}
+
+\begin{exampleblock}{Game over: \textsc{Utility} (exact)}
+\small Three X in the top row: $\textsc{Utility}=\mathbf{+1}$.\\
+Three O: $-1$. \ Full board, no line: $0$.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{minipage}[c][2.55cm][c]{\linewidth}\centering
+\begin{tikzpicture}[
+  ln/.style={line width=1.6pt,line cap=round,opacity=0.30},
+  cp/.style={font=\scriptsize,text=primary,anchor=north}]
+  \begin{scope}[scale=0.58]
+    \tttbody{e,O,e,e,X,e,e,e,e}
+    \foreach \y in {1.5,0.5} \draw[ln,secondary] (0.2,\y) -- (2.8,\y);
+    \foreach \x in {0.5,2.5} \draw[ln,secondary] (\x,0.2) -- (\x,2.8);
+    \draw[ln,secondary] (0.2,2.8) -- (2.8,0.2);
+    \draw[ln,secondary] (0.2,0.2) -- (2.8,2.8);
+  \end{scope}
+  \node[cp] at (0.87,-0.05) {open for X: \textbf{6}};
+  \begin{scope}[shift={(3.1,0)},scale=0.58]
+    \tttbody{e,O,e,e,X,e,e,e,e}
+    \foreach \y in {2.5,0.5} \draw[ln,danger] (0.2,\y) -- (2.8,\y);
+    \foreach \x in {0.5,2.5} \draw[ln,danger] (\x,0.2) -- (\x,2.8);
+  \end{scope}
+  \node[cp] at (3.97,-0.05) {open for O: \textbf{4}};
+\end{tikzpicture}
+\end{minipage}
+
+\begin{block}{Game not over: \textsc{Eval} (estimate)}
+\small Count the lines each player can still complete.\\
+$\textsc{Eval}=6-4=\mathbf{+2}$: X is ahead.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+{\centering\small The leaves 3, 12 and 8 are \textbf{not} tic-tac-toe. They are
+final scores of a textbook example game. Same reading: \textbf{larger is
+better for MAX}.\par}
+
+\note{%
+Where does the number at a leaf come from? Let us score two real tic-tac-toe
+boards. Look at the left board. The game is over. We check the eight lines:
+three rows, three columns and two diagonals. There are three X in the top row,
+so the utility is plus one. Three O in a line would give minus one. A full
+board with no line gives zero. This number is exact, and the rules of the game
+give it. Minimax does not compute it. Now look at the right board. X is in the
+centre and O is above it. The game is not over, so this board has no utility
+yet. We can only estimate who is ahead. One simple estimate is to count the
+lines that each player can still complete. A line is open for X when it has
+no O on it. X has six open lines: the middle row, the bottom row, the left
+column, the right column and the two diagonals. O has four open lines: the top
+row, the bottom row, the left column and the right column. Six minus four is
+plus two, so X is ahead. This estimate is called an evaluation function, and we
+return to it in Part 5. Now, the leaves three, twelve and eight of our example
+tree. Are they tic-tac-toe scores? [pause] No. Tic-tac-toe ends only with plus
+one, zero or minus one. Our tree comes from the textbook, for an example game
+with larger final scores. We read them in the same way: a larger number is
+better for MAX. Next, we do the same count on a small game tree.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% All counts: tmp/game_data.py, section 2a ("Eval on the game tree").
+\begin{frame}{The Same Count on a Game Tree: Eval at Every State}
+
+\begin{columns}[T]
+\begin{column}{0.62\textwidth}
+\centering
+\begin{tikzpicture}[
+  ed/.style={primary!45},
+  sc/.style={font=\scriptsize,text=primary,anchor=west,align=left,inner sep=1pt},
+  lvl/.style={font=\scriptsize\bfseries,anchor=east}]
+  % boards
+  \tttat{0,0}{e,e,e,e,e,e,e,e,e}
+  \tttat{-2.9,-1.85}{X,e,e,e,e,e,e,e,e}
+  \tttat{0,-1.85}{e,e,e,e,X,e,e,e,e}
+  \tttat{2.9,-1.85}{e,X,e,e,e,e,e,e,e}
+  \tttat{-1.45,-3.75}{O,e,e,e,X,e,e,e,e}
+  \tttat{1.45,-3.75}{e,O,e,e,X,e,e,e,e}
+  % edges
+  \foreach \x in {-2.9,0,2.9} \draw[ed] (0,-0.48) -- (\x,-1.37);
+  \foreach \x in {-1.45,1.45} \draw[ed] (0,-2.33) -- (\x,-3.27);
+  % open lines and Eval at every state
+  \foreach \x/\y/\a/\b/\e/\c in {
+      0/0/8/8/{0}/primary,
+      -2.9/-1.85/8/5/{+3}/success!50!black,
+      0/-1.85/8/4/{+4}/success!50!black,
+      2.9/-1.85/8/6/{+2}/success!50!black,
+      -1.45/-3.75/5/4/{+1}/success!50!black,
+      1.45/-3.75/6/4/{+2}/success!50!black}
+    \node[sc] at ({\x+0.50},\y) {open X: \a\\open O: \b\\
+         \textcolor{\c}{\textbf{Eval $=\e$}}};
+  % who moved
+  \node[lvl,text=secondary] at (-1.75,-0.80) {X moves};
+  \node[lvl,text=warning!70!black] at (-0.95,-2.70) {O replies};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{Eval for every board}
+\small $\textsc{Eval}$ $=$ open for X $-$ open for O.\\
+Empty board: $8-8=0$.
+\end{block}
+
+\begin{exampleblock}{Centre: $+4$, then $+1$}
+\small The centre looks best: $+4$. After O's reply it is $+1$ or $+2$, and
+MIN picks $\mathbf{+1}$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.30cm}
+{\centering\small A number in a game tree always answers one question:
+\textbf{how good is this state for MAX?}\par}
+
+\note{%
+Now we do the same count on a small game tree. It is the top of the
+tic-tac-toe tree that you saw in Part 2. Next to each board there are three
+numbers: the lines open for X, the lines open for O, and Eval, which is the
+difference. Start at the empty board. All eight lines are open for both
+players, so Eval is eight minus eight, zero. Now X moves. If X plays a corner,
+O loses three lines, so Eval is eight minus five, plus three. If X plays the
+centre, O loses four lines, so Eval is eight minus four, plus four. If X plays
+an edge, O loses only two lines, so Eval is eight minus six, plus two. By this
+estimate the centre looks best. Now O replies to the centre. By symmetry O has
+only two different replies. O in a corner leaves five lines for X and four for
+O, so Eval is plus one. O on an edge leaves six lines for X and four for O, so
+Eval is plus two. Which reply does MIN choose? [pause] The smaller number, plus
+one. So now you know what the numbers in a game tree mean. Each number says how
+good that state is for MAX. On the next slide we draw this same tree with
+symbols.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Values: tmp/game_data.py, section 2a ("Two-ply minimax on those Evals").
+\begin{frame}{From Boards to Symbols: The Same Tree}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\centering
+{\scriptsize\textbf{The boards}\par}
+\vspace{0.08cm}
+\begin{tikzpicture}[
+  ed/.style={primary!45},
+  dots/.style={font=\small,text=primary!60},
+  evl/.style={font=\scriptsize\bfseries,text=success!50!black}]
+  \tttat{0,0}{e,e,e,e,e,e,e,e,e}
+  \tttat{-2.5,-1.60}{X,e,e,e,e,e,e,e,e}
+  \tttat{0,-1.60}{e,e,e,e,X,e,e,e,e}
+  \tttat{2.5,-1.60}{e,X,e,e,e,e,e,e,e}
+  \tttat{-1.1,-3.20}{O,e,e,e,X,e,e,e,e}
+  \tttat{1.1,-3.20}{e,O,e,e,X,e,e,e,e}
+  \foreach \x in {-2.5,0,2.5} \draw[ed] (0,-0.48) -- (\x,-1.12);
+  \foreach \x in {-1.1,1.1} \draw[ed] (0,-2.08) -- (\x,-2.72);
+  \node[dots] at (-2.5,-2.40) {$\vdots$};
+  \node[dots] at (2.5,-2.40) {$\vdots$};
+  \node[evl] at (-1.1,-3.88) {Eval $=+1$};
+  \node[evl] at (1.1,-3.88) {Eval $=+2$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\centering
+{\scriptsize\textbf{The symbols}\par}
+\vspace{0.08cm}
+\begin{tikzpicture}[
+  tri/.style={minimum size=0.95cm,font=\scriptsize\bfseries},
+  dots/.style={font=\small,text=primary!60},
+  tag/.style={font=\tiny,text=primary!75,align=center}]
+  \node[maxd,tri] (r) at (0,0) {$+1$};
+  \node[mind,tri] (m1) at (-2.5,-1.60) {$-1$};
+  \node[mind,tri] (m2) at (0,-1.60) {$+1$};
+  \node[mind,tri] (m3) at (2.5,-1.60) {$-2$};
+  \node[leafh] (l1) at (-1.1,-3.20) {$+1$};
+  \node[leafd] (l2) at (1.1,-3.20) {$+2$};
+  \draw[edged] (r) -- (m1);
+  \draw[edgeh] (r) -- (m2);
+  \draw[edged] (r) -- (m3);
+  \draw[edgeh] (m2) -- (l1);
+  \draw[edged] (m2) -- (l2);
+  \node[dots] at (-2.5,-2.40) {$\vdots$};
+  \node[dots] at (2.5,-2.40) {$\vdots$};
+  \node[tag,anchor=west] at (0.55,0.05) {$=\max(-1,+1,-2)$};
+  \node[tag,anchor=west] at (0.42,-1.95) {$=\min(+1,+2)$};
+  \node[tag] at (-2.5,-2.95) {replies\\not drawn};
+  \node[tag] at (2.5,-2.95) {replies\\not drawn};
+  \node[font=\scriptsize\bfseries,text=success!50!black] at (0,-3.88)
+       {X plays the centre};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+{\centering
+\begin{tikzpicture}[
+  lg/.style={font=\scriptsize,anchor=west,text=primary,align=left}]
+  \node[maxn,minimum size=0.55cm,font=\tiny] at (0,0) {};
+  \node[lg] at (0.40,0) {\textbf{X to move}:\\MAX node, nose up};
+  \node[mind,minimum size=0.55cm,font=\tiny] at (4.20,0) {};
+  \node[lg] at (4.60,0) {\textbf{O to move}:\\MIN node, nose down};
+  \node[leafd,minimum size=0.42cm] at (8.65,0) {};
+  \node[lg] at (8.95,0) {\textbf{Board we score}:\\a square with its number};
+\end{tikzpicture}\par}
+
+\note{%
+Here is the same tree, drawn twice. On the left are the boards. On the right
+are the symbols. Every board becomes one symbol, and the shape tells you whose
+turn it is. At the empty board, X moves. X is our MAX player, so this board
+becomes a triangle with the nose up. After X moves, it is O's turn. So the
+three boards of the second level become triangles with the nose down. The two
+boards at the bottom are the boards where we stop and score. They become
+squares, with Eval plus one and plus two. Now the values go up the tree. The
+centre node is a MIN node, so it takes the smaller child: plus one. The replies
+to the corner and to the edge are not drawn here, but we computed them. Their
+values are minus one and minus two. What does the root choose? [pause] The
+largest value: plus one. So X plays the centre. Notice one thing. On the
+previous slide the centre board had Eval plus four. Now its value is plus one.
+When we look one move deeper, the value of a state comes from its children,
+not from the board itself. From now on we draw only the symbols. But behind
+every symbol there is a board.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{From Symbols to Code: The Tree as a Nested List}
+
+\begin{columns}[T]
+\begin{column}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.9,every node/.style={transform shape}]
+  \node[leafd] (l) at (0,0) {$+1$};
+  \node[gnote,anchor=west,align=left] at (0.75,0)
+     {\textbf{square} $\to$ an \texttt{int}\\[-1pt]\texttt{1}};
+  \node[mind] (m) at (0,-1.45) {};
+  \node[gnote,anchor=west,align=left] at (0.75,-1.45)
+     {\textbf{MIN node} $\to$ a list\\[-1pt]\texttt{[1, 1, ..., 2]}};
+  \node[maxd] (r) at (0,-2.95) {};
+  \node[gnote,anchor=west,align=left] at (0.75,-2.95)
+     {\textbf{MAX root} $\to$ a list of lists\\[-1pt]\texttt{[[..], [..], [..]]}};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{block}{List = node, int = leaf}
+\small A \textbf{list} is a node. Its \textbf{items} are its children. An
+\textbf{int} is a leaf.
+\end{block}
+\end{column}
+\begin{column}{0.58\textwidth}
+\pyfile[listing options={style=darkpyt}]{code/tree_encoding.py}
+\begin{shells}
+MIN values: [-1, 1, -2]
+root value: 1
+\end{shells}
+{\small The same tree as the last slide. The replies we did not draw are now
+in the lists.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Now let us write this tree for the computer. We use one rule. A list is a node. Its items are its children. A number is a leaf. Look at the left. The square becomes one integer, its Eval. A MIN node becomes a list of its leaves. The MAX root becomes a list of its three MIN nodes. So the whole tree is a list of lists. Now look at the code. The first inner list is move a one, the corner, with the Eval after each of the eight replies of O. On the last slide we did not draw those replies. Here they are. The second list is the centre, and the third is the edge. What is the smallest number in each list? [pause] Minus one, plus one, and minus two. These are the three MIN values, and the maximum is plus one: the centre. It is the same tree, in a form that Python can read.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How to Compute the Value of Every State: Three Cases}
+
+\begin{columns}[T]
+\begin{column}{0.30\textwidth}
+\begin{minipage}[c][3.1cm][c]{\linewidth}\centering
+\begin{tikzpicture}[
+  ar/.style={->,>=Stealth,thick,primary!70},
+  ut/.style={font=\tiny,text=primary!70}]
+  \tttat{0,0}{X,X,X,O,O,e,e,e,e}
+  \tttat{0,-1.05}{X,O,X,X,O,O,O,X,X}
+  \tttat{0,-2.10}{O,O,O,X,X,e,X,e,e}
+  \foreach \y/\v/\k in {0/{$+1$}/h,-1.05/{$0$}/d,-2.10/{$-1$}/d}{
+    \node[leaf\k] (u) at (2.35,\y) {\v};
+    \draw[ar] (0.60,\y) -- node[above,ut] {$\textsc{Utility}$} (u);}
+\end{tikzpicture}
+\end{minipage}
+
+\begin{block}{Square: terminal state}
+\small Value $=\textsc{Utility}(s)$, given by the rules.
+\textbf{Nothing to compute.}
+\end{block}
+\end{column}
+\begin{column}{0.30\textwidth}
+\begin{minipage}[c][3.1cm][c]{\linewidth}\centering
+\begin{tikzpicture}[scale=0.85,every node/.style={transform shape}]
+  \node[mind] (m) at (0,0) {3};
+  \foreach \v/\x/\k in {3/-1.15/h,12/0/d,8/1.15/d}{
+    \node[leaf\k] (l\v) at (\x,-1.95) {\v};
+    \draw[edge\k] (m) -- (l\v);}
+  \node[gnote,font=\scriptsize,anchor=north] at (0,-2.45)
+       {children: 3, 12, 8};
+\end{tikzpicture}
+\end{minipage}
+
+\begin{block}{Nose down: MIN moves}
+\small Value $=$ \textbf{smallest} child value.\\
+$\min(3,12,8)=\mathbf{3}$
+\end{block}
+\end{column}
+\begin{column}{0.30\textwidth}
+\begin{minipage}[c][3.1cm][c]{\linewidth}\centering
+\begin{tikzpicture}[scale=0.85,every node/.style={transform shape}]
+  \node[maxd] (r) at (0,0) {3};
+  \foreach \v/\x/\k/\n in {3/-1.35/h/1,2/0/d/2,2/1.35/d/3}{
+    \node[mind,minimum size=0.95cm] (c\n) at (\x,-1.95) {\v};
+    \draw[edge\k] (r) -- (c\n);}
+  \node[gnote,font=\scriptsize,anchor=north] at (0,-2.45)
+       {children: 3, 2, 2};
+\end{tikzpicture}
+\end{minipage}
+
+\begin{block}{Nose up: MAX moves}
+\small Value $=$ \textbf{largest} child value.\\
+$\max(3,2,2)=\mathbf{3}$
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+{\centering\small Work \textbf{bottom-up}: a state gets its value only after
+\textbf{all} its children have one.\par}
+
+\note{%
+How do we compute the value of each state? There are only three cases, and the
+shape of the node tells you which case applies. Case one is a square. A square
+is a terminal state: the game is over. Its value is the utility, and the rules
+of the game give it. In tic-tac-toe, it is plus one for a win, zero for a draw
+and minus one for a loss. There is nothing to compute. In our example tree the
+utilities are other numbers, such as three, twelve and eight. Think of them as
+the points that MAX wins at the end of the game. Case two is a triangle with
+the nose down. MIN moves here, so the value is the smallest child value. The
+minimum of three, twelve and eight is three. Case three is a triangle with the
+nose up. MAX moves here, so the value is the largest child value. The maximum
+of three, two and two is three. Now, which states do we compute first? [pause]
+The bottom ones. A state gets its value only after all its children have a
+value. So the values start at the squares and move up, level by level, to the
+root. Only the squares have a utility from the rules. Every other state gets a
+computed value, called its minimax value.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Minimax as a Flowchart}
+
+\begin{columns}[T]
+\begin{column}{0.62\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.84,every node/.style={transform shape}]
+  \node[fstart] (s) at (0,0) {\textsc{Max-Value}($s$)};
+  \node[fdec]   (t) at (0,-1.05) {terminal?};
+  \node[fret]   (u) at (3.3,-1.05) {return \textsc{Utility}($s$)};
+  \node[fproc]  (i) at (0,-2.10) {$v \leftarrow -\infty$};
+  \node[fdec]   (m) at (0,-3.25) {another\\action $a$?};
+  \node[fret]   (r) at (0,-4.60) {return $v$};
+  \node[fproc,text width=3.6cm] (up) at (4.3,-3.25)
+     {$v \leftarrow \max(v,$\\ \textsc{Min-Value}(\textsc{Result}$(s,a)))$};
+  \draw[farr] (s) -- (t);
+  \draw[farr] (t) -- node[flab,above] {yes} (u);
+  \draw[farr] (t) -- node[flab,right] {no} (i);
+  \draw[farr] (i) -- (m);
+  \draw[farr] (m) -- node[flab,above] {yes} (up);
+  \draw[farr] (m) -- node[flab,right] {no} (r);
+  \draw[farr] (up.south) |- (-1.7,-5.20) -- (-1.7,-2.62) -- (0,-2.62);
+  \node[flab,text=secondary,anchor=south] at (2.6,-5.20) {loop: next action};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{One box, one pseudocode line}
+\small Each box becomes one pseudocode line.
+\end{block}
+
+\begin{exampleblock}{The recursive call}
+\small \textsc{Min-Value}: same chart with $+\infty$ and $\min$.
+\end{exampleblock}
+
+\begin{alertblock}{One exit: all actions done}
+\small The loop ends only when \textbf{all} actions are done.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we trace minimax on a tree, here is the rule as a flowchart. Start at
+the top with Max-Value of a state
+s. First question: is s terminal? If yes, return its utility. If no, set v to
+minus infinity. Then the loop. Is there another action? If yes, go right: call
+Min-Value on the resulting state and keep the larger of v and the answer. Then
+follow the arrow back and ask again: another action? When no actions are
+left, return v. Each box will become one line of the pseudocode. Min-Value has exactly
+the same chart, with plus infinity and min. The two charts call each other.
+Notice that the loop has only one exit: when all actions are done. This is why
+minimax visits the whole tree.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: 13 overlays generated from a real run by tmp/animate.py.
+\input{tmp/anim_minimax}
+
+%---------------------------------------------------------------------
+% Three-ply tree: values from tmp/game_data.py, section 2b.
+\begin{frame}{Minimax Three Plies Deep: The Same Rule at Every Level}
+
+\begin{columns}[T]
+\begin{column}{0.64\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.70,every node/.style={transform shape},
+  lvl/.style={font=\footnotesize\bfseries,anchor=east,align=right},
+  ex/.style={font=\scriptsize,anchor=west,text=primary,inner sep=1pt}]
+  % nodes
+  \node[maxd] (r) at (0,0) {5};
+  \node[mind] (m1) at (-2.8,-1.50) {5};
+  \node[mind] (m2) at (2.8,-1.50) {2};
+  \node[maxd] (x1) at (-4.2,-3.00) {5};
+  \node[maxd] (x2) at (-1.4,-3.00) {9};
+  \node[maxd] (x3) at (1.4,-3.00) {2};
+  \node[maxd] (x4) at (4.2,-3.00) {7};
+  \foreach \v/\x/\k/\pa in {3/-4.75/d/x1,5/-3.65/h/x1,6/-1.95/d/x2,
+      9/-0.85/d/x2,1/0.85/d/x3,2/1.95/d/x3,0/3.65/d/x4,7/4.75/d/x4}{
+    \node[leaf\k] (l\v) at (\x,-4.45) {\v};
+    \draw[edge\k] (\pa) -- (l\v);}
+  % edges
+  \draw[edgeh] (r) -- node[fill=white,inner sep=1pt,font=\footnotesize,
+       text=primary!70] {$a_1$} (m1);
+  \draw[edged] (r) -- node[fill=white,inner sep=1pt,font=\footnotesize,
+       text=primary!70] {$a_2$} (m2);
+  \draw[edgeh] (m1) -- (x1);
+  \draw[edged] (m1) -- (x2);
+  \draw[edged] (m2) -- (x3);
+  \draw[edged] (m2) -- (x4);
+  % the computation at every node
+  \node[ex] at (0.50,0.02) {$=\max(5,2)$};
+  \node[ex] at (-2.30,-1.42) {$=\min(5,9)$};
+  \node[ex] at (3.30,-1.42) {$=\min(2,7)$};
+  \foreach \x/\e in {-4.2/{3,5},-1.4/{6,9},1.4/{1,2},4.2/{0,7}}
+    \node[ex] at ({\x+0.47},-3.08) {$=\max(\e)$};
+  % level labels
+  \node[lvl,text=secondary] at (-5.3,0) {MAX\\[-2pt]
+       \normalfont\scriptsize step 3: max};
+  \node[lvl,text=warning!70!black] at (-5.3,-1.50) {MIN\\[-2pt]
+       \normalfont\scriptsize step 2: min};
+  \node[lvl,text=secondary] at (-5.3,-3.00) {MAX\\[-2pt]
+       \normalfont\scriptsize step 1: max};
+  \node[lvl,text=primary] at (-5.3,-4.45) {terminal\\[-2pt]
+       \normalfont\scriptsize utilities};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+{\scriptsize Green path: we play $a_1$, MIN replies, we move again. The game
+ends at utility \textbf{5}.\par}
+\end{column}
+\begin{column}{0.32\textwidth}
+\begin{block}{Bottom-up, level by level}
+\small \textbf{1.} Lower MAX: $5,\ 9,\ 2,\ 7$\\
+\textbf{2.} MIN: $5,\ 2$\\
+\textbf{3.} Root: $\mathbf{5}$, so play $a_1$
+\end{block}
+
+\begin{alertblock}{Leaf 9 will not happen}
+\small It is the largest leaf, but MIN chooses the branch with 5, not 9.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The trace had only two levels. Does the rule still work when the game is
+longer? Here the tree has three plies: we move, MIN replies, and we move
+again. The solution is at depth three. Read the tree from the bottom. Next to
+every node you see the small calculation that gives its value. Step
+one: each lower MAX node takes the larger of its two leaves. That gives five,
+nine, two and seven. Step two: each MIN node takes the smaller child. The
+minimum of five and nine is five, and the minimum of two and seven is two.
+Step three: the root takes the larger value, which is five. So we play a one.
+Now look at the green path. It is three moves long: our move, MIN's reply, and
+our second move, and it ends at utility five. What about leaf nine, the
+largest leaf? [pause] It will not happen. To reach it, MIN must choose the
+branch that is better for us, and MIN never does that. The rule did not
+change. Only the depth changed: max at our levels, min at the opponent's
+levels, from the bottom to the root.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Minimax Algorithm}
+
+\setlength{\fboxsep}{1pt}
+{\scriptsize\textsc{Minimax-Search}($s$): \textbf{return}
+$\argmaxop_{a} \textsc{Min-Value}(\textsc{Result}(s,a))$\par}
+\vspace{0.08cm}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+{\scriptsize\textsc{Max-Value}($s$)
+\begin{algorithmic}[1]
+\STATE \textbf{if} \textsc{Is-Terminal}($s$) \textbf{then return} \textsc{Utility}($s$)
+\STATE $v \leftarrow$ \colorbox{secondary!15}{$-\infty$}
+\STATE \textbf{for each} $a$ \textbf{in} \textsc{Actions}($s$) \textbf{do}
+\STATE \quad $v \leftarrow$ \colorbox{secondary!15}{$\max$}$(v,\ \textsc{Min-Value}(\textsc{Result}(s,a)))$
+\STATE \textbf{return} $v$
+\end{algorithmic}}
+\end{column}
+\begin{column}{0.48\textwidth}
+{\scriptsize\textsc{Min-Value}($s$)
+\begin{algorithmic}[1]
+\STATE \textbf{if} \textsc{Is-Terminal}($s$) \textbf{then return} \textsc{Utility}($s$)
+\STATE $v \leftarrow$ \colorbox{warning!25}{$+\infty$}
+\STATE \textbf{for each} $a$ \textbf{in} \textsc{Actions}($s$) \textbf{do}
+\STATE \quad $v \leftarrow$ \colorbox{warning!25}{$\min$}$(v,\ \textsc{Max-Value}(\textsc{Result}(s,a)))$
+\STATE \textbf{return} $v$
+\end{algorithmic}}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Mutual recursion}
+\small Turns alternate exactly like the levels of the tree.
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{exampleblock}{Depth-first search}
+\small Down one branch to a leaf, back up, then the next branch.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{alertblock}{Only two parts differ}
+\small The start value and $\max$ or $\min$ (coloured).
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the algorithm. It is short. Minimax-Search looks at each move a, asks
+Min-Value for the value of the resulting state, and returns the move with the
+largest value. Max-Value works like this. If the state is terminal, return its
+utility. Otherwise start with v equal to minus infinity, and for every action,
+replace v by the larger of v and the value that Min-Value returns for the child.
+Min-Value is the mirror image. It starts at plus infinity and keeps the
+smaller value. Notice that only two lines differ between the two functions:
+the starting value and max versus min. The two functions call each other, so
+the turns alternate exactly like the levels of the tree. And the order of the
+calls is depth-first search from Lecture 03. The recursion goes down one branch
+to a leaf, returns, then tries the next branch. This detail matters for the
+next slide, where we measure the cost.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{Minimax in Python}
+
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\pyfile[listing options={style=darkpyt}]{code/minimax.py}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{shells}
+MIN values: [3, 2, 2]
+MAX plays a1, value 3
+\end{shells}
+
+\begin{block}{Code $\leftrightarrow$ pseudocode}
+\small \texttt{isinstance} = \textsc{Is-Terminal}; the leaf's number =
+\textsc{Utility}.
+\end{block}
+
+\begin{alertblock}{Exercise: reorder one list}
+\small Change \texttt{[2,4,6]} to \texttt{[4,2,6]}. Does the answer
+change?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is minimax in Python, and it runs exactly as shown. The tree is a nested
+list: a number is a leaf with its utility, and a list holds the children of a
+node. Compare it with the pseudocode, line by line. The isinstance test is the
+terminal test. Returning the number is the utility. The for loop over the
+children plays the role of actions and result. Max-value starts at minus
+infinity and keeps the maximum. Min-value starts at plus infinity and keeps the
+minimum. The last lines compute the value of each MIN node and choose the best
+move. The output is three, two, two, and MAX plays a one with value three, the
+same as our trace. Try the exercise: change two, four, six to four, two, six.
+Does the answer change? [pause] No. Minimax visits every leaf, so the order
+does not change its answer. Remember this for alpha-beta, where the order
+changes the work, but still not the answer.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{Minimax Plays Tic-Tac-Toe}
+
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\pyfile[listing options={style=darkpyt},top=2pt,bottom=2pt]{code/tictactoe_minimax.py}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{shells}
+value of the empty board: 0
+nodes visited: 549946
+\end{shells}
+
+\begin{block}{Tic-tac-toe moves}
+\small \textsc{Actions} = empty squares; \textsc{Result} = put the mark at
+\texttt{i}.
+\end{block}
+
+\begin{alertblock}{549\,946 nodes for $3\times3$}
+\small Chess: about $10^{154}$.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now the same algorithm on a real game, tic-tac-toe. The board is a string of
+nine characters. Winner checks the eight lines. The minimax function now
+generates the children itself: the actions are the empty squares, and the
+result puts the player's mark at position i. Here Max-Value and Min-Value are
+written as one function with the player as a parameter: X takes the maximum
+and O takes the minimum. The program prints zero: with perfect play,
+tic-tac-toe is a draw, as we said in Part 2. And it counts the nodes: five
+hundred forty-nine thousand nine hundred forty-six nodes, for a three by three
+board. The same idea on chess would need about ten to the power one hundred
+fifty-four nodes. This is the reason for Part 4.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Minimax: Properties and Cost}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Property} & \textbf{Minimax} \\
+\midrule
+Complete? & yes, if the tree is finite \\
+Optimal?  & yes, against an \textbf{optimal} opponent \\
+Time      & $O(b^m)$ \\
+Space     & $O(bm)$ \quad (depth-first) \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize $b$ = legal moves per position,\quad $m$ = maximum depth\par}
+
+\vspace{0.18cm}
+\begin{alertblock}{Time: $b^m$ nodes}
+\small Chess: $b\approx 35$, $m\approx 100$, so $b^m \approx 10^{154}$. No
+computer can visit every node.
+\end{alertblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{What if MIN is not optimal?}
+\small Then MAX still gets \textbf{at least} the minimax value. This holds
+against every opponent.
+\end{block}
+
+\begin{alertblock}{Weak opponent: minimax plays safe}
+\small Against a weak opponent, minimax may miss a risky move that would win
+more. It assumes that MIN always replies optimally.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us evaluate minimax with the four questions of Lecture 03. Is it complete?
+Yes, if the game tree is finite. Is it optimal? Yes, but only against an
+optimal opponent. Its time cost is b to the power m, where b is the number of
+legal moves and m is the maximum depth, because it visits every node. Its space
+cost is only b times m, because it is depth-first and keeps one path in memory.
+Time is the problem. For chess, b is about thirty-five and m is about one
+hundred, so the tree has about ten to the power one hundred fifty-four nodes.
+Now the right column. What if the opponent is not perfect? [pause] Then MAX
+still gets at least the minimax value. The guarantee holds against every
+opponent. But there is a price. Against a weak opponent, minimax may miss a
+risky move that would win more. So the problem to solve next is time: can we
+get the same answer without visiting every node?%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Alpha--Beta Pruning}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Do We Need to See Every Leaf?}
+
+\vspace{0.02cm}
+\centering
+\gametree[0.66]{3}{d}{3/d,{$\le 2$}/h,2/d}
+  {3/d,12/d,8/d,2/h,?/p,?/p,14/d,5/d,2/d}
+  {\node[gnote,text=danger,anchor=north] at (0.5,-3.50)
+     {$x,y$: never evaluated};}
+
+\vspace{0.02cm}
+{\small
+\[
+\textsc{Minimax}(\text{root})=\max\big(3,\ \underbrace{\min(2,x,y)}_{z\ \le\ 2},
+\ 2\big)=3 \quad\text{for \textbf{any} } x,y
+\]}
+
+\vspace{-0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Why MAX never chooses $a_2$}
+\small MAX already has 3 from $a_1$. In $a_2$, MIN can force \textbf{2 or
+less}. MAX will never choose $a_2$.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Definition: pruning}
+\small So leaves $x$ and $y$ \textbf{cannot change the decision}. We skip
+them. This is called \textbf{pruning}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Minimax visits every leaf. Is that necessary? Look at the same tree. We have
+finished the first branch, so MAX knows that a one is worth three. Now we enter
+the second branch and see the first leaf: two. Stop here and think. Do we need
+the other two leaves of this branch? [pause] No. The second MIN node will take
+the smallest leaf, so its value is two or less. MAX already has three from a
+one. So MAX will never choose a two, whatever the other leaves are. The formula
+says the same thing. Call the unknown leaves x and y. The minimum of two, x and
+y is at most two, so the maximum of three, that value, and two is three, for
+any x and y. The two leaves cannot change the decision. We skip them. Skipping
+branches that cannot change the decision is called pruning.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Bounds: $\alpha$ and $\beta$}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{$\alpha$: MAX's best so far}
+\small The best value that \textbf{MAX} can already guarantee on the path to
+the root. It starts at $-\infty$ and only \textbf{grows}.
+\end{block}
+
+\begin{block}{$\beta$: MIN's best so far}
+\small The best (lowest) value that \textbf{MIN} can already guarantee. It
+starts at $+\infty$ and only \textbf{shrinks}.
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{The pruning rule}
+\small If $\alpha \ge \beta$, stop exploring this node's remaining children.
+\end{alertblock}
+
+\begin{exampleblock}{Meaning of $\alpha \ge \beta$}
+\small It does not mean MAX has won. It means one player will
+\textbf{never allow} the game to reach this node.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}
+  \fill[danger!18] (0,-0.20) rectangle (3.0,0.20);
+  \fill[success!18] (5.0,-0.20) rectangle (11.0,0.20);
+  \draw[->,>=Stealth,thick,primary!70] (0,0) -- (11.4,0);
+  \node[font=\scriptsize,anchor=east] at (0,0) {$-\infty$};
+  \node[font=\scriptsize,anchor=west] at (11.4,0) {$+\infty$};
+  \draw[very thick,danger] (3.0,-0.30) -- (3.0,0.30)
+     node[above left,font=\scriptsize\bfseries,text=danger] {$\beta=2$ (MIN node)};
+  \draw[very thick,secondary] (5.0,-0.30) -- (5.0,0.30)
+     node[above right,font=\scriptsize\bfseries,text=secondary] {$\alpha=3$ (root)};
+  \node[font=\scriptsize,text=danger,anchor=north] at (1.5,-0.25)
+     {MIN will give $\le 2$: useless to MAX};
+  \node[font=\scriptsize,text=success!45!black,anchor=north] at (8.0,-0.25)
+     {window: values that can still change the decision};
+\end{tikzpicture}
+
+\note{%
+To prune automatically, alpha-beta keeps two numbers. Alpha is the best value
+that MAX can already guarantee on the current path. It starts at minus
+infinity and can only grow. Beta is the best value for MIN, which means the
+lowest value MIN can already guarantee. It starts at plus infinity and can only
+shrink. Together they form a window. Only values inside the window can still
+change the decision. Look at the number line. After the first branch, alpha is
+three. In the second branch, the MIN node finds two, so its beta becomes two.
+Its value is now two or less, which is left of alpha, outside the window. Alpha
+is greater than or equal to beta, so we stop. Be careful with the meaning.
+Alpha greater than or equal to beta does not mean MAX has won. It means that one
+player will never allow the game to reach this node, so its other children
+cannot matter.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: 12 overlays generated from a real run by tmp/animate.py.
+%---------------------------------------------------------------------
+\begin{frame}{Alpha--Beta as a Flowchart: Two New Boxes}
+
+\centering
+\begin{tikzpicture}[scale=0.79,every node/.style={transform shape}]
+  \node[fstart] (s) at (0,0) {\textsc{Min-Value}($s,\alpha,\beta$)};
+  \node[fdec]   (t) at (0,-1.05) {terminal?};
+  \node[fret]   (u) at (3.3,-1.05) {return \textsc{Utility}($s$)};
+  \node[fproc]  (i) at (0,-2.10) {$v \leftarrow +\infty$};
+  \node[fdec]   (m) at (0,-3.25) {another\\action $a$?};
+  \node[fret]   (r) at (0,-4.60) {return $v$};
+  \node[fproc,text width=3.6cm] (up) at (4.6,-3.25)
+     {$v \leftarrow \min(v,$\\ \textsc{Max-Value}$(\ldots,\alpha,\beta))$};
+  \node[fdec,fnew] (pt) at (8.9,-3.25) {$v \le \alpha$?};
+  \node[fprune] (pr) at (8.9,-1.70) {\textbf{PRUNE}: return $v$};
+  \node[fproc,fnew] (bd) at (8.9,-4.75) {$\beta \leftarrow \min(\beta, v)$};
+  \draw[farr] (s) -- (t);
+  \draw[farr] (t) -- node[flab,above] {yes} (u);
+  \draw[farr] (t) -- node[flab,right] {no} (i);
+  \draw[farr] (i) -- (m);
+  \draw[farr] (m) -- node[flab,above] {yes} (up);
+  \draw[farr] (m) -- node[flab,right] {no} (r);
+  \draw[farr] (up) -- (pt);
+  \draw[farr,danger] (pt) -- node[flab,right,text=danger] {yes} (pr);
+  \draw[farr] (pt) -- node[flab,right] {no} (bd);
+  \draw[farr] (bd.south) |- (-1.7,-5.45) -- (-1.7,-2.62) -- (0,-2.62);
+  \node[flab,text=secondary,anchor=south] at (4.6,-5.45) {loop: next action};
+  \node[font=\scriptsize\bfseries,text=danger,anchor=west] at (10.15,-3.25)
+       {new};
+  \node[font=\scriptsize\bfseries,text=danger,anchor=west] at (10.15,-4.75)
+       {new};
+\end{tikzpicture}
+
+\vspace{-0.05cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Compare with the minimax chart}
+\small Same boxes, plus the two \textbf{red} ones. Everything else is
+unchanged.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Second exit: the prune test}
+\small Alpha--beta can leave the loop \textbf{early}. That exit is the
+pruning.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is Min-Value for alpha-beta, drawn with the same boxes as the minimax
+chart. Compare them. The left part is identical: terminal test, v starts at plus
+infinity, and the loop over actions. After the recursive call there are two new
+boxes, in red. First, the test: is v less than or equal to alpha? If yes, we
+leave at once: prune and return v. If no, we update beta, the bound of MIN, and
+go back to the loop. So what is the real difference between the two charts?
+[pause] Minimax had only one way out of the loop: when all actions were done.
+Alpha-beta has a second exit, early. That early exit is the pruning. Max-Value
+is the mirror image: it tests v greater than or equal to beta, and it updates
+alpha.%
+}
+
+\end{frame}
+
+\input{tmp/anim_alphabeta}
+
+%---------------------------------------------------------------------
+\begin{frame}{Alpha--Beta Trace as a Table (Exam Format)}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}clcccl@{}}
+\toprule
+\textbf{\#} & \textbf{Node} & \textbf{Leaf} & $\bm{\alpha}$ & $\bm{\beta}$
+ & \textbf{Decision} \\
+\midrule
+1 & $m_1$ & 3  & $-\infty$ & 3 & continue \\
+\onslide<2->
+2 & $m_1$ & 12 & $-\infty$ & 3 & continue \\
+\onslide<3->
+3 & $m_1$ & 8  & $-\infty$ & 3 & $m_1 = 3$ \\
+\onslide<4->
+  & root  &    & \textbf{3} & $+\infty$ & $\alpha \leftarrow 3$ \\
+\midrule
+\onslide<5->
+4 & $m_2$ & 2  & 3 & \textbf{2} & \only<5->{\cellcolor{danger!18}}$\alpha\ge\beta$:
+  \textbf{prune 2} \\
+\midrule
+\onslide<6->
+5 & $m_3$ & 14 & 3 & 14 & continue \\
+\onslide<7->
+6 & $m_3$ & 5  & 3 & 5  & continue \\
+\onslide<8->
+7 & $m_3$ & 2  & 3 & 2  & $m_3 = 2$ \\
+\onslide<9->
+  & root  &    & 3 & $+\infty$ & root $= \mathbf{3}$ \\
+\bottomrule
+\end{tabular}
+\onslide<1->
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+{\stepbadge{\insertslidenumber}{9}\par}
+\vspace{0.10cm}
+\only<1>{\gametree[0.62]{{$-\infty$}}{n}{{{\scriptsize$\le$}3}/a,/n,/n}
+  {3/h,12/n,8/n,2/n,4/n,6/n,14/n,5/n,2/n}
+  {}}%
+\only<2>{\gametree[0.62]{{$-\infty$}}{n}{{{\scriptsize$\le$}3}/a,/n,/n}
+  {3/d,12/h,8/n,2/n,4/n,6/n,14/n,5/n,2/n}
+  {}}%
+\only<3>{\gametree[0.62]{{$-\infty$}}{n}{3/h,/n,/n}
+  {3/d,12/d,8/h,2/n,4/n,6/n,14/n,5/n,2/n}
+  {}}%
+\only<4>{\gametree[0.62]{{{\scriptsize$\ge$}3}}{a}{3/d,/n,/n}
+  {3/d,12/d,8/d,2/n,4/n,6/n,14/n,5/n,2/n}
+  {}}%
+\only<5>{\gametree[0.62]{{{\scriptsize$\ge$}3}}{n}{3/d,{$\le2$}/h,/n}
+  {3/d,12/d,8/d,2/h,4/p,6/p,14/n,5/n,2/n}
+  {\node[gnote,font=\footnotesize\bfseries,text=danger,anchor=north] at (0.5,-3.42) {pruned};}}%
+\only<6>{\gametree[0.62]{{{\scriptsize$\ge$}3}}{n}{3/d,{$\le2$}/d,{{\scriptsize$\le$}14}/a}
+  {3/d,12/d,8/d,2/d,4/p,6/p,14/h,5/n,2/n}
+  {\node[gnote,font=\footnotesize\bfseries,text=danger,anchor=north] at (0.5,-3.42) {pruned};}}%
+\only<7>{\gametree[0.62]{{{\scriptsize$\ge$}3}}{n}{3/d,{$\le2$}/d,{{\scriptsize$\le$}5}/a}
+  {3/d,12/d,8/d,2/d,4/p,6/p,14/d,5/h,2/n}
+  {\node[gnote,font=\footnotesize\bfseries,text=danger,anchor=north] at (0.5,-3.42) {pruned};}}%
+\only<8>{\gametree[0.62]{{{\scriptsize$\ge$}3}}{n}{3/d,{$\le2$}/d,2/h}
+  {3/d,12/d,8/d,2/d,4/p,6/p,14/d,5/d,2/h}
+  {\node[gnote,font=\footnotesize\bfseries,text=danger,anchor=north] at (0.5,-3.42) {pruned};}}%
+\only<9>{\gametree[0.62]{3}{d}{3/d,{$\le2$}/d,2/d}
+  {3/d,12/d,8/d,2/d,4/p,6/p,14/d,5/d,2/d}
+  {\node[gnote,font=\footnotesize\bfseries,text=danger,anchor=north] at (0.5,-3.42) {pruned};}}
+
+\vspace{0.10cm}
+\uncover<9>{\begin{exampleblock}{Result: root 3, move $a_1$}
+\small Same root value, \textbf{3}, same move, $a_1$. Leaves evaluated:
+\textbf{7 of 9}.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note<1>{In the examination you will write the trace as a table like this one, one row per leaf. We fill it together. Row one: the first MIN node reads leaf three. Beta becomes three. Decision: continue.}
+\note<2>{Row two: leaf twelve. It is larger than three, so beta stays three. Continue.}
+\note<3>{Row three: leaf eight. Beta stays three. That was the last leaf, so the first MIN node is worth three.}
+\note<4>{Back at the root. This row has no leaf. MAX updates alpha to three.}
+\note<5>{Row four is the important row. We enter the second MIN node with alpha equal to three. The first leaf is two, so beta becomes two. Compare alpha and beta. [pause] Alpha is greater than or equal to beta, so we prune the other two leaves.}
+\note<6>{Row five: the third MIN node reads leaf fourteen. Beta becomes fourteen. Can we prune? [pause] No. Fourteen is larger than alpha, so it is inside the window. Continue.}
+\note<7>{Row six: leaf five. Beta becomes five. It is still larger than alpha. Continue.}
+\note<8>{Row seven: leaf two. Beta becomes two. It was the last leaf, so nothing is left to prune. The third MIN node is worth two.}
+\note<9>{The last row. The root keeps three, and the move is a one: the same answer as minimax. We evaluated seven of the nine leaves.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Move Order: The Same Leaves, Sorted Differently}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\textbf{Right branch as given: 14, 5, 2}\par}
+\vspace{0.05cm}
+\gametree[0.60]{3}{d}{3/d,{$\le2$}/d,2/d}
+  {3/d,12/d,8/d,2/d,?/p,?/p,14/d,5/d,2/h}
+  {}
+\par\vspace{0.05cm}
+\begin{alertblock}{Order 14, 5, 2: 7 of 9 leaves}
+\small The small leaf of $m_3$ comes \textbf{last}, so $m_3$ cannot be pruned
+early.
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\textbf{Right branch sorted: 2, 5, 14}\par}
+\vspace{0.05cm}
+\gametree[0.60]{3}{d}{3/d,{$\le2$}/d,{$\le2$}/d}
+  {3/d,12/d,8/d,2/d,?/p,?/p,2/h,?/p,?/p}
+  {}
+\par\vspace{0.05cm}
+\begin{exampleblock}{Order 2, 5, 14: 5 of 9 leaves}
+\small The small leaf comes \textbf{first}: $\beta=2\le\alpha=3$ at once.
+Prune 2 more leaves.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.02cm}
+{\centering\small Rule: examine the \textbf{best moves first} --- for MIN, the
+smallest; for MAX, the largest.\par}
+
+\note{%
+The same tree, the same leaves, but in a different order. On the left, the
+right branch is fourteen, five, two, as given. Alpha-beta must see all three
+leaves, because the small leaf comes last. Seven of nine leaves. On the right,
+we sort the same branch: two, five, fourteen. The first leaf is two. Beta
+becomes two, which is less than alpha, three, so we prune the other two leaves
+at once. Five of nine leaves. The root value is still three. So what decides
+how much alpha-beta prunes? [pause] The order in which it examines the moves.
+The best order puts the best move first: for a MIN node the smallest value, and
+for a MAX node the largest. Of course, if we knew the best move in advance, we
+would not need to search. Real programs guess a good order, for example by
+trying first the move that was best in a previous, shallower search.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Alpha--Beta Algorithm}
+
+\setlength{\fboxsep}{1pt}
+{\scriptsize\textsc{Alpha-Beta-Search}($s$): call
+\textsc{Max-Value}($s,-\infty,+\infty$) and return the move with that
+value\par}
+\vspace{0.08cm}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+{\scriptsize\textsc{Max-Value}($s,\alpha,\beta$)
+\begin{algorithmic}[1]
+\STATE \textbf{if} \textsc{Is-Terminal}($s$) \textbf{then return} \textsc{Utility}($s$)
+\STATE $v \leftarrow -\infty$
+\STATE \textbf{for each} $a$ \textbf{in} \textsc{Actions}($s$) \textbf{do}
+\STATE \quad $v \leftarrow \max(v,\ \textsc{Min-Value}(\textsc{Result}(s,a),\alpha,\beta))$
+\STATE \quad \textbf{if} \colorbox{danger!15}{$v \ge \beta$} \textbf{then return} $v$
+\STATE \quad \colorbox{secondary!15}{$\alpha \leftarrow \max(\alpha, v)$}
+\STATE \textbf{return} $v$
+\end{algorithmic}}
+\end{column}
+\begin{column}{0.48\textwidth}
+{\scriptsize\textsc{Min-Value}($s,\alpha,\beta$)
+\begin{algorithmic}[1]
+\STATE \textbf{if} \textsc{Is-Terminal}($s$) \textbf{then return} \textsc{Utility}($s$)
+\STATE $v \leftarrow +\infty$
+\STATE \textbf{for each} $a$ \textbf{in} \textsc{Actions}($s$) \textbf{do}
+\STATE \quad $v \leftarrow \min(v,\ \textsc{Max-Value}(\textsc{Result}(s,a),\alpha,\beta))$
+\STATE \quad \textbf{if} \colorbox{danger!15}{$v \le \alpha$} \textbf{then return} $v$
+\STATE \quad \colorbox{secondary!15}{$\beta \leftarrow \min(\beta, v)$}
+\STATE \textbf{return} $v$
+\end{algorithmic}}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Minimax + two lines}
+\small A \textbf{prune test} (red) and a \textbf{bound update} (blue).
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{exampleblock}{Row 4 of the trace}
+\small At $m_2$: $v=2\le\alpha=3$, so it returns 2 at once.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{alertblock}{Children receive $\alpha$, $\beta$}
+\small A deep node can prune with a bound set far above it.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the algorithm. Compare it with the minimax slide. The structure is the
+same: two functions that call each other. Each function now has two extra
+parameters, alpha and beta, and two extra lines. The red line is the prune
+test. In Max-Value, if v is greater than or equal to beta, MIN above will never
+allow this node, so we return at once. In Min-Value, if v is less than or equal
+to alpha, MAX above will never choose this node, so we return at once. The blue
+line updates the bound: MAX raises alpha, MIN lowers beta. Connect this to row
+four of our trace. In Min-Value for the second MIN node, v is two and alpha is
+three. Two is less than or equal to three, so the function returns two
+immediately, and the remaining leaves are never visited. Also notice that alpha
+and beta are passed down to the children. In a deep tree, a node can prune
+using a bound that was set many levels above it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{Alpha--Beta in Python}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\pyfile[listing options={style=darkpyt,firstline=1,lastline=16}]{code/alphabeta.py}
+{\small Minimax + \textbf{one prune test} + \textbf{one bound update}
+per function. Leaves \texttt{4} and \texttt{6} never appear.\par}
+\end{column}
+\begin{column}{0.48\textwidth}
+\pyfile[listing options={style=darkpyt,firstline=18,lastline=31}]{code/alphabeta.py}
+\begin{shells}
+root value: 3
+leaves: [3, 12, 8, 2, 14, 5, 2] 7 of 9
+\end{shells}
+\end{column}
+\end{columns}
+
+\note{%
+Alpha-beta in Python. Put it next to the minimax program in your mind. Each
+function has two new parameters, alpha and beta. After the recursive call,
+there is one new if statement that returns early, and one line that updates
+the bound. Max-value tests v greater than or equal to beta and updates alpha.
+Min-value tests v less than or equal to alpha and updates beta. We added a list
+called seen, which records every leaf that is really evaluated. Read the
+output. The root value is three, the same as minimax. The leaves evaluated are
+three, twelve, eight, two, fourteen, five and two: seven of nine. Which leaves
+are missing? [pause] Four and six, the two leaves we pruned in the trace. The
+program and the hand trace agree.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How Much Does Alpha--Beta Save?}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Move order} & \textbf{Nodes} & \textbf{Effect} \\
+\midrule
+Worst (best move last) & $O(b^m)$ & same as minimax \\
+Random & $O(b^{3m/4})$ & large saving \\
+Perfect (best move first) & $O(b^{m/2})$ & depth doubles \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+{\scriptsize\textbf{Chess}, $b=35$ (computed)\par}
+\vspace{0.04cm}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+\textbf{Depth} & \textbf{Minimax $35^{d}$} & \textbf{Alpha--beta $35^{d/2}$} \\
+\midrule
+6  & $1.8\times10^{9}$  & $4.3\times10^{4}$ \\
+8  & $2.3\times10^{12}$ & $1.5\times10^{6}$ \\
+12 & $3.4\times10^{18}$ & $1.8\times10^{9}$ \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Twice as deep, same time}
+\small With perfect ordering, the cost of depth 12 equals the cost of minimax
+at depth 6: $35^{6}\approx1.8\times10^{9}$ nodes.
+\end{exampleblock}
+
+\begin{block}{Effective branching factor}
+\small $b^{m/2}=(\sqrt{b})^{m}$, so chess behaves like a game with about
+$\sqrt{35}\approx 6$ moves per position.
+\end{block}
+
+\begin{alertblock}{Still exponential}
+\small $35^{50}$ is far too large. Alpha--beta alone cannot solve chess.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+How much does alpha-beta save? It depends on the move order, as we saw. With
+the worst order, where the best move always comes last, nothing is pruned and
+the cost is b to the m, the same as minimax. With a random order, the cost is
+about b to the power three m over four. With a perfect order, the cost is b to
+the power m over two. Look at the chess table. At depth eight, minimax visits
+about two times ten to the twelve nodes. Alpha-beta with perfect ordering
+visits about one and a half million. Now read the last row. Alpha-beta at depth
+twelve costs the same as minimax at depth six. So in the same time, alpha-beta
+can look twice as deep. Another way to say it: chess behaves like a game with
+about six moves per position instead of thirty-five. But the red box is
+important. The cost is still exponential. Thirty-five to the power fifty is
+far too large, so alpha-beta alone cannot search chess to the end.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Playing Real Games}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Stop Early and Estimate: Heuristic Alpha--Beta}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{Two replacements (AIMA \S5.3)}
+\small \textsc{Is-Terminal}$(s)$ $\rightarrow$ \textsc{Is-Cutoff}$(s,d)$: stop
+at depth $d$.\\[2pt]
+\textsc{Utility}$(s)$ $\rightarrow$ \textsc{Eval}$(s)$: \textbf{estimate} the
+value of the position.
+\end{block}
+
+\begin{exampleblock}{A simple chess evaluation}
+\small Count material: pawn 1, knight 3, bishop 3, rook 5, queen 9.
+\[
+\textsc{Eval}(s)=\textstyle\sum_i w_i f_i(s)
+\]
+\small $f_i$ = a feature (for example, queens: mine $-$ yours), $w_i$ = its
+weight.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.62,every node/.style={transform shape}]
+  \node[maxn,minimum size=0.9cm] (a) at (0,0) {};
+  \foreach \x/\n in {-1.8/1,0/2,1.8/3}{
+    \node[minn,minimum size=0.9cm] (b\n) at (\x,-1.3) {};
+    \draw[edgen] (a) -- (b\n);}
+  \foreach \x/\v [count=\n] in {-2.4/{+2},-1.2/{-1},-0.6/{0},0.6/{+1},1.2/{+3},2.4/{-2}}{
+    \pgfmathtruncatemacro{\pp}{int((\n-1)/2)+1}
+    \node[leafbase,fill=accent!20,minimum size=0.55cm,font=\footnotesize]
+      (e\n) at (\x,-2.7) {\v};
+    \draw[edgen] (b\pp) -- (e\n);}
+  \draw[danger,very thick,dashed] (-3.2,-2.05) -- (3.2,-2.05)
+     node[right,font=\small,text=danger] {cutoff};
+  \node[font=\small,text=primary!70] at (0,-3.55) {\textsc{Eval}, not
+     real scores};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{alertblock}{Horizon effect}
+\small The search cannot see a capture just \textbf{after} the cutoff. Fix: keep
+searching unstable (``noisy'') positions.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Even alpha-beta cannot reach the end of a chess game. So real programs change
+two things. First, they replace the terminal test with a cutoff test: stop at
+a fixed depth d. Second, they replace the utility, which is only known at the
+end of the game, with an evaluation function, Eval, which estimates how good
+the position is. The picture shows this. The search stops at the dashed line,
+and the values at the bottom are estimates, not real scores. Minimax and
+alpha-beta then work exactly as before on these estimates. A simple chess
+evaluation counts material: a pawn is worth one, a knight or a bishop three, a
+rook five and a queen nine. In general, Eval is a weighted sum of features. But
+there is a danger. What if the queen is captured one move after the cutoff?
+[pause] The program cannot see it. This is called the horizon effect. The usual
+fix is to keep searching positions where captures are still happening.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{From Tic-Tac-Toe to Deep Blue and Beyond}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{1.7cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\toprule
+\textbf{Game} & \textbf{Milestone} & \textbf{Method} \\
+\midrule
+Tic-tac-toe & solved by hand: a draw & full minimax (5\,478 boards) \\
+Checkers & Chinook, man--machine world champion (1994); solved 2007: a draw
+  & alpha--beta, opening book, endgame database \\
+\rowcolor{secondary!10}
+Chess & \textbf{Deep Blue} beats Kasparov, 3.5--2.5 (1997)
+  & \textbf{alpha--beta} + evaluation function + opening book + endgame
+    database + special chess chips \\
+Go & AlphaGo beats Lee Sedol, 4--1 (2016)
+  & $b\approx 250$: alpha--beta is not enough; Monte Carlo tree search +
+    neural networks (AIMA \S5.4) \\
+Backgammon & strong programs since the 1990s
+  & dice $\rightarrow$ chance nodes: expectiminimax (AIMA \S5.5) \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Deep Blue used today's algorithm}
+\small Its core was minimax with alpha--beta pruning and a cutoff. The new
+parts were speed and a detailed evaluation function.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{When $b$ is large, pruning is not enough}
+\small In Go, no simple \textsc{Eval} existed and $b$ is large. Programs had
+to \textbf{sample} games instead.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us see which games these methods have played. Tic-tac-toe is small enough for full
+minimax, and the result is a draw. In checkers, the program Chinook became the
+man-machine world champion in nineteen ninety-four, and in two thousand seven
+checkers was solved: with perfect play it is a draw. In chess, Deep Blue beat
+the world champion Garry Kasparov in nineteen ninety-seven. Its core was
+exactly today's algorithm: minimax with alpha-beta pruning and a depth cutoff.
+The new parts were very fast special hardware, a detailed evaluation function,
+a book of openings and a database of endgames. Go is different. The branching
+factor is about two hundred fifty, and there was no simple evaluation function.
+Alpha-beta was not enough. AlphaGo beat Lee Sedol in twenty sixteen using Monte
+Carlo tree search and neural networks. Backgammon has dice, so the tree needs
+chance nodes. These last two methods are in sections five point four and five
+point five.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Adversarial Search}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{3pt}
+\item \textbf{An opponent turns a plan into a strategy.} One environment
+property changes, and at every second level the opponent chooses the branch.
+\item \textbf{Minimax assumes the worst reply.} MIN takes the smallest, MAX
+takes the largest, bottom-up. The root value is a guarantee.
+\item \textbf{Alpha--beta returns the same move with less work.} It prunes
+when $\alpha\ge\beta$, and good move ordering doubles the reachable depth.
+\end{enumerate}
+\end{column}
+\begin{column}{0.40\textwidth}
+\centering
+\vspace{0.05cm}
+\gametree[0.40]{3}{d}{3/d,{$\le2$}/d,2/d}
+  {3/d,12/d,8/d,2/d,?/p,?/p,14/d,5/d,2/d}{}
+
+\vspace{0.12cm}
+\begin{block}{Learning Check}
+\scriptsize Change the leaves of $m_2$ to 4, 2, 6. What is the root value,
+and which leaves does alpha--beta prune now?
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.25cm}
+{\centering\small \textbf{Still open:} in every lecture so far, we only
+tested and expanded a state. Lecture 06 looks \textbf{inside} the state:
+variables and constraints.\par}
+
+\note{%
+Three things to remember. First, an opponent turns a plan into a strategy.
+Only one environment property changes, single-agent to multi-agent, but it
+means that at every second level of the tree the opponent chooses the branch.
+Second, minimax assumes the worst reply. MIN nodes take the smallest value,
+MAX nodes take the largest, and we work bottom-up. The root value is a
+guarantee against every opponent. Third, alpha-beta returns the same move with
+less work. It prunes when alpha is greater than or equal to beta, and with a
+good move order it can search twice as deep in the same time. Try the learning
+check before the next class. Change the leaves of the second MIN node to four,
+two, six. What is the root value, and what does alpha-beta prune now? One
+question stays open. In every lecture so far, we never looked at the parts of
+a state: we only tested it and expanded it. Lecture 06 looks inside the state, at its variables
+and constraints.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 06} --- Constraint Satisfaction Problems}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~6}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

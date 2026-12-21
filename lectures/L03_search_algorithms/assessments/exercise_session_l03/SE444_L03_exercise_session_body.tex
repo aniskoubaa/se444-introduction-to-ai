@@ -1,0 +1,763 @@
+% SE 444 -- L03 Exercise Session (single source).
+% Built twice: SE444_L03_exercise_session_student.tex sets \solfalse,
+% SE444_L03_exercise_session_solutions.tex sets \soltrue.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.8cm,top=2.1cm,bottom=1.8cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+\definecolor{solbg}{HTML}{EEF4EC}
+\definecolor{solrule}{HTML}{7FA36F}
+\definecolor{rubbg}{HTML}{F6F1E7}
+\definecolor{rubrule}{HTML}{C2A662}
+\definecolor{ctxbg}{HTML}{EAF0F7}
+\definecolor{ctxrule}{HTML}{6E8FB5}
+\definecolor{codegreen}{HTML}{176B3A}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 — Introduction to Artificial Intelligence}
+\rhead{\small\color{accent}Search Algorithms — Exercise Session\ifsol\ — Instructor Copy\fi}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  language=Python,
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{codegreen},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{rule},
+  backgroundcolor=\color{soft},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=4pt,
+  belowskip=4pt
+}
+
+\newtcolorbox{context}{
+  breakable,colback=ctxbg,colframe=ctxrule,boxrule=0.7pt,arc=2pt,
+  left=7pt,right=7pt,top=4pt,bottom=4pt,
+  title=CONTEXT,fonttitle=\bfseries\footnotesize,coltitle=white
+}
+\newtcolorbox{solution}{
+  breakable,colback=solbg,colframe=solrule,boxrule=0.7pt,arc=2pt,
+  left=7pt,right=7pt,top=5pt,bottom=5pt,
+  title={MODEL ANSWER --- written like a good student},fonttitle=\bfseries\footnotesize,coltitle=white
+}
+\newtcolorbox{rubric}{
+  breakable,colback=rubbg,colframe=rubrule,boxrule=0.7pt,arc=2pt,
+  left=7pt,right=7pt,top=5pt,bottom=5pt,
+  title=GRADING RUBRIC,fonttitle=\bfseries\footnotesize,coltitle=white
+}
+
+% Question heading: number, title, type, points, minutes
+\newcommand{\qhead}[5]{%
+  \Needspace{6\baselineskip}%
+  \vspace{4pt}%
+  {\color{accent}\large\bfseries Question #1.\ #2}\hfill
+  {\color{accent}\bfseries [#4 points]}\\[1pt]
+  {\small\color{black!60}\textbf{Type:} #3 \quad\textbullet\quad \textbf{Suggested time:} #5 minutes}
+  \par\vspace{2pt}\hrule height 0.6pt\vspace{5pt}}
+
+\newcommand{\think}[1]{\par\smallskip{\color{solrule!70!black}\bfseries #1}\par\nobreak\smallskip}
+\newcommand{\task}{\par\smallskip\textbf{\color{accent}Question.}\ }
+
+% Blank writing space (student copy only): fills the rest of the page
+\newcommand{\answerspace}[1]{%
+  \ifsol\else
+  \par\vspace{2pt}\noindent
+  \begin{tcolorbox}[height fill,colback=white,colframe=rule,boxrule=0.6pt,arc=2pt,
+    title=Your answer,fonttitle=\footnotesize,coltitle=black!55,colbacktitle=soft]
+  \end{tcolorbox}
+  \fi}
+
+% Each written question starts on a new page in the student copy
+\newcommand{\qbreak}{\ifsol\else\clearpage\fi}
+
+% MSQ option box
+\newcommand{\opt}[1]{\item[$\square$\ \textbf{#1.}]}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} Search Algorithms — Exercise Session}\\[3pt]
+  {\large Problem Solving with Uninformed and Informed Search}\\[3pt]
+  \ifsol{\normalsize\bfseries\color{black!65} INSTRUCTOR COPY — model solutions and grading rubrics}\\[4pt]\fi
+  {\small SE 444 — Introduction to Artificial Intelligence \quad\textbullet\quad Alfaisal University}
+\end{center}
+
+\ifsol\else
+\noindent\begin{tabularx}{\linewidth}{@{}l X l X@{}}
+Name: & \hrulefill & Student ID: & \hrulefill\\
+\end{tabularx}
+\vspace{2pt}
+\fi
+
+\noindent\begin{tcolorbox}[colback=soft,colframe=rule,boxrule=0.6pt,arc=2pt,left=7pt,right=7pt,top=4pt,bottom=4pt]
+\small
+\textbf{Duration:} 60 minutes \quad\textbullet\quad \textbf{Total:} 20 points \quad\textbullet\quad \textbf{7 questions}
+
+\smallskip
+\begin{tabularx}{\linewidth}{@{}c X c c@{}}
+\toprule
+\textbf{Q} & \textbf{Topic} & \textbf{Points} & \textbf{Minutes}\\
+\midrule
+1 & MSQ — What can we conclude when A* is not optimal? & 2 & 5\\
+2 & MSQ — Choosing a strategy under a memory limit & 2 & 5\\
+3 & Essay — When should the goal test happen? & 3 & 7\\
+4 & Essay — Reading $g$, $h$, and $f$ in the frontier & 3 & 7\\
+5 & Coding — Complete the frontier: FIFO, LIFO, and A* & 4 & 12\\
+6 & Coding — Write a heuristic for a pickup-and-delivery robot & 3 & 12\\
+7 & Critical thinking — A faster route planner for ambulances & 3 & 10\\
+\midrule
+ & Reading the paper and checking answers & & 2\\
+\bottomrule
+\end{tabularx}
+
+\smallskip
+\textbf{Rules for all questions.}
+Successors are generated in \textbf{alphabetical order}. When two frontier entries have the same
+priority, the \textbf{alphabetically smaller state} comes out first. The goal test happens when a node is
+\textbf{removed (popped)} from the frontier, unless the question says otherwise.
+For MSQ questions, select \textbf{all} correct options (there may be more than one).
+For written answers, use short sentences and this structure:
+\textit{\color{accent}claim $\rightarrow$ search principle $\rightarrow$ evidence from the problem.}
+\end{tcolorbox}
+
+\ifsol
+\noindent\begin{tcolorbox}[colback=rubbg,colframe=rubrule,boxrule=0.6pt,arc=2pt,left=7pt,right=7pt,top=4pt,bottom=4pt]
+\small
+\textbf{Teaching notes.} The session trains four problem-solving habits: (1) reason from the
+\emph{properties} of an algorithm, not from its name; (2) always check the assumptions
+(equal costs? admissible $h$? memory?); (3) predict before running code; (4) justify a decision with
+evidence. After 60 minutes, spend a short debrief on Q1 (option C) and Q2 (option D): these are the two
+options most students get wrong. Files: \texttt{q5\_frontier\_student.py},
+\texttt{q6\_heuristic\_student.py} (student), and the matching \texttt{*\_solution.py} files, which
+run and print every value used in this key.
+\end{tcolorbox}
+\fi
+
+% ==================================================================== Q1
+\qhead{1}{What Can We Conclude When A* Is Not Optimal?}{Multiple-select (MSQ), critical thinking}{2}{5}
+
+\begin{context}
+A team runs two search programs on the \textbf{same} graph from start \texttt{S} to goal \texttt{G}.
+Both programs are implemented correctly: the goal test happens on pop, a cheaper path to a state
+replaces the old one, and an already expanded state is reopened when a cheaper path to it appears.
+All step costs are positive, and $h(G)=0$.
+
+\begin{itemize}[leftmargin=1.5em,itemsep=0pt,topsep=2pt]
+  \item \textbf{UCS} returns a path with total cost \textbf{10}.
+  \item \textbf{A*} with a heuristic $h$ returns a path with total cost \textbf{12}.
+\end{itemize}
+\end{context}
+
+\task Which statements \textbf{must} be true? Select all correct options.
+
+\begin{itemize}[leftmargin=2.6em,itemsep=2pt]
+  \opt{A} For at least one state $n$, $h(n)$ is larger than the true cheapest remaining cost $h^*(n)$.
+  \opt{B} The heuristic $h$ is not consistent.
+  \opt{C} The heuristic overestimates at the start state, that is, $h(S) > h^*(S)$.
+  \opt{D} A* expanded more nodes than UCS on this graph.
+  \opt{E} If we replace $h$ by $h(n)=0$ for every state and run the same A* program again, it returns a path of cost 10.
+\end{itemize}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item All step costs are positive, so UCS is optimal. The cheapest path costs \textbf{10}.
+  \item A* returned \textbf{12}. So in this problem A* is \textbf{not} optimal.
+  \item I recall the rule: \emph{if $h$ is admissible, A* is optimal}. I read it backwards:
+        A* is not optimal, so $h$ is \textbf{not admissible}.
+  \item I recall the second rule: \emph{consistent $\Rightarrow$ admissible}. Backwards again:
+        not admissible, so \textbf{not consistent}.
+  \item For every other option I ask: must it be true in \emph{every} graph? If I can build one small graph where it
+        is false, then it is not ``must be true''.
+\end{enumerate}
+
+\think{My answer}
+\textbf{A --- true.} $h$ is not admissible, so for at least one state $h(n) > h^*(n)$.
+
+\textbf{B --- true.} A consistent heuristic is always admissible. Our $h$ is not admissible, so it cannot be consistent.
+
+\textbf{C --- false.} The rule says $h$ is too big \emph{somewhere}, not at S. Counterexample:
+\texttt{S$\to$X (1)}, \texttt{X$\to$G (9)}, \texttt{S$\to$Y (6)}, \texttt{Y$\to$G (6)}, with $h(S)=0$, $h(X)=20$, $h(Y)=0$.
+Here $h(S)=0 \le 10$, so there is no lie at S. But $f(X)=1+20=21$ and $f(Y)=6+0=6$, so A* pops Y, then G, and returns
+\texttt{S-Y-G} with cost 12. The lie is at X.
+
+\textbf{D --- false.} The problem gives only the path costs, not the number of expanded nodes. A wrong $h$ can make A*
+rush to a bad goal (fewer nodes) or go in the wrong direction (more nodes). We cannot know.
+
+\textbf{E --- true.} If $h=0$, then $f=g$, so A* orders the frontier exactly like UCS and returns cost 10.
+
+\smallskip
+\textbf{Final answer: A, B, E.}
+\end{solution}
+\begin{rubric}
+Each of the five options is worth \textbf{0.4 points}. An option is correct when a true statement is
+selected or a false statement is not selected. Score $=0.4\times$(number of correctly handled options).
+Examples: selecting exactly A, B, E $\rightarrow$ 2.0; selecting A, E only $\rightarrow$ 1.6 (B missed);
+selecting A, B, C, E $\rightarrow$ 1.6 (C wrongly selected).
+\end{rubric}
+\fi
+
+% ==================================================================== Q2
+\qhead{2}{Choosing a Strategy Under a Memory Limit}{Multiple-select (MSQ), critical thinking}{2}{5}
+
+\begin{context}
+A puzzle solver explores a state space with these properties:
+\begin{itemize}[leftmargin=1.5em,itemsep=0pt,topsep=2pt]
+  \item branching factor $b=10$; every action costs 1;
+  \item the shallowest goal is at depth $d=6$;
+  \item the space contains cycles, and the programs do \textbf{not} keep a reached set (tree search),
+        so some paths never end;
+  \item the computer can keep at most \textbf{100{,}000 nodes} in memory at the same time.
+\end{itemize}
+\end{context}
+
+\task Which statements are true? Select all correct options.
+
+\begin{itemize}[leftmargin=2.6em,itemsep=2pt]
+  \opt{A} DFS may never return a solution.
+  \opt{B} BFS returns a solution with the fewest actions, but in the worst case it must keep about
+          $10^6$ nodes in memory, which is more than the limit.
+  \opt{C} IDS returns a solution with the fewest actions and keeps only about $b\cdot d = 60$ nodes in memory.
+  \opt{D} IDS generates about 6 times more nodes than BFS, because it repeats the shallow levels in every iteration.
+  \opt{E} UCS would return a cheaper solution than IDS on this problem.
+\end{itemize}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item I list the facts: $b=10$, $d=6$, every action costs 1, there are cycles, \textbf{no reached set}, memory limit
+        100{,}000 nodes.
+  \item I check each algorithm against these facts, one by one.
+  \item For option D, I do not guess. I calculate the number of nodes.
+\end{enumerate}
+
+\think{My answer}
+\textbf{A --- true.} DFS always follows the newest child. There are cycles and no reached set, so DFS can go around a
+cycle forever and never come back to the branch with the goal.
+
+\textbf{B --- true.} BFS finds the shallowest goal. All actions cost 1, so the shallowest goal also has the fewest
+actions. But BFS keeps a whole level in memory: level 6 alone has $10^6$ nodes, which is 10 times the limit.
+
+\textbf{C --- true.} IDS runs depth-limited DFS with limits $0, 1, 2, \dots, 6$. It stops at the first limit that reaches
+the goal, so it also returns the fewest actions. It keeps only one path and its siblings: about $b \cdot d = 60$ nodes.
+
+\textbf{D --- false.} Level $k$ is generated once in every iteration with limit $\ge k$, so $(d-k+1)$ times:
+\[
+N_{\text{IDS}} = 6\cdot10 + 5\cdot10^2 + 4\cdot10^3 + 3\cdot10^4 + 2\cdot10^5 + 1\cdot10^6 = 1{,}234{,}560
+\]
+\[
+N_{\text{BFS}} = 10 + 10^2 + \dots + 10^6 = 1{,}111{,}110
+\]
+$1{,}234{,}560 / 1{,}111{,}110 \approx 1.11$. So IDS does about 11\% more work, not 6 times more. The deepest level is the
+biggest, and IDS repeats it only once.
+
+\textbf{E --- false.} Every action costs 1, so cost = number of actions. IDS already returns the fewest actions (6).
+UCS returns the same cost, 6. It cannot be cheaper.
+
+\smallskip
+\textbf{Final answer: A, B, C.}
+\end{solution}
+\begin{rubric}
+Each of the five options is worth \textbf{0.4 points} (same rule as Q1). Score $=0.4\times$(number of
+correctly handled options).
+\end{rubric}
+\fi
+
+\qbreak
+% ==================================================================== Q3
+\qhead{3}{When Should the Goal Test Happen?}{Essay, concept understanding}{3}{7}
+
+\begin{context}
+A student implements UCS and tests the goal \textbf{when a node is generated} (added to the frontier), because
+``it saves time''. The student tests the program on this directed graph:
+
+\smallskip
+\centerline{\texttt{S -> A (1)},\quad \texttt{S -> G (10)},\quad \texttt{A -> G (2)}}
+\end{context}
+
+\task Answer the three parts in short sentences.
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item Show what UCS returns (path and cost) when the goal test happens \textbf{on generation}, and
+        what it returns when the goal test happens \textbf{on pop}. Write the frontier with $g$ values.
+  \item Explain the general reason: why is testing on pop safe for UCS, while testing on generation is not?
+  \item The lecture says BFS \emph{can} test the goal on generation. Explain why this is safe for BFS
+        when all actions have the same cost, and what BFS gains from it.
+\end{enumerate}
+
+\answerspace{7.2}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+I trace both versions with a table (popped node and frontier with $g$). Then I look for the moment where the two
+versions become different. That moment gives me the general reason.
+
+\textbf{(a)} \emph{Goal test on generation:}
+
+\centerline{\small\begin{tabular}{cll}
+\toprule
+Step & What happens & Frontier ($g$)\\
+\midrule
+0 & start & S:0\\
+1 & pop S, generate A:1 and G:10. G is a goal $\rightarrow$ stop. & A:1, G:10\\
+\bottomrule
+\end{tabular}}
+It returns \texttt{S-G} with cost \textbf{10}.
+
+\emph{Goal test on pop:}
+
+\centerline{\small\begin{tabular}{cll}
+\toprule
+Step & What happens & Frontier ($g$)\\
+\midrule
+0 & start & S:0\\
+1 & pop S, generate A:1 and G:10 & A:1, G:10\\
+2 & pop A (smallest $g$). New G: $1+2=3 < 10$, so it replaces G:10 & G:3\\
+3 & pop G. It is a goal $\rightarrow$ stop. & ---\\
+\bottomrule
+\end{tabular}}
+It returns \texttt{S-A-G} with cost \textbf{3}. This is the optimal path. The early test stopped before it saw the
+cheaper road through A.
+
+\textbf{(b)} When G is \emph{generated}, the frontier can still contain a node with a smaller $g$ (here A with $g=1$),
+and that node may reach G more cheaply. So at generation time we are not sure yet.
+UCS always pops the node with the smallest $g$. So when G is \emph{popped}, every other node in the frontier has
+$g \ge g(G)$. All step costs are positive, so any path that continues from those nodes can only cost more. No cheaper
+path can appear later. That is why testing on pop is safe.
+
+\textbf{(c)} BFS adds nodes level by level: first all nodes at depth 1, then depth 2, and so on. So the first goal it
+generates is at the smallest depth. When all actions have the same cost, the smallest depth is also the smallest cost,
+so nothing better can come later.
+\emph{Gain:} BFS stops as soon as it generates the goal. It does not finish level $d$, so it never generates level
+$d+1$. Time and memory go from $O(b^{d+1})$ to $O(b^d)$.
+\end{solution}
+\begin{rubric}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} X@{}}
+\textbf{1 pt} & (a) Both results correct: \texttt{S-G}/10 on generation and \texttt{S-A-G}/3 on pop, with the frontier
+                values shown. 0.5 if only one result is correct or the frontier is missing.\\
+\textbf{1 pt} & (b) Explains that UCS pops the smallest $g$, so all remaining frontier nodes cost at least as much, and
+                positive costs cannot make a later path cheaper. 0.5 for ``a cheaper path may come later'' without the
+                reason.\\
+\textbf{1 pt} & (c) Level-by-level order + equal costs (shallowest = cheapest) for 0.5; the gain (saves a whole level,
+                $O(b^d)$ vs.\ $O(b^{d+1})$) for 0.5.\\
+\end{tabularx}
+\end{rubric}
+\fi
+
+\qbreak
+% ==================================================================== Q4
+\qhead{4}{Reading $g$, $h$, and $f$ in the Frontier}{Essay, concept understanding}{3}{7}
+
+\begin{context}
+A delivery drone searches for the cheapest route to a customer. Cost is flight time in minutes. At one moment, the
+frontier contains only two nodes:
+
+\smallskip
+\centerline{\begin{tabular}{ccc}
+\toprule
+\textbf{Node} & \textbf{$g(n)$: time already used} & \textbf{$h(n)$: estimated time left}\\
+\midrule
+\texttt{P} & 9 & 1\\
+\texttt{Q} & 2 & 6\\
+\bottomrule
+\end{tabular}}
+\smallskip
+
+The heuristic $h$ is admissible: it never overestimates the time left.
+\end{context}
+
+\task Answer the three parts.
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item Which node does \textbf{UCS}, \textbf{Greedy best-first search}, and \textbf{A*} pop next? Show the number
+        each algorithm compares.
+  \item In your own words, explain what each of the three algorithms ``looks at'' when it chooses a node. Give one risk
+        of Greedy and one weakness of UCS.
+  \item Because $h$ is admissible, what can you say about the \emph{cheapest possible} complete route through \texttt{P},
+        and through \texttt{Q}? Use this to explain why A*'s choice is reasonable.
+\end{enumerate}
+
+\answerspace{7.2}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+I add one column, $f = g + h$. Then each algorithm only needs to compare one column. For part (c) I use the meaning of
+``admissible'': the real time left is \emph{at least} $h$.
+
+\centerline{\small\begin{tabular}{cccc}
+\toprule
+Node & $g$ (used by UCS) & $h$ (used by Greedy) & $f=g+h$ (used by A*)\\
+\midrule
+P & 9 & \textbf{1} & 10\\
+Q & \textbf{2} & 6 & \textbf{8}\\
+\bottomrule
+\end{tabular}}
+
+\textbf{(a)} UCS compares $g$: $2 < 9$, so it pops \textbf{Q}.
+Greedy compares $h$: $1 < 6$, so it pops \textbf{P}.
+A* compares $f$: $8 < 10$, so it pops \textbf{Q}.
+
+\textbf{(b)} UCS looks at the \textbf{past}: the time already used ($g$).
+Greedy looks at the \textbf{future}: the estimated time left ($h$).
+A* looks at \textbf{both}: the estimated total time of the whole route ($g+h$).
+
+\emph{Risk of Greedy:} it ignores the time already paid. P looks very close to the customer, but it already used 9
+minutes. Greedy can return a route that is not the cheapest.
+
+\emph{Weakness of UCS:} it has no sense of direction. It expands many cheap nodes in all directions, even away from the
+customer, so it is slow and uses a lot of memory.
+
+\textbf{(c)} $h$ is admissible, so $h$ is a \textbf{lower bound} on the time left. So:
+\begin{itemize}[leftmargin=1.4em,itemsep=0pt]
+  \item any complete route through P costs \textbf{at least} $9+1 = 10$ minutes;
+  \item any complete route through Q costs \textbf{at least} $2+6 = 8$ minutes.
+\end{itemize}
+A route through Q could still cost 8 or 9 minutes, which is less than 10. If we commit to P now, we could miss that
+cheaper route. A* expands the node with the smallest lower bound first, so its choice (Q) is the safe and reasonable one.
+\end{solution}
+\begin{rubric}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} X@{}}
+\textbf{1 pt} & (a) All three choices correct with the compared values. 0.5 if two are correct.\\
+\textbf{1 pt} & (b) Correct description of what $g$, $h$, $f$ represent for each algorithm (0.5) and one valid risk of
+                Greedy plus one valid weakness of UCS (0.5).\\
+\textbf{1 pt} & (c) States the two lower bounds, 10 and 8 (0.5), and links them to A*'s choice: the smaller lower bound
+                may still hide a cheaper route (0.5).\\
+\end{tabularx}
+\end{rubric}
+\fi
+
+\qbreak
+% ==================================================================== Q5
+\qhead{5}{Complete the Frontier: FIFO, LIFO, and A*}{Coding, Python}{4}{12}
+
+\begin{context}
+BFS, DFS, and A* can share \textbf{one} graph-search loop. The only difference is how a node is added to the frontier
+and how the next node is selected. The file \texttt{q5\_frontier\_student.py} contains this loop. The graph and
+heuristic are:
+
+\smallskip
+\noindent\begin{tabularx}{\linewidth}{@{}X X@{}}
+\texttt{S -> A (3), B (1)}\newline
+\texttt{A -> G (8)}\newline
+\texttt{B -> C (1), D (2)}\newline
+\texttt{C -> G (2)}\newline
+\texttt{D -> G (4)}
+&
+$h(S)=3,\ h(A)=6,\ h(B)=3,$\newline
+$h(C)=2,\ h(D)=3,\ h(G)=0$\newline
+BFS uses a \texttt{deque}; DFS and A* use a Python list. The list is a heap for A* (module \texttt{heapq}).
+\end{tabularx}
+\end{context}
+
+\lstinputlisting[firstline=25,lastline=82]{q5_frontier_student.py}
+
+\task
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item Fill \textbf{TODO 1} (FIFO), \textbf{TODO 2} (LIFO), and \textbf{TODO 3a} and \textbf{TODO 3b} (A*).
+        For A*, the heap entry must be ordered by $f$, and equal $f$ values must be broken by the state name.
+  \item \textbf{Before you run the code}, predict the path and cost that BFS, DFS, and A* return. Then run the file and
+        check. In one sentence, explain why the three paths are different.
+\end{enumerate}
+
+\answerspace{6.0}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item \texttt{push} uses \texttt{append}, so new nodes go to the \textbf{right end}.
+  \item FIFO must remove the \textbf{oldest} node, which is at the \textbf{left end}: \texttt{popleft()}.
+  \item LIFO must remove the \textbf{newest} node, which is at the \textbf{right end}: \texttt{pop()}.
+  \item A heap compares tuples from left to right. The priority $f=g+h$ must be \textbf{first}. The state is second,
+        so equal $f$ values are broken by the state name. The heuristic values are in the dictionary \texttt{H}.
+  \item \texttt{select} unpacks three values \texttt{f, state, g}, so \texttt{push} must store the same three values
+        in the \textbf{same order}.
+\end{enumerate}
+
+\textbf{(a)} My four lines:
+\begin{lstlisting}
+# TODO 1 (BFS, FIFO)
+state, g = frontier.popleft()
+# TODO 2 (DFS, LIFO)
+state, g = frontier.pop()
+# TODO 3a (A* push: f first, then state, then g)
+heapq.heappush(frontier, (g + H[state], state, g))
+# TODO 3b (A* select: smallest f)
+f, state, g = heapq.heappop(frontier)
+\end{lstlisting}
+
+\textbf{(b)} My prediction before running (frontier written after each pop):
+
+\centerline{\small\begin{tabular}{p{4.6cm}p{4.6cm}p{5.6cm}}
+\toprule
+\textbf{BFS (queue)} & \textbf{DFS (stack)} & \textbf{A* (heap by $f$)}\\
+\midrule
+pop S $\rightarrow$ [A:3, B:1] & pop S $\rightarrow$ [A:3, B:1] & pop S $\rightarrow$ A: $3+6=9$, B: $1+3=4$\\
+pop A $\rightarrow$ [B, G:11] & pop B $\rightarrow$ [A, C:2, D:3] & pop B $\rightarrow$ C: $2+2=4$, D: $3+3=6$\\
+pop B $\rightarrow$ [G, C:2, D:3] & pop D $\rightarrow$ [A, C, G:7] & pop C $\rightarrow$ G: $4+0=4$\\
+pop G $\rightarrow$ goal & pop G $\rightarrow$ goal & pop G $\rightarrow$ goal\\
+\midrule
+\textbf{S-A-G, cost 11} & \textbf{S-B-D-G, cost 7} & \textbf{S-B-C-G, cost 4}\\
+\bottomrule
+\end{tabular}}
+\smallskip
+Running the file prints the same three paths and costs.
+
+\emph{Why the paths are different:} the loop is the same, but the selection rule is different, so the order of
+exploration is different. FIFO finds the path with the fewest actions (2 actions, but cost 11). LIFO follows the newest,
+deepest branch first (cost 7). A* orders nodes by estimated total cost with an admissible $h$, so only A* returns the
+cheapest path (cost 4).
+\end{solution}
+\begin{rubric}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} X@{}}
+\textbf{1 pt} & TODO 1: \texttt{frontier.popleft()}. (\texttt{frontier.pop(0)} fails on a \texttt{deque}: 0.5 if the
+                FIFO intention is clear.)\\
+\textbf{1 pt} & TODO 2: \texttt{frontier.pop()}. (\texttt{frontier.pop(0)} is FIFO, not LIFO: 0.)\\
+\textbf{1 pt} & TODO 3a (0.5): tuple with $f=g+h$ \textbf{first} and the state second. Using \texttt{H[state]} alone
+                (Greedy) or \texttt{g} alone (UCS) gets 0. TODO 3b (0.5): \texttt{heapq.heappop(frontier)} unpacked into
+                three values. Using \texttt{min()} or \texttt{sort()} that works correctly: accept with 0.5 total.\\
+\textbf{1 pt} & (b) Three correct predictions (0.25 each, max 0.75) + one-sentence explanation linked to the selection rule
+                (0.25).\\
+\end{tabularx}
+\end{rubric}
+\fi
+
+\qbreak
+% ==================================================================== Q6
+\qhead{6}{Write a Heuristic for a Pickup-and-Delivery Robot}{Coding, Python, problem solving}{3}{12}
+
+\begin{context}
+A warehouse robot starts at \texttt{S}. It must first \textbf{pick up} a package at \texttt{P}, then \textbf{deliver}
+it at \texttt{D}. It moves up, down, left, or right; each move costs 1. It cannot enter a wall (\texttt{\#}). The package
+is picked up automatically when the robot enters \texttt{P}.
+
+\medskip
+\noindent\begin{minipage}[t]{0.40\linewidth}
+\vspace{0pt}
+\begin{tikzpicture}[scale=0.42]
+  \foreach \c in {0,...,8} \node[font=\tiny\ttfamily,color=black!60] at (\c+0.5,0.6) {\c};
+  \foreach \r in {0,...,4} \node[font=\tiny\ttfamily,color=black!60] at (-0.5,-\r-0.5) {\r};
+  % walls
+  \foreach \r/\c in {0/4, 1/1,1/2,1/4,1/6,1/7, 2/1,2/7, 3/1,3/3,3/4,3/5,3/7, 4/3}
+    \fill[black!65] (\c,-\r) rectangle (\c+1,-\r-1);
+  \draw[rule] (0,0) grid (9,-5);
+  \draw[black!70,thick] (0,0) rectangle (9,-5);
+  \node[font=\small\bfseries\ttfamily,color=accent] at (0.5,-0.5) {S};
+  \node[font=\small\bfseries\ttfamily,color=codegreen] at (4.5,-2.5) {P};
+  \node[font=\small\bfseries\ttfamily,color=red!60!black] at (4.5,-4.5) {D};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.57\linewidth}
+\vspace{0pt}\small
+Positions are (row, col). \texttt{S}=(0,0), \texttt{P}=(2,4), \texttt{D}=(4,4). Dark cells are walls.
+
+\smallskip
+A \textbf{state} is \texttt{(row, col, has\_package)}. The start state is \texttt{(0, 0, False)}.
+The goal is \texttt{(4, 4, True)}.
+
+\smallskip
+The file \texttt{q6\_heuristic\_student.py} already contains the grid, the successor function, and A*.
+You only write the heuristic. A helper is given:
+\texttt{manhattan(a, b)} $=|a_{row}-b_{row}|+|a_{col}-b_{col}|$.
+\end{minipage}
+\end{context}
+
+\lstinputlisting[firstline=31,lastline=39]{q6_heuristic_student.py}
+
+\task
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item Write the body of \texttt{heuristic(state)}. It must be \textbf{admissible} and it must use the value of
+        \texttt{has\_package}.
+  \item Compute your heuristic for the start state \texttt{(0, 0, False)} and for \texttt{(2, 4, True)}.
+  \item Explain in two or three sentences why your heuristic never overestimates. Why is ``Manhattan distance to
+        \texttt{D}'' alone a weak choice for this problem?
+\end{enumerate}
+
+\answerspace{7.0}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item The state has three parts. The flag \texttt{has\_package} changes what is left to do, so my heuristic needs
+        \textbf{two cases}.
+  \item To be sure I never overestimate, I \textbf{relax} the problem: I imagine there are no walls.
+  \item Without walls, each move changes the row or the column by 1. So the shortest trip between two cells is the
+        Manhattan distance.
+  \item If the robot has the package, only the trip to D is left. If not, it must go to P \textbf{and then} from P to D.
+\end{enumerate}
+
+\textbf{(a)} First I read the helper. \texttt{manhattan(a, b)} takes \textbf{two positions}. Each position is
+\textbf{one tuple} \texttt{(row, col)}, like \texttt{PICKUP = (2, 4)} and \texttt{DROP = (4, 4)}.
+The state gives me \texttt{r} and \texttt{c} separately, so I first put them together into one position,
+\texttt{robot = (r, c)}. Then every call has exactly two arguments.
+\begin{lstlisting}
+def manhattan(a, b):              # given: a and b are positions (row, col)
+    return abs(a[0] - b[0]) + abs(a[1] - b[1])
+
+def heuristic(state):
+    r, c, has_package = state
+    robot = (r, c)                # one position = one tuple (row, col)
+    if has_package:
+        # only the delivery is left: robot -> D
+        return manhattan(robot, DROP)
+    # not picked up yet: robot -> P, then P -> D
+    return manhattan(robot, PICKUP) + manhattan(PICKUP, DROP)
+\end{lstlisting}
+
+\textbf{(b)} Start \texttt{(0, 0, False)}: \texttt{robot = (0, 0)}, no package, so
+\texttt{manhattan(robot, PICKUP) + manhattan(PICKUP, DROP)}
+$= (|0-2|+|0-4|) + (|2-4|+|4-4|) = 6 + 2 = \mathbf{8}$.
+
+State \texttt{(2, 4, True)}: \texttt{robot = (2, 4)}, package picked up, so
+\texttt{manhattan(robot, DROP)} $= |2-4|+|4-4| = \mathbf{2}$.
+
+Check at the goal \texttt{(4, 4, True)}: $0$. Good.
+
+\textbf{(c)} My heuristic is the exact cost of the relaxed problem with no walls. Removing walls can only make a trip
+shorter or equal, never longer. So $h(n) \le h^*(n)$ for every state: it never overestimates. I also check it on the
+grid: $h(\text{start}) = 8$, and the real shortest trip is 12 because the walls force a detour. $8 \le 12$.
+
+``Distance to D'' alone is still admissible, but it is weak because it \textbf{ignores the pickup}. Example: the robot
+is at (4,5), right next to D, but \emph{without} the package. Distance to D gives 1, but the robot still has to go all
+the way to P and come back. The estimate is far below the real cost, so A* gets little guidance and expands more nodes.
+(When I run the file: my $h$ expands 26 nodes; $h=0$ expands 37 nodes. Both find cost 12.)
+\end{solution}
+\begin{rubric}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} X@{}}
+\textbf{1 pt} & Case \texttt{has\_package = False}: distance to \texttt{P} + distance from \texttt{P} to \texttt{D}.
+                0.5 if the student uses only the distance to \texttt{P}, or only the distance to \texttt{D}
+                (admissible but weak).\\
+\textbf{1 pt} & Case \texttt{has\_package = True}: distance to \texttt{D} (0.5), and both values in (b) correct: 8 and 2
+                (0.5).\\
+\textbf{1 pt} & (c) Relaxation argument: walls removed / each move changes one coordinate by 1, so the estimate cannot be
+                larger than the true cost (0.5); explains why ignoring the pickup makes $h$ weak (0.5).\\
+\end{tabularx}
+\textbf{Zero for (a)} if the heuristic can overestimate, for example $2\times$ the Manhattan distance, or adding
+distance to \texttt{P} when the package is already picked up.
+\end{rubric}
+\fi
+
+\qbreak
+% ==================================================================== Q7
+\qhead{7}{A Faster Route Planner for Ambulances}{Essay, critical thinking}{3}{10}
+
+\begin{context}
+A city uses A* to plan ambulance routes to the hospital. The cost is driving time. The heuristic is
+$h(n)=$ \emph{the time needed to drive in a straight line to the hospital at the maximum allowed speed}. This heuristic is
+admissible.
+
+An engineer proposes to use $2\times h(n)$ instead, ``to make the planner faster''. The team tests both versions on the
+same 1{,}000 real trips:
+
+\smallskip
+\centerline{\begin{tabular}{lcc}
+\toprule
+ & \textbf{A* with $h$} & \textbf{A* with $2h$}\\
+\midrule
+Average nodes expanded & 50{,}000 & 9{,}000\\
+Average planning time & 400 ms & 70 ms\\
+Trips with the same route & — & 880 of 1{,}000\\
+Trips with a longer route & — & 120 of 1{,}000 (up to 18\% longer driving time)\\
+\bottomrule
+\end{tabular}}
+\smallskip
+
+The system rule says a route must be ready in less than \textbf{1 second}.
+\end{context}
+
+\task Should the city deploy the $2h$ version? Write a short argued answer (about 8--10 lines) that:
+\begin{enumerate}[label=(\alph*),leftmargin=2em,itemsep=2pt]
+  \item explains, using search theory, \emph{why} some routes became longer;
+  \item makes a clear decision for the ambulance system, using the numbers in the table;
+  \item describes one situation where $2h$ \emph{could} be a good choice, or one better way to make the planner faster
+        without losing route quality.
+\end{enumerate}
+
+\answerspace{8.0}
+
+\ifsol
+\begin{solution}
+\think{How I think about it}
+I answer in three steps: first the theory (why), then the decision (using the numbers in the table), then when the
+answer would change.
+
+\textbf{(a) Why some routes became longer.}
+$h$ is admissible: it never overestimates, $h \le h^*$. But $2h$ can be \textbf{larger} than the real time left. Example:
+if $h = 5$ and $h^* = 8$, then $2h = 10 > 8$. So $2h$ is \textbf{not admissible}.
+A* is guaranteed to return the optimal route only with an admissible heuristic, so with $2h$ this guarantee is lost.
+With $f = g + 2h$, the estimate counts double, so A* behaves more like Greedy search: it moves quickly toward nodes that
+``look close'' to the hospital and may stop before it checks a cheaper road.
+This explains both results in the table: fewer expanded nodes (9{,}000 instead of 50{,}000) \textbf{and} 120 longer
+routes.
+
+\textbf{(b) My decision: do not deploy the $2h$ version for ambulances.}
+\begin{itemize}[leftmargin=1.4em,itemsep=0pt]
+  \item The rule is ``less than 1 second''. The current version needs 400 ms, so it \textbf{already follows the rule}.
+        Being 330 ms faster gives no real benefit to anyone.
+  \item The cost is real: 120 of 1{,}000 trips (12\%) get a longer route, up to 18\% longer. On a 20-minute trip, 18\%
+        is 3.6 extra minutes. For a patient in an ambulance, minutes can matter.
+\end{itemize}
+The speed gain is not needed, and the loss in route quality can harm patients. So I keep the admissible $h$.
+
+\textbf{(c) When $2h$ could be a good choice, and a better idea.}
+$2h$ is acceptable when planning speed is the real limit and a slightly longer route is not dangerous. Example: a
+food-delivery app that must plan thousands of routes every second, or characters in a video game. A route a few percent
+longer is fine there, and planning becomes about 5 times faster.
+
+For the ambulance system, a better way to make the planner faster is to keep the heuristic \textbf{admissible} but make
+it \textbf{more informed}. For example, use precomputed exact driving times to a few landmark points, as long as the
+value still never overestimates. This new $h_2$ is larger than $h$ but still $\le h^*$, so it \textbf{dominates} $h$:
+A* expands fewer nodes \textbf{and} still returns the optimal route. The team should also test the worst cases (rush
+hour, long trips), not only the average.
+\end{solution}
+\begin{rubric}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm} X@{}}
+\textbf{1 pt} & (a) States that $2h$ can overestimate, so it is not admissible (0.5), and that A* then loses its
+                optimality guarantee / behaves more like Greedy (0.5).\\
+\textbf{1 pt} & (b) Clear decision supported by \textbf{both} facts from the table: 400 ms already meets the 1-second rule
+                (0.5) and longer routes have a real cost for patients (0.5). A ``deploy'' answer can receive 0.5 only if
+                it proposes a safety condition (e.g.\ checks each $2h$ route against the admissible version).\\
+\textbf{1 pt} & (c) One reasonable situation where speed matters more than optimality, \textbf{or} one valid alternative
+                that keeps admissibility (more informed but admissible $h$, better data structures, precomputation).
+                1 pt for a specific and justified idea; 0.5 for a correct but vague idea (``use a better heuristic'').\\
+\end{tabularx}
+\end{rubric}
+\fi
+
+\vfill
+\ifsol
+{\footnotesize\color{black!55} All numeric answers in Q5 and Q6 are produced by \texttt{q5\_frontier\_solution.py} and
+\texttt{q6\_heuristic\_solution.py} in this folder. Q2 node counts: $\sum_{i=1}^{6}(7-i)10^i$ and $\sum_{i=1}^{6}10^i$.}
+\fi
+
+\end{document}

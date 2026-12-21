@@ -1,0 +1,85 @@
+% Custom Commands for SE 444 -- Introduction to Artificial Intelligence
+% Usage: \input{../../common/commands}
+
+% ---- Search notation ----
+\newcommand{\startstate}{s_0}                  % Initial state
+\newcommand{\goalset}{\mathcal{G}}             % Goal set
+\newcommand{\actions}[1]{\text{Actions}(#1)}
+\newcommand{\result}[2]{\text{Result}(#1,#2)}
+\newcommand{\pathcost}{g}                      % Path cost so far
+\newcommand{\heur}{h}                          % Heuristic
+\newcommand{\fcost}{f}                         % f = g + h
+
+% ---- Logic ----
+\newcommand{\entails}{\models}
+\newcommand{\derives}{\vdash}
+\newcommand{\kb}{\text{KB}}
+\newcommand{\lnotp}{\neg}
+\newcommand{\limplies}{\Rightarrow}
+\newcommand{\liff}{\Leftrightarrow}
+
+% ---- Probability ----
+\newcommand{\prob}[1]{P\!\left(#1\right)}
+\newcommand{\condprob}[2]{P\!\left(#1 \,\middle|\, #2\right)}
+\newcommand{\expect}[1]{\mathbb{E}\!\left[#1\right]}
+\newcommand{\given}{\,\middle|\,}
+\newcommand{\indep}{\perp\!\!\!\perp}          % Conditional independence
+
+% ---- MDPs and reinforcement learning ----
+\newcommand{\states}{\mathcal{S}}
+\newcommand{\actionset}{\mathcal{A}}
+\newcommand{\transition}[3]{T(#1,#2,#3)}
+\newcommand{\reward}{R}
+\newcommand{\discount}{\gamma}
+\newcommand{\policy}{\pi}
+\newcommand{\optpolicy}{\policy^{*}}
+\newcommand{\vfun}{V}
+\newcommand{\qfun}{Q}
+\newcommand{\optval}{\vfun^{*}}
+\newcommand{\optq}{\qfun^{*}}
+
+% ---- Game theory ----
+\newcommand{\players}{N}
+\newcommand{\stratset}[1]{S_{#1}}
+\newcommand{\payoff}[1]{u_{#1}}
+\newcommand{\minusi}{-i}                       % All players except i
+\newcommand{\game}{G}
+\newcommand{\bestresp}{\text{BR}}
+
+% ---- Shorthand ----
+\newcommand{\transpose}{^\mathsf{T}}
+\newcommand{\inv}{^{-1}}
+\newcommand{\norm}[1]{\left\| #1 \right\|}
+\newcommand{\argmaxop}{\operatorname*{arg\,max}}
+\newcommand{\argminop}{\operatorname*{arg\,min}}
+
+% ---- TikZ: search tree / state graph styles ----
+\tikzset{
+    statenode/.style={draw, circle, fill=secondary!15, minimum size=0.75cm,
+                      inner sep=1pt, thick, draw=primary},
+    goalnode/.style={statenode, fill=success!30, draw=success!80!black, double},
+    startnode/.style={statenode, fill=accent!30, draw=accent!80!black},
+    prunednode/.style={statenode, fill=danger!15, draw=danger!70, dashed},
+    edgearrow/.style={->,thick,primary},
+    costlabel/.style={font=\scriptsize, fill=white, inner sep=1pt},
+}
+
+% ---- TikZ: agent / environment block diagram styles ----
+\tikzset{
+    agentbox/.style={draw, rectangle, rounded corners, fill=secondary!15,
+                     thick, draw=primary, minimum height=1cm, minimum width=2.2cm,
+                     align=center},
+    envbox/.style={draw, rectangle, rounded corners, fill=success!15,
+                   thick, draw=success!70!black, minimum height=1cm,
+                   minimum width=2.2cm, align=center},
+    perceptarrow/.style={->,very thick, accent},
+    actionarrow/.style={->,very thick, danger},
+}
+
+% ---- TikZ: Bayesian network styles ----
+\tikzset{
+    bnnode/.style={draw, circle, fill=white, thick, draw=primary,
+                   minimum size=0.9cm, inner sep=1pt},
+    bnobserved/.style={bnnode, fill=warning!40},
+    bnedge/.style={->,thick,primary},
+}

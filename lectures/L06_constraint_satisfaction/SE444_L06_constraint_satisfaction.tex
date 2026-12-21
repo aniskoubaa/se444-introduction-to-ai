@@ -1,0 +1,3264 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 06: Constraint Satisfaction Problems
+%
+% Teaching story:
+%   L03--L05 treated a state as a BLACK BOX: we could only test it and
+%   expand it -> open the box: a state is a set of variables with values ->
+%   a CSP is X, D, C; colour the map of Saudi Arabia (13 regions, 4 colours)
+%   -> formulate other problems the same way (queens, cryptarithmetic,
+%   Sudoku, timetabling) -> solve with ordinary search: n! d^n leaves ->
+%   commutativity gives one variable per level, d^n leaves: backtracking ->
+%   trace it on the map; it meets the dead end at Riyadh, the last and most
+%   constrained region -> 3 colours: backtracking proves no solution (odd
+%   ring of 7 around Riyadh) -> forward checking sees an empty domain at
+%   once -> it misses QSM and RYD both forced to yellow -> arc consistency
+%   (AC-3) catches it -> but AC is not a proof of solvability -> choose the
+%   variable (MRV, degree: Riyadh first) and the value (LCV) wisely -> the
+%   tables show what each idea saves -> min-conflicts (local search, as in
+%   L04) and the structure of the graph.
+%
+% Spine example: the 13 administrative regions of Saudi Arabia with four
+% colours. Region outlines and the 26 borders are computed from
+% geoBoundaries SAU ADM1 (OpenStreetMap contributors, ODbL 1.0):
+%     cd tmp && python3 saudi_adjacency.py && python3 saudi_map.py
+% Variable order everywhere is X = (TBK, JOF, NBR, EST, NJR, JZN, ASR, BAH,
+% MKH, MDN, HAL, QSM, RYD): the border regions clockwise from Tabuk, then
+% Hail, Qassim and Riyadh last. Value order red, green, blue, yellow.
+% Second example: 4-queens (from L04) for the forward-checking trace.
+% Contrast examples, once each: n-queens formulations, TWO+TWO=FOUR,
+% Sudoku, course timetabling, the 2-colour triangle.
+%
+% EVERY NUMBER ON EVERY SLIDE COMES FROM tmp/csp_data.py:
+%     cd tmp && python3 csp_data.py > report.txt
+% The section of report.txt is named in a comment above each frame.
+% The three step-by-step animations are GENERATED from a real run of each
+% algorithm: the pseudocode trace on 4-queens (20 overlays), backtracking on
+% the map (17) and forward checking on 4-queens (10):
+%     cd tmp && python3 animate.py
+%     # -> anim_trace_queens.tex, anim_backtracking.tex, anim_fc_queens.tex
+% The Python slides include code/*.py verbatim; every file runs and prints
+% exactly the output shown on its slide (run from code/).
+%
+% Legacy source: legacy/L06_constraint_satisfaction (66 slides) --
+% consolidated; see legacy_alignment_report.md for what was preserved,
+% corrected and removed. The legacy Australia example (AIMA Fig. 6.1) was
+% replaced by the map of Saudi Arabia at the instructor's request.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 6.1--6.5
+%
+% ---------------------------------------------------------------------
+% VERSION 2 (revision of 2026-10-12). Version 1 is kept verbatim as
+% SE444_L06_constraint_satisfaction_v1.tex / .pdf.
+% What changed, and why:
+%  * Titles. Every frame title is now a neutral NOUN PHRASE, never a
+%    sentence or a question ("Definition: Backtracking Search", not
+%    "Order Does Not Matter: One Variable per Level").
+%  * Naming. X, D and C are never used bare on a slide. They appear only
+%    as a short label beside the word: "Variables (X)", "Domains (D)",
+%    "Constraints (C)". Running prose says the words.
+%  * Cards. Every block is self-contained: it names its own subject and
+%    can be read without the card beside it. Short bullets, B1--B2
+%    English.
+%  * Definition first. Every new concept now opens with a definition, an
+%    objective and a worked miniature example BEFORE any analysis:
+%      - "Definition: Backtracking Search"   (new frame)
+%      - "Definition: Forward Checking"      (new frame)
+%      - "Definition: Arc Consistency"       (rewritten)
+%      - "The Four Improvements at a Glance" (new frame: MRV, degree,
+%        LCV and forward checking, each with the question it answers)
+%    The miniature example is the same throughout: three variables
+%    A, B, C, all different, two colours -- small enough to trace fully.
+%  * "How to Formulate a Problem as a CSP" (new frame): the three-question
+%    recipe (what must I decide / what may it be / what is forbidden),
+%    applied to the map, plus the usual domain-vs-constraint mistake.
+%  * "Why Four Colours Are Needed" (new frame): the odd-ring argument,
+%    drawn in three steps instead of squeezed into one small card.
+%  * Formulation examples now carry explicit Variables / Domains /
+%    Constraints cards: n-queens and the university timetable.
+%    Cryptarithmetic and Sudoku moved to the APPENDIX, at the end.
+%  * Python. code/saudi_csp.py rewritten: one commented section per
+%    component, BORDERS listed literally (all 26), and an explicit
+%    partial assignment. Split over two frames: "The Three Components in
+%    Python" and "Testing a Constraint in Python". Output unchanged, so
+%    backtracking.py, ac3.py and min_conflicts.py still print the same
+%    numbers as the animations and the tables.
+% Narration: SE444_L06_constraint_satisfaction_narration_{en,ar}.md and
+% narration_{en,ar}.md still describe VERSION 1 and must be regenerated.
+% ---------------------------------------------------------------------
+% A condensed 30-slide deck built from this one is
+% SE444_L06_constraint_satisfaction_short.tex. It shares tmp/ and code/
+% with this file, so a change to csp_data.py, animate.py or code/*.py
+% affects both. See docs/2026-10-12-1700-l06-csp-short-30-slide-version.md
+% for the frame-by-frame mapping.
+% ---------------------------------------------------------------------
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Constraint Satisfaction]{Constraint Satisfaction Problems}
+\subtitle{Backtracking, Forward Checking and Arc Consistency}
+
+% ---------------------------------------------------------------------
+% Map of Saudi Arabia: the 13 administrative regions.
+% Region outlines are GENERATED from geoBoundaries SAU ADM1 (OpenStreetMap
+% contributors, ODbL 1.0) by tmp/saudi_map.py; borders by
+% tmp/saudi_adjacency.py.
+%   \ksamap[scale]{c1,...,c13}{hot}
+% Colours are listed in the order of X:
+%   TBK, JOF, NBR, EST, NJR, JZN, ASR, BAH, MKH, MDN, HAL, QSM, RYD
+% Codes: R, G, B, Y = red, green, blue, yellow; e = no value yet.
+% hot = the region to outline (the variable being decided), or none.
+% ---------------------------------------------------------------------
+\input{tmp/saudi_map}
+\definecolor{mapR}{RGB}{232,93,93}
+\definecolor{mapG}{RGB}{58,186,120}
+\definecolor{mapB}{RGB}{74,144,226}
+\definecolor{mapY}{RGB}{247,201,72}
+\colorlet{mape}{white}
+\tikzset{region/.style={draw=primary,thick,line join=round},
+  rlab/.style={font=\tiny\bfseries,text=primary,inner sep=0.5pt},
+  hotline/.style={draw=warning!90!black,line width=2.4pt,line join=round},
+  leader/.style={primary!60,thin}}
+\newcommand{\ksanone}{}
+\newcommand{\ksamapbody}[2]{%
+  \foreach \c [count=\i] in {#1}{%
+    \ifcase\i\or\def\rg{TBK}\or\def\rg{JOF}\or\def\rg{NBR}\or\def\rg{EST}%
+      \or\def\rg{NJR}\or\def\rg{JZN}\or\def\rg{ASR}\or\def\rg{BAH}%
+      \or\def\rg{MKH}\or\def\rg{MDN}\or\def\rg{HAL}\or\def\rg{QSM}%
+      \or\def\rg{RYD}\fi
+    \filldraw[region,fill=map\c] \csname ksa\rg\endcsname;}
+  \draw[hotline] \csname ksa#2\endcsname;
+  \draw[leader,shorten >=5pt] \ksaABAH -- \ksaLBAH;
+  \draw[leader,shorten >=5pt] \ksaAJZN -- \ksaLJZN;
+  \draw[leader,shorten >=5pt] \ksaANBR -- \ksaLNBR;
+  \foreach \r in {TBK,JOF,NBR,EST,NJR,JZN,ASR,BAH,MKH,MDN,HAL,QSM,RYD}
+    \node[rlab] at \csname ksaL\r\endcsname {\r};}
+\newcommand{\ksamap}[3][0.75]{%
+  \begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \ksamapbody{#2}{#3}\end{tikzpicture}}
+
+% The constraint graph: one node per region, one edge per border.
+%   \ksagraph[scale]{c1,...,c13}  (same colour codes and order as \ksamap)
+% Node positions follow the geography; checked for crossing-free edges.
+\tikzset{gv/.style={circle,draw=primary,thick,minimum size=0.80cm,
+  inner sep=0pt,font=\scriptsize\bfseries,text=primary},
+  ge/.style={primary!75,thick}}
+\newcommand{\ksagraph}[2][0.9]{%
+  \begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \foreach \c/\r/\px/\py [count=\i] in {%
+      x/TBK/0/3.6,x/JOF/1.0/4.8,x/NBR/3.4/4.8,x/EST/4.9/2.7,x/NJR/3.9/0.0,
+      x/JZN/1.4/-1.2,x/ASR/2.3/-0.4,x/BAH/2.15/0.75,x/MKH/0.9/1.02,
+      x/MDN/0.6/2.3,x/HAL/1.5/3.5,x/QSM/2.6/3.0,x/RYD/3.3/1.7}{%
+    \node[gv] (\r) at (\px,\py) {\r};}
+  \foreach \c [count=\i] in {#2}{%
+    \ifcase\i\or\def\rg{TBK}\or\def\rg{JOF}\or\def\rg{NBR}\or\def\rg{EST}%
+      \or\def\rg{NJR}\or\def\rg{JZN}\or\def\rg{ASR}\or\def\rg{BAH}%
+      \or\def\rg{MKH}\or\def\rg{MDN}\or\def\rg{HAL}\or\def\rg{QSM}%
+      \or\def\rg{RYD}\fi
+    \node[gv,fill=map\c] at (\rg) {\rg};}
+  \foreach \a/\b in {ASR/BAH,ASR/JZN,ASR/MKH,ASR/NJR,ASR/RYD,BAH/MKH,
+      EST/NBR,EST/NJR,EST/RYD,HAL/JOF,HAL/MDN,HAL/NBR,HAL/QSM,HAL/TBK,
+      JOF/NBR,JOF/TBK,JZN/MKH,MDN/MKH,MDN/QSM,MDN/RYD,MDN/TBK,MKH/RYD,
+      NBR/QSM,NBR/RYD,NJR/RYD,QSM/RYD}
+    \draw[ge] (\a) -- (\b);
+  \end{tikzpicture}}
+
+% Marks for the backtracking table: a colour chip and its test result.
+\newcommand{\chip}[2]{\tikz[baseline=-0.65ex]\node[fill=map#1,draw=primary!60,
+  text=primary,font=\tiny\bfseries,minimum size=0.28cm,inner sep=0pt,
+  fill opacity=#2,text opacity=1]{#1};}
+\newcommand{\tv}[1]{\chip{#1}{1}\textcolor{success!60!black}{\faCheck}}
+\newcommand{\tx}[1]{\chip{#1}{0.30}\textcolor{danger}{\faTimes}}
+\newcommand{\tl}[1]{\chip{#1}{0.30}\textcolor{primary!45}{\faUndo}}
+
+% ---------------------------------------------------------------------
+% 4x4 board (same convention as L04): cell (column c, row r), rows
+% numbered 1..4 from the top, sits at (c-0.5, 4.5-r).
+% ---------------------------------------------------------------------
+\tikzset{qq/.style={font=\large,text=primary}}
+\newcommand{\qboard}[2][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[white] (0,0) rectangle (4,4);
+  \foreach \c in {0,...,3}{\foreach \r in {0,...,3}{
+     \pgfmathtruncatemacro{\sh}{mod(\c+\r,2)}
+     \ifnum\sh=1\relax \fill[secondary!14] (\c,\r) rectangle ++(1,1);\fi}}
+  #2
+  \draw[primary!30] (0,0) grid (4,4);
+  \draw[primary,thick] (0,0) rectangle (4,4);
+  \foreach \c in {1,...,4}
+    \node[font=\scriptsize,text=primary!70] at ({\c-0.5},-0.30) {$Q_{\c}$};
+  \node[font=\tiny\itshape,text=primary!55] at (2,-0.68) {one column per variable};
+  \foreach \r in {1,...,4}
+    \node[font=\scriptsize,text=primary!70] at (-0.28,{4.5-\r}) {\r};
+  \node[font=\tiny\itshape,text=primary!55,rotate=90] at (-0.66,2) {row = value};
+\end{tikzpicture}}
+\newcommand{\qn}[2]{\node[qq] at ({#1-0.5},{4.5-#2}) {\faChessQueen};}
+\newcommand{\qx}[2]{\node[font=\normalsize,text=primary!40] at
+  ({#1-0.5},{4.5-#2}) {\faTimes};}
+\newcommand{\qxnew}[2]{\node[font=\normalsize,text=danger] at
+  ({#1-0.5},{4.5-#2}) {\faTimes};}
+% Highlight the cell of the queen just placed (drawn under the queen).
+\newcommand{\qhl}[2]{\fill[success!35] ({#1-1},{4-#2}) rectangle ++(1,1);}
+% \hl<spec>{text}: yellow background on the listed overlays only; a white
+% box otherwise, so the pseudocode never shifts between steps (as in L05).
+\newcommand<>{\hl}[1]{\alt#2{\colorbox{warning!45}{#1}}{\colorbox{white}{#1}}}
+\newcommand{\qempty}[1]{\fill[danger!18] ({#1-1},0) rectangle ({#1},4);}
+
+% Domain cells for the forward-checking table.
+\newcommand{\dcell}[4]{\tikz[baseline=-0.65ex]\node[draw=#1,fill=#2,
+  text=#3,minimum size=0.40cm,inner sep=0pt,font=\scriptsize\bfseries]{#4};}
+\newcommand{\dV}[1]{\dcell{primary!60}{white}{primary}{#1}}        % available
+\newcommand{\dG}[1]{\dcell{primary!20}{primary!5}{primary!30}{#1}} % removed earlier
+\newcommand{\dN}[1]{\dcell{danger}{danger!15}{danger}{#1}}         % removed now
+\newcommand{\dA}[1]{\dcell{secondary}{secondary}{white}{#1}}       % assigned
+\newcommand{\dO}[1]{\dcell{primary!20}{white}{primary!25}{#1}}     % not chosen
+
+% ---------------------------------------------------------------------
+% Domain chips for the forward-checking grid (Part 4).
+% One chip = one VALUE of one domain, always in the order red, green,
+% blue, yellow, so a column of chips can be compared at a glance.
+%   \fcd{x}{y}{sR}{sG}{sB}{sY}   with each s in chpk / chpn / chpo:
+%   chpk = still available, chpn = removed at THIS step, chpo = removed
+%   at an earlier step.
+% ---------------------------------------------------------------------
+\tikzset{
+  chp/.style={draw=primary!55,minimum size=0.28cm,inner sep=0pt,
+              line width=0.4pt},
+  chpk/.style={chp},
+  chpn/.style={chp,draw=danger,line width=0.9pt,
+    path picture={%
+      \draw[danger,line width=0.8pt]
+        (path picture bounding box.south west) --
+        (path picture bounding box.north east);
+      \draw[danger,line width=0.8pt]
+        (path picture bounding box.north west) --
+        (path picture bounding box.south east);}},
+  chpo/.style={chp,draw=primary!25,fill opacity=0.16,
+    path picture={%
+      \draw[primary!35,line width=0.5pt]
+        (path picture bounding box.south west) --
+        (path picture bounding box.north east);
+      \draw[primary!35,line width=0.5pt]
+        (path picture bounding box.north west) --
+        (path picture bounding box.south east);}},
+}
+\newcommand{\fcd}[6]{%
+  \node[#3,fill=mapR] at ({#1-0.45},#2) {};
+  \node[#4,fill=mapG] at ({#1-0.15},#2) {};
+  \node[#5,fill=mapB] at ({#1+0.15},#2) {};
+  \node[#6,fill=mapY] at ({#1+0.45},#2) {};}
+
+
+\newcommand{\stepbadge}[2]{\tikz\node[fill=secondary,text=white,
+  rounded corners=2pt,font=\scriptsize\bfseries,inner sep=3pt]
+  {Step #1 of #2};}
+
+
+% Flowchart styles (the same visual grammar as L05).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  ffail/.style={fbase,rounded rectangle,fill=danger!12},
+  fnew/.style={draw=danger,very thick},
+  fprune/.style={fbase,rounded rectangle,fill=danger!20,draw=danger,
+    very thick},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 06 --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~6.1--6.5}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\vspace{-0.15cm}
+{\small In Lectures 03--05, search could only \textbf{test} and
+\textbf{expand} a state. Today a state is a set of \textbf{variables}, and the
+rules are \textbf{constraints} between them.\par}
+\vspace{0.12cm}
+
+\hspace{0.30cm}
+\begin{tikzpicture}[
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\small\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\scriptsize,text=primary!80,anchor=west},
+  gap/.style={font=\scriptsize\itshape,text=danger!85,anchor=west}]
+
+  \def\rowa{5.20}\def\rowb{3.90}\def\rowc{2.60}\def\rowd{1.30}\def\rowe{0.00}
+  \draw[secondary!45,line width=1.8pt] (0,\rowa) -- (0,\rowe);
+
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.42,\rowa) {Variables, domains and constraints};
+  \node[bdy] at (0.42,{\rowa-0.40}) {Inside the state: the map of
+    \textbf{Saudi Arabia} coloured with four colours.};
+  \node[gap] at (0.55,{\rowa-0.82}) {$\rightarrow$ many other problems have
+    the same shape:};
+
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.42,\rowb) {Problem formulation};
+  \node[bdy] at (0.42,{\rowb-0.40}) {A three-question recipe, applied to
+    \textbf{queens} and a \textbf{university timetable}.};
+  \node[gap] at (0.55,{\rowb-0.82}) {$\rightarrow$ how do we search for a
+    solution?};
+
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.42,\rowc) {Backtracking search};
+  \node[bdy] at (0.42,{\rowc-0.40}) {Assign \textbf{one variable at a time};
+    undo the last choice at a dead end.};
+  \node[gap] at (0.55,{\rowc-0.82}) {$\rightarrow$ correct, but it sees a dead
+    end too late:};
+
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.42,\rowd) {Constraint propagation};
+  \node[bdy] at (0.42,{\rowd-0.40}) {Forward checking and arc consistency
+    remove impossible values \textbf{before} we try them.};
+  \node[gap] at (0.55,{\rowd-0.82}) {$\rightarrow$ which variable and which
+    value should come first?};
+
+  \node[badge] at (0,\rowe) {5};
+  \node[ttl] at (0.42,\rowe) {Variable and value ordering};
+  \node[bdy] at (0.42,{\rowe-0.40}) {MRV, degree and LCV heuristics,
+    min-conflicts, and the structure of the problem.};
+\end{tikzpicture}
+
+\note{%
+In Lectures 03, 04 and 05, the search algorithm could not see the parts of a
+state. It could ask only two things: is this state a goal, and what are its
+successors? Today a state becomes a set of variables, each with a value, and
+the rules of the problem become constraints between the variables. We follow
+five steps. In Part 1 we define a constraint satisfaction problem, using one
+example for the whole lecture: colouring the map of Saudi Arabia, our own
+country, with four colours. In Part 2 we learn a three-question recipe for writing a problem as a CSP,
+and we apply it to the queens and to a university timetable; cryptarithmetic
+and Sudoku are in the appendix. In Part 3 we solve them with
+backtracking search, which assigns one variable at a time. It is correct, but
+it discovers a dead end too late. In Part 4, constraint propagation removes
+impossible values before we try them. In Part 5 we choose the variable and the
+value wisely, and we look at two other ideas: local search and the structure
+of the problem.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.06cm}
+\small
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{Formulate} a problem as a CSP: variables $X$, domains $D$ and
+constraints $C$, and \textbf{draw} its constraint graph.
+\item \textbf{Explain} why backtracking search has $d^n$ leaves instead of
+$n!\,d^n$.
+\item \textbf{Trace} backtracking search by hand and \textbf{implement} it
+in Python.
+\item \textbf{Apply} forward checking and AC-3 to reduce the domains, and
+detect a dead end early.
+\item \textbf{Choose} the next variable with MRV and degree, and the next
+value with LCV, and \textbf{justify} each choice.
+\item \textbf{Compare} backtracking with min-conflicts local search.
+\end{enumerate}
+
+\vspace{0.02cm}
+\begin{block}{Evidence of learning}
+\small Given a new map or puzzle, you can write $X$, $D$ and $C$, draw the
+graph, and show the domains after each assignment with forward checking and
+with AC-3.
+\end{block}
+
+\note{%
+Six outcomes. The first one is about modelling: you write the variables, the
+domains and the constraints, and you draw the constraint graph. Outcomes three
+and four are the core of the lecture. You will trace backtracking search, and
+you will apply forward checking and AC-3 by hand. These are step-by-step
+procedures, so we will trace them slowly on the map of Saudi Arabia and on
+four queens. Outcome five asks you to justify a choice: why this variable first, and
+why this value first. The evidence box describes the typical examination
+question. You receive a map or a puzzle that you have never seen. You write X,
+D and C, you draw the graph, and you show how the domains change after each
+assignment.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Variables, Domains and Constraints}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Atomic States and Factored States}
+
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[
+  pnl/.style={draw=primary!25,rounded corners=4pt,fill=primary!3,
+              minimum width=6.6cm,minimum height=3.6cm},
+  hdr/.style={font=\small\bfseries,text=primary},
+  sub/.style={font=\scriptsize,text=primary!75,align=center},
+  ask/.style={font=\scriptsize,text=primary,anchor=west}]
+
+  % ---- left panel: atomic state
+  \node[pnl] (L) at (0,0) {};
+  \node[hdr,anchor=north] at ($(L.north)+(0,-0.10)$)
+       {Lectures 03--05: an \textbf{atomic} state};
+  \node[draw=primary,fill=primary,text=white,minimum size=1.4cm,
+        rounded corners=3pt,font=\Large\bfseries] (box) at (-1.5,-0.05) {$s$};
+  \node[ask] at (-0.45,0.45) {\textsc{Is-Goal}$(s)$? \ yes / no};
+  \node[ask] at (-0.45,-0.05) {\textsc{Actions}$(s)$: the successors};
+  \node[ask,text=danger] at (-0.45,-0.55) {\textit{why} it failed? \ unknown};
+  \node[sub,anchor=south] at ($(L.south)+(0,0.12)$)
+       {The algorithm cannot see \textbf{inside} the state.};
+
+  % ---- right panel: factored state
+  \node[pnl] (R) at (7.0,0) {};
+  \node[hdr,anchor=north] at ($(R.north)+(0,-0.10)$)
+       {Lecture 06: a \textbf{factored} state};
+  \foreach \v/\c [count=\i from 0] in {MKH/mapR,MDN/mapR,RYD/white,
+      QSM/white,HAL/white,TBK/white,\ldots/white}
+    \node[draw=primary,fill=\c,minimum width=0.78cm,minimum height=0.62cm,
+          font=\tiny\bfseries,text=primary,inner sep=0pt]
+          (v\i) at ({5.0+\i*0.66},0.05) {\v};
+  \draw[danger,very thick,<->,>=Stealth] (v0.north) to[bend left=50]
+       node[above,font=\scriptsize,text=danger] {MKH $\neq$ MDN is broken}
+       (v1.north);
+  \node[sub,anchor=south] at ($(R.south)+(0,0.12)$)
+       {We see \textbf{which} variables break \textbf{which} rule.};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Atomic state (Lectures 03--05)}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
+\item One closed unit, with \textbf{no visible parts}.
+\item We may only \textbf{test} it and \textbf{expand} it.
+\item A wrong state says \textbf{nothing} about \emph{why}.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}{Factored state (Lecture 06)}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
+\item A \textbf{list of variables}, each holding a value.
+\item We see \textbf{which} variables break \textbf{which} rule.
+\item A broken partial state is rejected \textbf{at once}, with all its
+      completions.
+\end{itemize}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us start from what we know. In Lectures 03 to 05 the search algorithm
+treated a state as one unit with no visible parts. Look at the left panel. The algorithm could
+ask whether the state is a goal, and it could ask for the successors. But when
+a state was wrong, it could not ask why. This is called an atomic
+representation: the state has no internal structure that the algorithm can
+read. Now look at the right panel. The state is split into variables, one per
+region of the map of Saudi Arabia. Makkah and Madinah are both red, and they
+share a border. The algorithm can see exactly which rule is broken. So here is
+the question. If Makkah and Madinah are both red, how many ways are there to
+finish this assignment? [pause] It does not matter. Every completion is wrong,
+so we can reject all of them at once. This is called a factored
+representation, and it is the idea of today's lecture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition of a Constraint Satisfaction Problem}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{The three components}
+\small
+\textbf{Variables}, written $X=\{X_1,\dots,X_n\}$: the unknowns we must
+decide.\\[2pt]
+\textbf{Domains}, written $D=\{D_1,\dots,D_n\}$: the set of values each
+variable is allowed to take.\\[2pt]
+\textbf{Constraints}, written $C$: the rules saying which \emph{combinations}
+of values are allowed.
+\end{block}
+
+\begin{block}{Every constraint has two parts}
+\small \textbf{Scope}: \emph{which} variables the rule involves.
+\textbf{Relation}: \emph{which} values they may take together.\\[2pt]
+{\scriptsize Example --- scope (RYD, QSM), relation RYD $\neq$ QSM: Riyadh
+and Qassim must take different colours.\par}
+\end{block}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\toprule
+\textbf{Term} & \textbf{Meaning} \\
+\midrule
+assignment & values given to \textbf{some} or all variables \\
+consistent & breaks \textbf{no} constraint \\
+complete & \textbf{every} variable has a value \\
+partial & \textbf{some} variables have no value yet \\
+\rowcolor{success!16}
+\textbf{solution} & complete \textbf{and} consistent \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{alertblock}{Partial assignments during search}
+\small Variables may stay \textbf{unassigned}. A partial assignment is
+normal, not an error.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the definition. A constraint satisfaction problem, or CSP, has three
+components. X is the set of variables. D is the set of domains: each variable
+has its own set of allowed values. C is the set of constraints. A constraint
+has two parts. Its scope is the list of variables it involves. Its relation
+says which values those variables may take together. For example, the scope
+Riyadh and Qassim, with the relation Riyadh different from Qassim. Now the
+vocabulary on the right, because we will use it all the time. An assignment
+gives values to some or all of the variables. It is consistent when it breaks
+no constraint. It is complete when every variable has a value. So what is a
+solution? [pause] A solution is an assignment that is complete and consistent
+at the same time. And notice the red box. During the search, many variables
+have no value yet. A partial assignment is normal. It is how the search
+works.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Counts: tmp/csp_data.py, section 1.
+\begin{frame}{Running Example: Map Colouring of Saudi Arabia}
+
+\vspace{-0.08cm}
+{\small\textbf{Objective:} give each region one of four colours, so that two
+regions sharing a border never get the same colour.\par}
+\vspace{0.06cm}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\ksamap[0.74]{e,e,e,e,e,e,e,e,e,e,e,e,e}{none}
+
+{\scriptsize The 13 administrative regions, still uncoloured.\par}
+
+\vspace{0.12cm}
+{\scriptsize $4^{13}=$ \textbf{67\,108\,864} complete assignments,\\
+of which only \textbf{7\,008} are solutions.\par}
+
+{\tiny Borders: OpenStreetMap, via geoBoundaries (ADM1).\par}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Variables ($X$): 13 regions}
+\scriptsize TBK Tabuk, JOF Al-Jawf, NBR Northern Borders, EST Eastern,
+NJR Najran, JZN Jazan, ASR Asir, BAH Al-Bahah, MKH Makkah, MDN Madinah,
+HAL Hail, QSM Qassim, RYD Riyadh
+\end{block}
+
+\begin{block}{Domains ($D$): 4 colours each}
+\scriptsize $\{\textcolor{mapR}{\textbf{red}},\
+\textcolor{mapG}{\textbf{green}},\ \textcolor{mapB}{\textbf{blue}},\
+\textcolor{mapY!80!black}{\textbf{yellow}}\}$ --- the same set for every
+region.
+\end{block}
+
+\begin{block}{Constraints ($C$): 26 borders}
+\scriptsize One constraint per border, each meaning \emph{different
+colours}: RYD$\neq$QSM, \ RYD$\neq$MKH, \ MKH$\neq$MDN, \ HAL$\neq$TBK,
+\ldots
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+This example carries the whole lecture: the map of our own country. The
+objective is written at the top. Give every region one colour, and make sure
+that two regions sharing a border never get the same colour. Saudi Arabia has
+thirteen administrative regions. Now read the three cards on the right,
+because they are the three components of the definition. The variables are
+the thirteen regions, one variable per region. We write each one with a short
+code: R Y D for Riyadh, M K H for Makkah, M D N for Madinah, Q S M for
+Qassim, and so on. The domain of every region is the same: four colours, red,
+green, blue and yellow. The constraints are the borders. We computed the
+borders from the open map data of OpenStreetMap: there are twenty-six, so
+there are twenty-six constraints, all of the same form, this region is
+different from that region. How big is the problem? With four colours and
+thirteen regions, there are four to the power thirteen complete assignments:
+more than sixty-seven million. How many of them are solutions? [pause] Seven
+thousand and eight. Search must find one of them without trying sixty-seven
+million.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Degrees and one solution: tmp/csp_data.py, section 1.
+\begin{frame}{The Constraint Graph}
+
+\vspace{-0.10cm}
+{\small\textbf{Definition:} a picture of the CSP --- one \textbf{node} per
+variable, one \textbf{edge} per constraint between two variables.\par}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+{\scriptsize\textbf{The map}\par}
+\vspace{0.05cm}
+\ksamap[0.68]{R,G,R,G,R,R,G,R,B,G,Y,B,Y}{none}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+{\scriptsize\textbf{Its constraint graph}\par}
+\vspace{0.05cm}
+\ksagraph[0.55]{R,G,R,G,R,R,G,R,B,G,Y,B,Y}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Nodes and edges}
+\scriptsize A node is a region. An edge means \emph{these two regions share a
+border}, so their colours must differ.
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{exampleblock}{How to check a solution}
+\scriptsize An assignment is a solution when \textbf{no edge} joins two nodes
+of the same colour --- as above.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{alertblock}{RYD: the most edges}
+\scriptsize RYD has \textbf{7} edges, more than any other region: the
+\textbf{most constrained} variable. Used in Part 5.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+We can draw any CSP whose constraints involve two variables as a graph. Each
+variable is a node, and each constraint between two variables is an edge. On
+the right is the constraint graph of the map on the left. Follow one border:
+Makkah touches Madinah on the map, so the graph has an edge between M K H and
+M D N. The colours show one of the seven thousand solutions, and the middle
+card tells you how to check it in one look: no edge joins two nodes of the
+same colour. The third card gives the fact that will matter in Part five.
+Riyadh has seven edges, more than any other region. It is the region with the
+most constraints, and the next slide shows why it needs a fourth colour.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why the Saudi Map Needs Four Colours}
+
+\vspace{-0.10cm}
+{\scriptsize\textbf{Question:} many maps need only 3 colours. Why does this
+one need a \textbf{4th}? The answer is the shape of the graph around
+Riyadh.\par}
+
+\begin{columns}[T]
+\begin{column}{0.30\textwidth}
+\centering
+{\scriptsize\textbf{Step 1.} RYD is surrounded by a \textbf{ring} of its 7
+neighbours.\par}
+\vspace{0.08cm}
+\begin{tikzpicture}[scale=0.66,every node/.style={transform shape}]
+  \node[gv] (RYD) at (0,0) {RYD};
+  \foreach \r [count=\i from 0] in {MDN,MKH,ASR,NJR,EST,NBR,QSM}
+    \node[gv] (\r) at ({110-\i*360/7}:1.75) {\r};
+  \foreach \a/\b in {MDN/MKH,MKH/ASR,ASR/NJR,NJR/EST,EST/NBR,NBR/QSM,QSM/MDN}
+    \draw[ge,secondary,very thick] (\a) -- (\b);
+  \foreach \r in {MDN,MKH,ASR,NJR,EST,NBR,QSM} \draw[ge] (RYD) -- (\r);
+\end{tikzpicture}
+
+{\scriptsize\vspace{0.04cm} Each ring region borders the \textbf{next}; the
+last borders the first.\par}
+\end{column}
+\begin{column}{0.30\textwidth}
+\centering
+{\scriptsize\textbf{Step 2.} Walk round the ring with \textbf{2} colours ---
+it fails.\par}
+\vspace{0.08cm}
+\begin{tikzpicture}[scale=0.66,every node/.style={transform shape}]
+  \node[gv] (RYD) at (0,0) {RYD};
+  \foreach \r/\c [count=\i from 0] in {MDN/mapR,MKH/mapG,ASR/mapR,NJR/mapG,
+      EST/mapR,NBR/mapG,QSM/mapR}
+    \node[gv,fill=\c] (\r) at ({110-\i*360/7}:1.75) {\r};
+  \foreach \a/\b in {MDN/MKH,MKH/ASR,ASR/NJR,NJR/EST,EST/NBR,NBR/QSM}
+    \draw[ge,secondary,very thick] (\a) -- (\b);
+  \draw[danger,very thick] (QSM) -- (MDN);
+  \node[fill=white,inner sep=0.5pt,font=\small,text=danger]
+       at ($(QSM)!0.5!(MDN)$) {\faTimes};
+  \node[font=\tiny\bfseries,text=danger,anchor=south]
+       at ($(QSM)!0.5!(MDN)+(0,0.22)$) {both red};
+\end{tikzpicture}
+
+{\scriptsize\vspace{0.04cm} 7 is \textbf{odd}, so 2 colours cannot alternate
+all the way round: QSM and MDN clash.\par}
+\end{column}
+\begin{column}{0.30\textwidth}
+\centering
+{\scriptsize\textbf{Step 3.} The ring takes \textbf{3} colours; RYD then
+needs a \textbf{4th}.\par}
+\vspace{0.08cm}
+\begin{tikzpicture}[scale=0.66,every node/.style={transform shape}]
+  \node[gv,fill=mapY] (RYD) at (0,0) {RYD};
+  \foreach \r/\c [count=\i from 0] in {MDN/mapR,MKH/mapG,ASR/mapR,NJR/mapG,
+      EST/mapR,NBR/mapG,QSM/mapB}
+    \node[gv,fill=\c] (\r) at ({110-\i*360/7}:1.75) {\r};
+  \foreach \a/\b in {MDN/MKH,MKH/ASR,ASR/NJR,NJR/EST,EST/NBR,NBR/QSM,QSM/MDN}
+    \draw[ge,secondary,very thick] (\a) -- (\b);
+  \foreach \r in {MDN,MKH,ASR,NJR,EST,NBR,QSM} \draw[ge] (RYD) -- (\r);
+\end{tikzpicture}
+
+{\scriptsize\vspace{0.04cm} RYD borders \textbf{all 7}, which already use
+red, green and blue. Only a 4th colour is left.\par}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Rule for a ring of regions}
+\scriptsize A ring with an \textbf{even} number of nodes needs 2 colours; a
+ring with an \textbf{odd} number needs 3.
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{alertblock}{With 3 colours: no solution}
+\scriptsize With only 3 colours this map has \textbf{no solution}. Part 3
+shows backtracking proving it.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Why does this map need four colours and not three? The answer is the shape of
+the graph around Riyadh, and we build it in three steps. Step one: cut out
+Riyadh and its seven neighbours. The seven neighbours form a ring: Madinah
+borders Makkah, Makkah borders Asir, Asir borders Najran, Najran borders the
+Eastern Province, the Eastern Province borders the Northern Borders, the
+Northern Borders border Qassim, and Qassim borders Madinah again, closing the
+ring. Step two: try to walk round the ring with only two colours, red and
+green, alternating. Red, green, red, green, red, green, red. Now the last
+region, Qassim, is red, and it touches Madinah, which is also red. Why did it
+fail? [pause] Because seven is an odd number, so two colours cannot alternate
+all the way round. Step three: give Qassim a third colour, blue. The ring is
+now correct with three colours. But Riyadh borders all seven of them, and all
+three colours appear in the ring. So Riyadh must take a fourth colour,
+yellow. That is the whole reason. And notice the consequence on the right:
+with only three colours, this map has no solution. In Part three we will see
+backtracking prove exactly that.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Advantages of the Factored View}
+
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\centering
+\ksamap[0.72]{e,e,e,e,e,e,e,e,R,R,e,e,e}{none}
+
+\vspace{0.02cm}
+{\scriptsize MKH $=$ red and MDN $=$ red. They share a border, so this
+partial assignment is \textbf{already broken}. The other 11 regions have no
+colour yet.\par}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{alertblock}{1. One check rejects millions of states}
+\scriptsize The 11 free regions can be coloured in
+$4^{11}=\mathbf{4\,194\,304}$ ways. All of them keep the broken border, so
+all of them are wrong. One test rejects them all, \textbf{without generating
+any of them}.
+\end{alertblock}
+
+\begin{exampleblock}{2. One algorithm solves many problems}
+\scriptsize The solver reads only the \textbf{variables}, their
+\textbf{domains} and the \textbf{constraints}. Nothing in it mentions maps,
+so the \textbf{same code} colours a map, places queens, or builds a
+timetable.
+\end{exampleblock}
+
+\begin{block}{3. The answer is the assignment, not the path}
+\scriptsize Only the \textbf{final} set of values matters. The order of the
+assignments is not part of the answer, and there is no path cost.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Why is the factored view better? There are three advantages, and each card
+states one of them. Look at the map first. Makkah is red and Madinah is red,
+and they share a border. Eleven regions are still white. Advantage one. How
+many ways are there to colour those eleven regions? Four to the power eleven:
+more than four million. Every single one of them is wrong, because the broken
+border stays broken. With an atomic state, search would generate many of these
+states and test each one. With a factored state, one check rejects all four
+million at once. Advantage two is generality. The solver reads only the three
+components: the variables, their domains and the constraints. Nothing in the
+code mentions a map or a colour. So the same program colours a map, places
+queens, or builds a timetable. Advantage three connects to Lecture 04. In a
+constraint satisfaction problem, the answer is the final assignment. The
+order in which we assigned the variables is not part of the answer, and there
+is no path cost. Keep this in mind. It will make the search tree much smaller
+in Part 3.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Problem Formulation}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Types of Constraints and Domains}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}p{3.95cm}@{}}
+\toprule
+\textbf{Constraint} & \textbf{Example} \\
+\midrule
+\textbf{unary} & one variable: RYD $\neq$ green \\
+\textbf{binary} & two variables: RYD $\neq$ QSM \\
+\textbf{global} & any number: $\textsc{Alldiff}(A,B,C)$ \\
+\textbf{preference} & soft: Prof.\ X prefers mornings \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{block}{Global constraint}
+\small $\textsc{Alldiff}(A,B,C)$ means $A\neq B$, $A\neq C$, $B\neq C$. One
+rule replaces many binary ones.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}p{3.75cm}@{}}
+\toprule
+\textbf{Domain} & \textbf{Example} \\
+\midrule
+finite & colours; rows of a board \\
+infinite & integers: a start day \\
+continuous & real numbers: a time in hours \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{alertblock}{Scope of this lecture}
+\small Finite domains and \textbf{hard} constraints. Preferences turn a CSP
+into an optimization problem (AIMA \S6.1).
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we model new problems, let us name the kinds of constraints. A unary
+constraint involves one variable, for example: Riyadh is not green. A binary
+constraint involves two variables, like every border on our map. A global
+constraint involves any number of variables. The most common is Alldiff: all
+the listed variables take different values. Alldiff of A, B and C replaces
+three binary constraints. A preference, or soft constraint, says what is
+better, not what is allowed: a professor prefers morning classes. Domains also
+come in kinds. A finite domain, such as four colours. An infinite domain, such
+as the integers. A continuous domain, such as real numbers. In this lecture we
+stay with finite domains and hard constraints. Why exclude preferences?
+[pause] Because with preferences we do not only want a solution. We want the
+best solution, and that is an optimization problem.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How to Formulate a Problem as a CSP}
+
+\vspace{-0.10cm}
+{\scriptsize\textbf{A fixed, three-question recipe.} Use it for every
+problem, and in the examination.\par}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Question 1 --- What must I decide?}
+\scriptsize Each separate decision is one \textbf{variable}. Write ``$X_i =
+\ldots$'' in words, then list them.
+\end{block}
+
+\begin{block}{Question 2 --- What may each decision be?}
+\scriptsize The values allowed for that variable \emph{taken alone} are its
+\textbf{domain}. Write $D(X_i)=\{\ldots\}$.
+\end{block}
+
+\begin{block}{Question 3 --- What is forbidden?}
+\scriptsize Each rule linking two or more variables is one
+\textbf{constraint}. Write its scope, then its relation.
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}{The recipe applied to the map}
+\scriptsize
+\textbf{1. Decide:} the colour of each region.\\
+$\Rightarrow$ 13 variables, one per region.\\[3pt]
+\textbf{2. Allowed values:} any of the 4 colours.\\
+$\Rightarrow$ $D(\text{RYD})=\{$red, green, blue, yellow$\}$.\\[3pt]
+\textbf{3. Forbidden combinations:} two regions that share a border having
+the same colour.\\
+$\Rightarrow$ 26 constraints, e.g.\ RYD $\neq$ QSM.
+\end{exampleblock}
+
+\begin{alertblock}{Common mistake}
+\scriptsize A rule linking \textbf{two} variables is a \textbf{constraint},
+never a domain. RYD $\neq$ QSM belongs in $C$; ``RYD is never green'' touches
+one variable, so it shrinks $D(\text{RYD})$.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we model new problems, here is a recipe with three questions. Use it
+every time, and use it in the examination. Question one: what must I decide?
+Every separate decision becomes one variable. For the map, we must decide the
+colour of each region, so we get thirteen variables. Question two: what may
+each decision be, taken alone? That set of values is the domain of the
+variable. For the map, any of the four colours, so each domain has four
+values. Question three: which combinations are forbidden? Every rule that
+links two or more variables becomes a constraint, and you write it in two
+parts, the scope and the relation. For the map, two regions that share a
+border may not have the same colour, which gives twenty-six constraints. Now
+read the red box, because this is the mistake students make most often. A rule
+that links two variables is always a constraint, never a domain. Riyadh
+different from Qassim links two variables, so it belongs in C. But Riyadh is
+never green involves one variable only, so it simply removes a value from the
+domain of Riyadh.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Formulation Example 1: The $n$-Queens Problem}
+
+\vspace{-0.10cm}
+{\scriptsize\textbf{Objective:} place $n$ queens on an $n\times n$ board so
+that no two attack each other --- no two share a \textbf{row}, a
+\textbf{column} or a \textbf{diagonal}.\par}
+\vspace{0.06cm}
+
+\begin{columns}[T]
+\begin{column}{0.30\textwidth}
+\centering
+\qboard[0.50]{\qn{1}{2}\qn{2}{4}\qn{3}{1}\qn{4}{3}}
+
+\vspace{0.04cm}
+{\scriptsize A solution for $n=4$:\\
+$(Q_1,Q_2,Q_3,Q_4)=(2,4,1,3)$\par}
+
+\vspace{0.10cm}
+\begin{alertblock}{A worse model}
+\scriptsize One variable per \textbf{square}, $X_{ij}\in\{0,1\}$: $n^2$
+variables plus a rule ``exactly $n$ ones''. For $n=4$: $2^{16}=65\,536$
+assignments, against $4^4=256$ here.
+\end{alertblock}
+\end{column}
+\begin{column}{0.66\textwidth}
+\begin{block}{Variables ($X$): $n$, one per column}
+\scriptsize $Q_i$ = \emph{the row of the queen in column $i$}, for
+$i=1,\dots,n$. One queen per column is then \textbf{built into the model}
+and can never be broken.
+\end{block}
+
+\begin{block}{Domains ($D$): the $n$ rows}
+\scriptsize $D(Q_i)=\{1,2,\dots,n\}$ --- the row the queen may occupy.
+\end{block}
+
+\begin{block}{Constraints ($C$): for every pair of columns $i\neq j$}
+\scriptsize
+$Q_i\neq Q_j$ \hfill \emph{not in the same row}\\
+$|Q_i-Q_j|\neq|i-j|$ \hfill \emph{not on the same diagonal}
+\end{block}
+\end{column}
+\end{columns}
+
+{\centering\scriptsize Same problem, two models, very different search
+spaces: \textbf{choosing the variables is a design decision}.\par}
+
+\note{%
+You know this problem from Lecture 04, and now we formulate it with the
+three questions of the recipe. The objective is at the top: place n queens
+so that no two attack each other. Question one, what must we decide? We
+decide where each queen goes. The good answer is one variable per column: Q
+i is the row number of the queen standing in column i. Notice what this
+choice gives us for free. One queen per column is built into the model, so
+that rule can never be broken. Question two, what may each decision be? The
+queen may stand on any of the n rows, so the domain of Q i is one to n.
+Question three, which combinations are forbidden? For every pair of columns i
+and j, two rules. Q i different from Q j means the two queens are not in the
+same row. And the absolute difference of the rows different from the absolute
+difference of the columns means they are not on the same diagonal. Now
+compare with a worse choice, in the red card: one variable per square, zero
+or one. That gives n squared variables and a complicated rule, and for four
+queens sixty-five thousand complete assignments instead of two hundred
+fifty-six. Choosing the variables is a design decision, and it decides the
+size of the search.%
+}
+
+\end{frame}
+
+
+
+%---------------------------------------------------------------------
+\begin{frame}{Formulation Example 2: The University Timetable}
+
+\vspace{-0.10cm}
+{\scriptsize\textbf{Objective:} give every course section one room and one
+time slot, with no teacher or room used twice, and every room large
+enough.\par}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.78,every node/.style={transform shape},
+  cell/.style={draw=primary!35,minimum width=1.55cm,minimum height=0.95cm},
+  hd/.style={font=\scriptsize\bfseries,text=primary},
+  crs/.style={rounded corners=2pt,thick,minimum width=1.38cm,
+    minimum height=0.78cm,align=center,font=\tiny,inner sep=1pt},
+  crsW/.style={crs,draw=warning!70!black,fill=warning!25},
+  crsS/.style={crs,draw=secondary!70!black,fill=secondary!25},
+  crsG/.style={crs,draw=success!70!black,fill=success!25},
+  bad/.style={font=\tiny,text=primary,anchor=west,align=left}]
+  \foreach \t [count=\i from 0] in {Sun 9:00,Sun 11:00,Mon 9:00,Thu 13:00}
+    \node[hd] at ({\i*1.55},0.72) {\t};
+  \node[hd,anchor=east,align=right] at (-0.85,0) {A101\\[-2pt]
+    \normalfont\tiny 120 seats};
+  \node[hd,anchor=east,align=right] at (-0.85,-0.95) {B204\\[-2pt]
+    \normalfont\tiny 40 seats};
+  \foreach \i in {0,...,3}{\node[cell] at ({\i*1.55},0) {};
+    \node[cell] at ({\i*1.55},-0.95) {};}
+  \filldraw[fill=primary!12,draw=primary!35] (3.875,0.475) rectangle
+    (5.425,-1.425);
+  \node[font=\tiny,text=primary!75,align=center] at (4.65,-0.48)
+    {Dr.\ B\\not available};
+  \node[crsW] at (0,0)      {\textbf{MATH101}\\Dr.\ B, 110 st.};
+  \node[crsS] at (1.55,0) {\textbf{CS101-A}\\Dr.\ A};
+  \node[crsS] at (0,-0.95) {\textbf{CS101-B}\\Dr.\ A};
+  \node[crsW] at (3.10,0)   {\textbf{PHYS101}\\Dr.\ B};
+  \node[crsG] at (3.10,-0.95) {\textbf{CS201}\\Dr.\ C};
+  \node[font=\scriptsize\bfseries,text=danger,anchor=west] at (-1.75,-1.80)
+    {Three moves that break a constraint};
+  \foreach \y/\m/\why [count=\k] in {
+      -2.18/{CS101-B $\rightarrow$ Sun 11}/{\textit{binary:} Dr.\ A would
+         teach 2 sections at once},
+      -2.56/{MATH101 $\rightarrow$ B204}/{\textit{unary:} 110 students,
+         only 40 seats},
+      -2.94/{PHYS101 $\rightarrow$ Thu 13}/{\textit{unary:} Dr.\ B is not
+         available}}{
+    \node[text=danger,font=\scriptsize] at (-1.55,\y) {\faTimes};
+    \node[bad] at (-1.35,\y) {\textbf{\m}};
+    \node[bad,text=primary!75] at (1.70,\y) {\why};}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.41\textwidth}
+\begin{block}{Variables ($X$)}
+\scriptsize \textbf{One per course section} --- here 5, one per coloured
+card.
+\end{block}
+
+\begin{block}{Domains ($D$)}
+\scriptsize \textbf{One grid cell} (room, slot): $2\times4=8$ values each.
+\end{block}
+
+\begin{alertblock}{Constraints ($C$)}
+\scriptsize \textbf{Binary} (link 2 sections): same teacher $\Rightarrow$
+different slots; no 2 sections in one cell.\\[2pt]
+\textbf{Unary} (1 section): room large enough; teacher available.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now a real problem, close to you: the university timetable. We apply the same
+three questions. Question one, what must we decide? For every course section
+we must decide where and when it is taught. So one variable per course
+section. In this small grid there are five variables, and each coloured card
+is one of them. Question two, what may each decision be? A value is one cell
+of the grid: a room together with a time slot. Two rooms times four time
+slots gives eight possible values, so the domain of each section has eight
+values. Question three, what is forbidden? Read the red card and the three
+rejected moves under the grid. Moving C S one hundred one, section B, to
+Sunday eleven would put Doctor A in two rooms at the same time. That rule
+links two sections, so it is a binary constraint. Moving mathematics into
+room B two hundred four would put one hundred ten students in forty seats.
+How many variables does this rule involve? [pause] Only one, the mathematics
+section, so it is a unary constraint, and it simply removes values from that
+section's domain. The same holds for the grey column: Doctor B is not
+available on Thursday afternoon. And because one cell holds one class, the
+grid itself enforces the no-clash rule. The same shape appears in exam halls,
+hospital shifts, and aircraft at airport gates.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{The Three Components in Python}
+
+\vspace{-0.12cm}
+{\scriptsize The definition becomes three Python objects, one per component
+(\texttt{code/saudi\_csp.py}).\par}
+\vspace{-0.12cm}
+
+\begin{columns}[T]
+\begin{column}{0.62\textwidth}
+\pyfile[listing options={style=darkpyt,firstline=3,lastline=23},top=0pt,bottom=0pt]{code/saudi_csp.py}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{\texttt{VARIABLES} is $X$}
+\scriptsize A list of the 13 regions, in the order the search will assign
+them.
+\end{block}
+
+\begin{block}{\texttt{DOMAINS} is $D$}
+\scriptsize \texttt{region $\rightarrow$ list of colours}. Every region
+starts with the same four.
+\end{block}
+
+\begin{block}{\texttt{BORDERS} is $C$}
+\scriptsize The 26 pairs, each one constraint: \emph{different colours}.
+\texttt{NEIGHBORS} is only a convenience built from it --- for each region,
+the regions on the other side of its borders.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Let us write the map for the computer, keeping the three components visible.
+The code has three parts, and the three cards on the right name them.
+VARIABLES is the list X: the thirteen regions, written in the order in which
+the search will assign them. DOMAINS is D: a dictionary from a region to the
+list of colours it may take, and every region starts with the same four.
+NEIGHBORS is C: a dictionary from a region to the regions it shares a border
+with. Every pair listed there is one constraint, and every constraint says
+the same thing, these two regions take different colours. Notice that each
+border appears twice, once on each side, so the twenty-six borders give
+fifty-two entries in total. Nothing else is needed to describe the problem.
+The next slide shows the only function the search algorithm will ask for.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{Testing a Constraint in Python}
+
+\vspace{-0.12cm}
+{\scriptsize One function answers the only question search ever asks:
+\emph{may this variable take this value, given what is assigned so
+far?}\par}
+\vspace{-0.12cm}
+
+\begin{columns}[T]
+\begin{column}{0.57\textwidth}
+\pyfile[listing options={style=darkpyt,firstline=25,lastline=39},top=0pt,bottom=0pt]{code/saudi_csp.py}
+
+\vspace{-0.16cm}
+\begin{shells}[listing options={style=darkterm,basicstyle=\ttfamily\fontsize{5}{6}\selectfont\color{termfg}}]
+assignment: {'MKH': 'red', 'QSM': 'green'}
+RYD = red  ? False
+RYD = blue ? True
+TBK = red  ? True
+\end{shells}
+\end{column}
+\begin{column}{0.39\textwidth}
+\begin{block}{What an assignment is}
+\scriptsize A dictionary \texttt{region $\rightarrow$ colour}. Here 2 of 13
+regions have one; the other 11 are \textbf{unassigned}, so they are absent
+from it.
+\end{block}
+
+\begin{exampleblock}{What \texttt{consistent} checks}
+\scriptsize Only the \textbf{neighbours}, and only those that
+\textbf{already have} a colour.
+\end{exampleblock}
+
+\begin{alertblock}{Reading the output}
+\scriptsize RYD borders MKH (red) $\Rightarrow$ red fails, blue passes. TBK
+borders neither MKH nor QSM $\Rightarrow$ red passes.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now the only function the search algorithm needs. First, read the two comment
+lines. An assignment is a Python dictionary that maps a region to its colour,
+and it may be partial. A region with no colour yet is simply not a key of the
+dictionary. That is how we represent ``unassigned''. The function consistent
+takes a region, a colour and the current assignment, and answers one
+question: would giving this colour to this region break a constraint? It
+walks over the neighbours of that region. If a neighbour already has that
+colour, it answers False. Otherwise, True. Notice what it does not do. It
+does not look at regions that are not neighbours, and it does not look at
+neighbours that have no colour yet. Read the output. The assignment gives red
+to Makkah and green to Qassim, two regions out of thirteen. Riyadh equals red
+is False, because Riyadh borders Makkah and Makkah is red. Riyadh equals blue
+is True. And Tabuk equals red is True, because Tabuk borders neither Makkah
+nor Qassim.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Backtracking Search}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Backtracking Search}
+
+\vspace{-0.10cm}
+{\scriptsize\textbf{Objective:} find \emph{one} complete and consistent
+assignment --- or report that none exists.\par}
+\vspace{0.04cm}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Backtracking search}
+\scriptsize \textbf{Depth-first search over partial assignments.} It gives a
+value to \textbf{one variable at a time}; the moment a value breaks a
+constraint it \textbf{undoes} it and tries the next one.
+\end{block}
+
+\begin{exampleblock}{The four steps, repeated}
+\scriptsize
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\topsep}{0pt}
+\item Choose a variable with \textbf{no value} yet.
+\item Try a value from its domain.
+\item If it breaks \textbf{no} constraint, keep it and go one level deeper
+      (step 1 again).
+\item If \textbf{no} value works, \textbf{backtrack}: undo the
+      \emph{previous} variable and try its next value.
+\end{enumerate}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+{\scriptsize\textbf{A tiny example:} 3 variables, all different, only
+\textbf{2} colours available.\par}
+\vspace{0.04cm}
+
+\begin{columns}[c]
+\begin{column}{0.30\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.60,every node/.style={transform shape}]
+  \node[gv] (A) at (0.9,1.5) {A};
+  \node[gv] (B) at (0,0) {B};
+  \node[gv] (C) at (1.8,0) {C};
+  \foreach \a/\b in {A/B,A/C,B/C} \draw[ge] (\a) -- (\b);
+  \foreach \n in {A,B,C}
+    \node[font=\tiny,text=primary,below=1pt of \n] {\{R,B\}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.66\textwidth}
+{\ttfamily\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lll@{}}
+A = R & \textcolor{success!60!black}{\faCheck} & \\
+\hspace{1.4em}B = R & \textcolor{danger}{\faTimes} & \rmfamily\tiny clashes with A\\
+\hspace{1.4em}B = B & \textcolor{success!60!black}{\faCheck} & \\
+\hspace{2.8em}C = R & \textcolor{danger}{\faTimes} & \rmfamily\tiny clashes with A\\
+\hspace{2.8em}C = B & \textcolor{danger}{\faTimes} & \rmfamily\tiny clashes with B\\
+\multicolumn{3}{@{}l@{}}{\hspace{1.4em}\textcolor{secondary}{\faUndo\ undo C:
+  no value left}}\\
+\multicolumn{3}{@{}l@{}}{\textcolor{secondary}{\faUndo\ undo B: no other
+  value}}\\
+A = B & & \rmfamily\tiny the same happens\\
+\end{tabular}\par}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\centering\scriptsize\textcolor{danger}{\textbf{Every branch fails: this
+problem has no solution.}}\par}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\scriptsize\textbf{How it differs from plain depth-first search:} it checks
+the constraints \textbf{while building} the assignment, so a wrong branch is
+cut at once instead of being completed and only then tested.\par}
+
+\note{%
+Before we analyse anything, here is the definition. Backtracking search is
+depth-first search over partial assignments. It gives a value to one variable
+at a time, and the moment a value breaks a constraint it undoes that value
+and tries the next one. The objective is written at the top: find one
+complete and consistent assignment, or report that none exists. Read the four
+steps, because the whole lecture repeats them. Step one: choose a variable
+that has no value yet. Step two: try a value from its domain. Step three: if
+that value breaks no constraint with the values already given, keep it and go
+one level deeper. Step four: if no value works, backtrack, which means undo
+the value of the previous variable and try its next value. Now the small
+example on the right. Three variables, A, B and C. Every pair must differ,
+and there are only two colours, red and blue. Follow the trace. A takes red.
+B cannot take red, because it clashes with A, so B takes blue. Now C. Red
+clashes with A, blue clashes with B. So C has no value, and we backtrack to
+B, which has no other value either, so we backtrack to A and try blue.
+Exactly the same thing happens. So the search proves that this problem has no
+solution. And notice the red card: this is the difference from plain
+depth-first search. Backtracking checks the constraints while it builds the
+assignment, so a branch that is already wrong is cut at once, instead of
+being completed and only then tested.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Counts: tmp/csp_data.py, section 1.
+\begin{frame}{A CSP Written as a Search Problem}
+
+\vspace{-0.12cm}
+{\scriptsize\textbf{Objective:} reuse the vocabulary of Lecture 03 --- state,
+action, goal test --- and see why the \emph{naive} tree is far too
+large.\par}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.65cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+\textbf{Lecture 03} & \textbf{In a CSP} \\
+\midrule
+state & a \textbf{partial} assignment \\
+initial state & the empty assignment $\{\}$ \\
+action & give a value to \textbf{one unassigned} variable, breaking no
+constraint \\
+goal test & the assignment is \textbf{complete} and \textbf{consistent} \\
+path cost & none: only the final assignment matters \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.06cm}
+{\scriptsize $n$ = number of variables, \ $d$ = values per variable.\par}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{The naive tree is far too large}
+\scriptsize If at \textbf{every} level we may pick \textbf{any} free
+variable: level 1 has $n\times d=nd$ children, level 2 has $(n-1)d$, and so
+on, giving $\text{leaves}=n!\;d^{\,n}$.
+\end{alertblock}
+
+\begin{block}{For the Saudi map ($n=13$, $d=4$)}
+\scriptsize $13!\times4^{13}\approx\mathbf{4.2\times10^{17}}$ leaves --- yet
+there are only $4^{13}=67\,108\,864$ \emph{different} complete assignments.
+\end{block}
+
+\begin{exampleblock}{Source of the repeated leaves}
+\scriptsize The \textbf{same} assignment is reached once for \textbf{every
+order} in which the variables could be filled. The next slide removes that
+repetition.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+We already know the vocabulary of Lecture 03, so let us reuse it. Read the
+table. A state is a partial assignment. The initial state is the empty
+assignment. An action gives a value to one unassigned variable, without
+breaking a constraint. The goal test checks that the assignment is complete
+and consistent. And there is no path cost. So we could simply run
+depth-first search. But look at the size of the tree if we are careless. If
+at every level we are free to pick any variable that has no value, then the
+root has n times d children: any of the n variables, with any of the d
+values. The next level has n minus one times d children, and so on. The
+number of leaves is n factorial times d to the power n. For the Saudi map
+that is about four times ten to the seventeen. But how many different
+complete assignments exist? [pause] Only sixty-seven million. So where does
+the difference come from? The same assignment is reached once for every order
+in which we could have filled the variables. That repetition is pure waste,
+and the next slide removes it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Commutativity: One Variable per Level}
+
+\vspace{-0.12cm}
+{\scriptsize\textbf{Commutativity:} the \emph{order} of the assignments does
+not change the result. $[$TBK$=$red, then JOF$=$green$]$ and $[$JOF$=$green,
+then TBK$=$red$]$ are the \textbf{same} assignment.\par}
+\vspace{0.00cm}
+
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80,every node/.style={transform shape},
+  sn/.style={draw=primary,thick,rounded corners=2pt,fill=secondary!10,
+    font=\tiny,inner sep=2pt,minimum height=0.42cm},
+  ed/.style={primary!55},
+  lv/.style={font=\scriptsize\bfseries,text=secondary,anchor=east}]
+  \node[sn] (r) at (0,0) {$\{\}$};
+  \foreach \c/\x [count=\i] in {red/-2.7,green/-0.9,blue/0.9,yellow/2.7}
+    \node[sn] (a\i) at (\x,-1.1) {TBK$=$\c};
+  \foreach \i in {1,2,3,4} \draw[ed] (r) -- (a\i);
+  \node[sn,fill=danger!12,draw=danger!70,dashed] (bx) at (-3.55,-2.2)
+       {JOF$=$red};
+  \draw[danger!60,dashed] (a1) -- (bx);
+  \node[font=\small,text=danger] at (-3.55,-2.62) {\faTimes};
+  \foreach \c/\x [count=\j] in {green/-2.3,blue/-1.1}
+    \node[sn] (b\j) at (\x,-2.2) {JOF$=$\c};
+  \draw[ed] (a1) -- (b1); \draw[ed] (a1) -- (b2);
+  \node[font=\small,text=primary!60] at (-0.25,-2.2) {$\cdots$};
+  \node[font=\small,text=primary!60] at (0.9,-1.55) {$\cdots$};
+  \node[font=\small,text=primary!60] at (2.7,-1.55) {$\cdots$};
+  \node[font=\small,text=primary!60] at (-2.3,-2.95) {$\vdots$};
+  \node[lv] at (-3.9,-1.1) {level 1: \textbf{TBK}};
+  \node[lv] at (-4.4,-2.2) {level 2: \textbf{JOF}};
+\end{tikzpicture}
+
+\vspace{0.06cm}
+{\scriptsize Level $k$ decides \textbf{variable $k$ only}, so no assignment
+can appear twice. A value that breaks a constraint (JOF $=$ red, in red)
+stops its branch at once.\par}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{The problem: repeated work}
+\scriptsize Free order: $n!\,d^{\,n}=4.2\times10^{17}$ leaves. The same
+assignment is reached once per order of the 13 regions --- $13!$ times over.
+\end{alertblock}
+
+\begin{exampleblock}{Fix the order once}
+\scriptsize Decide in advance that level 1 is TBK, level 2 is JOF, and so
+on. Depth $n$, at most $d$ children per node:
+$d^{\,n}=4^{13}=\mathbf{67\,108\,864}$ leaves.
+\end{exampleblock}
+
+\begin{block}{Why this is allowed}
+\scriptsize Fixing an order loses \textbf{no} solution: any solution can be
+built in \textbf{any} order, including ours.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the key observation, and it is written at the top. Tabuk red then
+Al-Jawf green gives exactly the same assignment as Al-Jawf green then Tabuk
+red. The order of the assignments does not matter. This property is called
+commutativity. Now read the red card. If we leave the order free, the same
+assignment is reached once for every order of the thirteen regions, that is
+thirteen factorial times. That is the four times ten to the seventeen leaves
+of the previous slide, almost all of them repetitions. The fix is in the
+green card: fix the order once, in advance. Level one always decides Tabuk,
+level two always decides Al-Jawf, and so on. Look at the tree. The root has
+four children, one per colour of Tabuk. Under Tabuk red, Al-Jawf red is shown
+in red and crossed out, because the two regions share a border, so that
+branch stops at once. The tree now has depth n and at most d children per
+node, so it has d to the power n leaves: sixty-seven million instead of four
+times ten to the seventeen. And the last card answers the question you should
+be asking. Is it safe to fix the order? Yes, exactly because of
+commutativity. Any solution can be built in any order, including ours, so we
+lose no solution.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Backtracking Search: Flowchart}
+
+\begin{columns}[T]
+\begin{column}{0.66\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80,every node/.style={transform shape}]
+  \node[fstart] (s) at (0,0) {\textsc{Backtrack}($assignment$)};
+  \node[fdec]   (t) at (0,-1.05) {complete?};
+  \node[fret]   (u) at (3.5,-1.05) {return $assignment$};
+  \node[fproc]  (v) at (0,-2.10) {$var \leftarrow$ next unassigned};
+  \node[fdec]   (m) at (0,-3.45) {another\\value $v$?};
+  \node[ffail]  (r) at (0,-4.95) {return $failure$};
+  \node[fdec]   (c) at (3.7,-3.45) {consistent?};
+  \node[fproc]  (a) at (3.7,-4.65) {add $var=v$};
+  \node[fproc]  (b) at (3.7,-5.55) {$result\leftarrow$\textsc{Backtrack}};
+  \node[fdec]   (k) at (7.5,-5.55) {$result$\\ok?};
+  \node[fret]   (w) at (7.5,-4.20) {return $result$};
+  \node[fproc,fill=danger!12] (x) at (7.5,-6.85) {remove $var=v$};
+  \coordinate (J) at (0,-2.75);
+  \draw[farr] (s) -- (t);
+  \draw[farr] (t) -- node[flab,above] {yes} (u);
+  \draw[farr] (t) -- node[flab,right] {no} (v);
+  \draw[farr] (v) -- (m);
+  \draw[farr] (m) -- node[flab,right] {no} (r);
+  \draw[farr] (m) -- node[flab,above] {yes} (c);
+  \draw[farr] (c) -- node[flab,right] {yes} (a);
+  \draw[farr] (a) -- (b);
+  \draw[farr] (b) -- (k);
+  \draw[farr] (k) -- node[flab,right] {yes} (w);
+  \draw[farr] (k) -- node[flab,right] {no} (x);
+  \draw[farr] (c.north) |- (J);
+  \node[flab,anchor=west] at (3.75,-2.95) {no};
+  \draw[farr] (x.west) -| (-2.1,-2.75) -- (J);
+  \node[flab,text=secondary,anchor=south] at (2.6,-6.85) {backtrack: next value};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.30\textwidth}
+\begin{block}{Box = line}
+\small Each box becomes one line of the pseudocode on the next slide.
+\end{block}
+
+\begin{exampleblock}{Recursion}
+\small \textsc{Backtrack} calls itself one level deeper: one more
+variable.
+\end{exampleblock}
+
+\begin{alertblock}{Two failure cases}
+\small A value clashes, or it fails \textbf{below}: try the next value.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before the pseudocode, here is the same rule as a flowchart, drawn with the
+boxes that you know from minimax. Start at the top. Is the assignment
+complete? If yes, return it: it is a solution. If no, choose the next variable
+that has no value. Now the loop over its values. Is there another value v? If
+yes, go right and test it. Is it consistent with the colours already given? If
+no, follow the arrow back up and take the next value. If yes, add it to the
+assignment and call Backtrack again, one level deeper. When that call comes
+back, did it find a solution? If yes, return it. If no, remove the value: this
+is the backtrack, and the long arrow on the left takes us back to the next
+value. And when there is no other value at all? [pause] We return failure to
+the level above, which then tries its own next value. So there are two ways
+back to the loop: the value clashes at once, or it fails deeper down. Each box
+becomes one line of the pseudocode on the next slide.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Backtracking Search: Pseudocode}
+
+\setlength{\fboxsep}{1pt}
+\vspace{-0.10cm}
+{\small\textsc{Backtrack}($assignment$)
+\begin{algorithmic}[1]
+\STATE \textbf{if} $assignment$ is complete \textbf{then return} $assignment$
+\STATE $var \leftarrow$ \colorbox{secondary!15}{\textsc{Select-Unassigned-Variable}}
+\STATE \textbf{for each} $value$ \textbf{in} \colorbox{secondary!15}{\textsc{Order-Domain-Values}}($var$) \textbf{do}
+\STATE \quad \textbf{if} $value$ is consistent with $assignment$ \textbf{then}
+\STATE \quad\quad add $\{var=value\}$ to $assignment$
+\STATE \quad\quad \colorbox{success!20}{\textsc{Inference}: optional, Part 4}
+\STATE \quad\quad $result \leftarrow$ \textsc{Backtrack}($assignment$)
+\STATE \quad\quad \textbf{if} $result\neq failure$ \textbf{then return} $result$
+\STATE \quad\quad \colorbox{danger!15}{remove $\{var=value\}$ from $assignment$}
+\STATE \textbf{return} $failure$
+\end{algorithmic}}
+{\scriptsize Start with \textsc{Backtrack}($\{\}$). After AIMA Fig.~6.5.\par}
+
+\vspace{-0.06cm}
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{First version: fixed orders}
+\scriptsize Variables in list order, RYD last; values red, green, blue,
+yellow; no inference.
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{alertblock}{Line 9: the backtrack}
+\scriptsize Undo \textbf{only} the last choice, then try its next value.
+\end{alertblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{exampleblock}{Three coloured boxes}
+\scriptsize Parts 4 and 5 replace each coloured box with a better rule.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the algorithm. Backtrack receives the current assignment. Line one: if
+the assignment is complete, return it, because it is a solution. Line two:
+choose a variable that has no value yet. Line three: try its values one by one.
+Line four: if the value is consistent with the assignment, add it, and call
+Backtrack again, one level deeper. If the deeper call finds a solution, return
+it. If not, line nine removes the value, and the loop tries the next one. When
+all values fail, line ten returns failure to the level above. So where does the
+algorithm go back? [pause] Only to the most recent choice. That is the meaning
+of backtracking. Now notice the three coloured boxes: which variable to
+choose, in which order to try the values, and what to infer after an
+assignment. In our first version, these are simple. We take the variables in
+the order of X: the ten border regions clockwise, starting at Tabuk in the
+north-west, then Hail and Qassim, and Riyadh last. We try red, green, blue and
+yellow, in that order, with no inference. Parts 4 and 5 replace each box with
+something smarter.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: 20 overlays generated from a real run by tmp/animate.py.
+% Plain backtracking (no inference) on 4-queens, pseudocode line by line.
+\input{tmp/anim_trace_queens}
+
+%---------------------------------------------------------------------
+% Animated: 17 overlays generated from a real run by tmp/animate.py
+% (same trace as tmp/csp_data.py, section 2).
+\input{tmp/anim_backtracking}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{Backtracking Search in Python}
+\vspace{-0.10cm}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\pyfile[listing options={style=darkpyt},top=1pt,bottom=1pt]{code/backtracking.py}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{shells}[listing options={style=darkterm,basicstyle=\ttfamily\tiny\color{termfg}}]
+TBK=red JOF=green NBR=red
+EST=green NJR=red JZN=red
+ASR=green BAH=red MKH=blue
+MDN=green HAL=yellow QSM=blue
+RYD=yellow
+values tested: 35
+\end{shells}
+
+\begin{block}{Code $\leftrightarrow$ pseudocode}
+\small \texttt{next} = \textsc{Select}; \texttt{del} = the backtrack. Same
+35 tests as the animation.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is backtracking in Python. It uses the data and the consistent function
+from the previous code slide. Compare it with the pseudocode, line by line. If
+the assignment has as many entries as there are variables, it is complete, so
+we return it. The next function picks the first unassigned variable in the
+order of X. The for loop tries the values. If a value is consistent, we assign
+it and call backtrack recursively. If the call returns a solution, we pass it
+up. If not, the del statement removes the value: that line is the backtrack.
+We also count every value tested. Read the output. The solution is the same as
+in the animation: Hail is yellow, Qassim is blue and Riyadh is yellow. And the
+count is thirty-five, exactly the number we found by hand.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Sizes: tmp/csp_data.py, section 13; queens counts: section 8.
+\begin{frame}{Properties and Cost of Backtracking Search}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.33cm}>{\raggedright\arraybackslash}p{4.12cm}@{}}
+\toprule
+\textbf{Property} & \textbf{Backtracking search} \\
+\midrule
+Complete? & \textbf{yes} (finite domains): a solution, or a proof that none
+exists \\
+Optimal? & not relevant: every solution satisfies all constraints \\
+Time & $O(d^{\,n})$ in the worst case \\
+Space & $O(n)$: one path of depth $n$ (depth-first) \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize $n$ = number of variables,\quad $d$ = values per variable\par}
+
+\vspace{0.04cm}
+\begin{alertblock}{Hard in general}
+\small CSPs with finite domains are \textbf{NP-complete}; 3-colouring a map
+is one of them. No known algorithm avoids $d^{\,n}$ in the worst case.
+\end{alertblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+{\scriptsize\textbf{Worst-case leaves $d^{\,n}$ (computed)}\par}
+\vspace{0.05cm}
+\scriptsize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Problem} & $n$ & $d$ & $d^{\,n}$ \\
+\midrule
+4-queens & 4 & 4 & 256 \\
+8-queens & 8 & 8 & $1.7\times10^{7}$ \\
+Saudi map & 13 & 4 & $6.7\times10^{7}$ \\
+20-queens & 20 & 20 & $1.0\times10^{26}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{block}{Time is the problem, not space}
+\small Depth is only $n$; the leaves are up to $d^{\,n}$.
+\end{block}
+
+\begin{exampleblock}{What Parts 4 and 5 change}
+\small Not the worst case, the \textbf{typical} case: 20-queens needs 199\,635
+assignments plain, 52 with MAC + MRV.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us evaluate backtracking with the questions of Lecture 03, as we did for
+minimax. Is it complete? Yes, when the domains are finite. It finds a solution
+if one exists, and it proves that none exists otherwise, as we will see on the
+next slide. Is it optimal? The question does not apply: every solution
+satisfies all the constraints, so no solution is better than another. Its time
+cost is d to the power n in the worst case, where n is the number of variables
+and d the number of values. Its space cost is only n, because it is depth-first
+and keeps one path of n assignments in memory. Look at the table on the right.
+Four queens: two hundred fifty-six leaves. Eight queens: almost seventeen
+million. Our map: sixty-seven million. Twenty queens: ten to the power
+twenty-six. So which cost is the problem? [pause] Time, not space. And the red
+box says that we cannot remove this worst case: CSPs are NP-complete in
+general, and colouring a map with three colours is one of them. What we can
+change is the typical case. With the ideas of Parts 4 and 5, twenty queens
+needs fifty-two assignments instead of almost two hundred thousand.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Counts: tmp/csp_data.py, section 6.
+\begin{frame}{Proving That No Solution Exists}
+
+\begin{columns}[T]
+\begin{column}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95]
+  \node[gv,fill=mapY!40] (RYD) at (0,0) {RYD};
+  \foreach \r [count=\i from 0] in {MDN,MKH,ASR,NJR,EST,NBR,QSM}
+    \node[gv] (\r) at ({110-\i*360/7}:1.65) {\r};
+  \foreach \a/\b in {MDN/MKH,MKH/ASR,ASR/NJR,NJR/EST,EST/NBR,NBR/QSM,QSM/MDN}
+    \draw[ge,secondary,very thick] (\a) -- (\b);
+  \foreach \r in {MDN,MKH,ASR,NJR,EST,NBR,QSM} \draw[ge] (RYD) -- (\r);
+\end{tikzpicture}
+
+\vspace{0.05cm}
+{\scriptsize RYD and its ring of 7 neighbours, cut from the map.\par}
+\end{column}
+\begin{column}{0.58\textwidth}
+\begin{block}{Try with only three colours}
+\small The ring has 7 regions, an \textbf{odd} number, so the ring alone
+needs 3 colours. RYD touches all 7: it needs a \textbf{fourth}.
+\end{block}
+
+\begin{alertblock}{What backtracking does}
+\small On the full map with 3 colours, it tests \textbf{3\,990} values and
+returns \textit{failure}. It never lists all $3^{13}=1\,594\,323$
+assignments.
+\end{alertblock}
+
+\begin{exampleblock}{Completeness}
+\small Backtracking is \textbf{complete}: it finds a solution if one exists,
+and it proves that none exists otherwise.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Backtracking has another use. It can prove that a problem has no solution.
+Suppose we have only three colours. Can we colour the map of Saudi Arabia?
+Look at the picture. It is Riyadh with its seven neighbours, cut from the
+map. The neighbours form a ring. Go around it: you need two colours that
+alternate, but seven is odd, so the last region meets the first one with the
+same colour. The ring alone needs three colours. And Riyadh touches all seven
+regions of the ring. Can Riyadh take one of the three colours? [pause] No.
+All three are used around it. It needs a fourth. Backtracking does not know
+this argument. It simply tries. On the full map with three colours, every
+branch fails, and after testing three thousand nine hundred ninety values the
+algorithm returns failure. It never had to list all one point six million
+complete assignments. This is an important property. Backtracking is
+complete: if a solution exists, it finds one, and if no solution exists, it
+says so. Local search, which we meet in Part 5, cannot do this.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Domains: tmp/csp_data.py, section 3.
+\begin{frame}{Limitation of Backtracking: Late Failure Detection}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\ksamap[0.85]{e,e,e,B,Y,e,e,e,R,e,e,G,e}{RYD}
+
+\vspace{0.02cm}
+{\scriptsize MKH $=$ red, QSM $=$ green, EST $=$ blue, NJR $=$ yellow.\par}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{alertblock}{RYD has no colour left}
+\small RYD touches all four. No colour is left, but plain backtracking will
+\textbf{not} notice until it reaches RYD, the \textbf{last} variable.
+\end{alertblock}
+
+\begin{block}{Wasted work before RYD}
+\small It may colour all the other regions, in many combinations, and fail on
+RYD every time.
+\end{block}
+
+\begin{exampleblock}{The question for Part 4}
+\small Can we see that RYD has \textbf{no value left} at the moment NJR gets
+yellow?
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Backtracking works, but it has a weakness. Suppose the search has coloured four
+regions: Makkah red, Qassim green, the Eastern Province blue, and Najran
+yellow. Look at Riyadh, the outlined region. It touches all four. Red is taken
+by Makkah, green by Qassim, blue by the Eastern Province, and yellow by Najran.
+So Riyadh has no colour left. The problem cannot be finished from here. Does
+plain backtracking know this? [pause] No. It checks a value only when it
+reaches that variable, and in our order Riyadh is the very last. So the
+search may colour all the other regions, in many combinations, and fail on
+Riyadh every single time. The dead end was certain from the moment Najran
+became yellow. So the question for Part 4 is this: can we see that a domain is
+empty at the moment it becomes empty, and not later?%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Constraint Propagation}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Forward Checking}
+
+\vspace{-0.14cm}
+{\scriptsize\textbf{The problem it solves:} plain backtracking finds a dead
+end only when it \emph{reaches} the empty variable; forward checking finds it
+\textbf{when it is created}.\par}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Forward checking}
+\scriptsize After assigning $X=v$, remove $v$ from the domain of every
+\textbf{unassigned neighbour} of $X$. If a domain becomes \textbf{empty},
+the branch cannot be completed: \textbf{backtrack now}.
+\end{block}
+
+\begin{exampleblock}{The forward-checking loop}
+\scriptsize \textbf{assign $\rightarrow$ update the neighbours' domains
+$\rightarrow$ if any is empty, backtrack; otherwise go deeper.}\\[2pt]
+When undoing $X=v$, \textbf{restore} every value it removed.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+{\scriptsize\textbf{Same tiny example:} A, B, C all different, domains
+$\{$R, B$\}$.\par}
+\vspace{0.04cm}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Step} & \textbf{A} & \textbf{B} & \textbf{C}\\
+\midrule
+start & \{R,B\} & \{R,B\} & \{R,B\}\\
+assign A $=$ R & \textbf{R} & \textcolor{danger}{\{B\}} &
+  \textcolor{danger}{\{B\}}\\
+assign B $=$ B & \textbf{R} & \textbf{B} &
+  \cellcolor{danger!25}\textbf{\{\,\}}\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.08cm}
+\begin{alertblock}{Gain: no value tried for C}
+\scriptsize The domain of C is empty \textbf{as soon as B is assigned}, so we
+backtrack \textbf{without ever trying a value for C}. Plain backtracking
+would have walked down to C first.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\scriptsize\textbf{The two questions.} Backtracking asks: \emph{does this
+value clash with what is already assigned?} Forward checking also asks:
+\emph{does it leave every future neighbour at least one legal value?}\par}
+
+\note{%
+Part four answers one question: can we see a dead end at the moment it is
+created, instead of much later? The first answer is forward checking, and the
+definition is in the first card. After we assign a value to a variable, we
+remove that value from the domain of every unassigned neighbour. If one of
+those domains becomes empty, the branch cannot be completed, so we backtrack
+immediately. The green card gives the three steps. Assign. Update the
+neighbours. Test for an empty domain. And there is one detail that students
+forget: when we undo the assignment, we must give back every value that was
+removed. Now the red card, which is the clearest way to remember the idea.
+Plain backtracking asks one question: does this value clash with what is
+already assigned? Forward checking asks a second question as well: does this
+value leave every future neighbour at least one legal value? Look at the
+table on the right, the same tiny example as before. At the start all three
+domains hold red and blue. We assign A equals red, and forward checking
+removes red from B and from C, so both hold only blue. We assign B equals
+blue, and forward checking removes blue from C. What is the domain of C now?
+[pause] Empty. So we backtrack straight away, without ever trying a value for
+C. Finally, read the last card, because it sets up the next idea. After A
+equals red, B and C both hold only blue, and B and C are neighbours. The
+problem was already impossible at that point, but forward checking said
+nothing, because it never compares two unassigned variables with each other.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Domains: tmp/csp_data.py, section 3 (AIMA Fig. 6.7).
+\begin{frame}{Forward Checking on the Map}
+
+\begin{block}{Forward checking}
+\scriptsize After $X=v$, remove $v$ from the domain of every \textbf{unassigned}
+neighbour of $X$. If a domain becomes \textbf{empty}, fail now.
+\end{block}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.26\textwidth}
+\centering
+\only<1>{\ksamap[0.50]{e,e,e,e,e,e,e,e,e,e,e,e,e}{RYD}}%
+\only<2>{\ksamap[0.50]{e,e,e,e,e,e,e,e,R,e,e,e,e}{RYD}}%
+\only<3>{\ksamap[0.50]{e,e,e,e,e,e,e,e,R,e,e,G,e}{RYD}}%
+\only<4>{\ksamap[0.50]{e,e,e,B,e,e,e,e,R,e,e,G,e}{RYD}}%
+\only<5>{\ksamap[0.50]{e,e,e,B,Y,e,e,e,R,e,e,G,e}{RYD}}%
+
+\vspace{0.02cm}
+{\tiny The assignment so far; \textbf{RYD} is outlined.\par}
+\end{column}
+\begin{column}{0.71\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.76,every node/.style={transform shape}]
+  \node[font=\scriptsize\bfseries,text=primary] at (0.00,0.58) {RYD};
+  \node[font=\scriptsize\bfseries,text=primary] at (1.45,0.58) {MDN};
+  \node[font=\scriptsize\bfseries,text=primary] at (2.90,0.58) {ASR};
+  \node[font=\scriptsize\bfseries,text=primary] at (4.35,0.58) {NBR};
+  \node[font=\scriptsize\bfseries,text=primary] at (5.80,0.58) {HAL};
+  \node[font=\scriptsize\bfseries,text=primary] at (7.25,0.58) {JZN};
+  \node[font=\scriptsize,text=primary,anchor=east] at (-0.75,0.00) {start};
+  \fcd{0.00}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \fcd{1.45}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \fcd{2.90}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \fcd{4.35}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \fcd{5.80}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \fcd{7.25}{0.00}{chpk}{chpk}{chpk}{chpk}
+  \onslide<2->\node[font=\scriptsize,text=primary,anchor=east] at (-0.75,-0.70) {after MKH $=$ \textcolor{mapR}{\textbf{red}}};
+  \onslide<2->\fcd{0.00}{-0.70}{chpn}{chpk}{chpk}{chpk}
+  \onslide<2->\fcd{1.45}{-0.70}{chpn}{chpk}{chpk}{chpk}
+  \onslide<2->\fcd{2.90}{-0.70}{chpn}{chpk}{chpk}{chpk}
+  \onslide<2->\fcd{4.35}{-0.70}{chpk}{chpk}{chpk}{chpk}
+  \onslide<2->\fcd{5.80}{-0.70}{chpk}{chpk}{chpk}{chpk}
+  \onslide<2->\fcd{7.25}{-0.70}{chpn}{chpk}{chpk}{chpk}
+  \onslide<3->\node[font=\scriptsize,text=primary,anchor=east] at (-0.75,-1.40) {after QSM $=$ \textcolor{mapG}{\textbf{green}}};
+  \onslide<3->\fcd{0.00}{-1.40}{chpo}{chpn}{chpk}{chpk}
+  \onslide<3->\fcd{1.45}{-1.40}{chpo}{chpn}{chpk}{chpk}
+  \onslide<3->\fcd{2.90}{-1.40}{chpo}{chpk}{chpk}{chpk}
+  \onslide<3->\fcd{4.35}{-1.40}{chpk}{chpn}{chpk}{chpk}
+  \onslide<3->\fcd{5.80}{-1.40}{chpk}{chpn}{chpk}{chpk}
+  \onslide<3->\fcd{7.25}{-1.40}{chpo}{chpk}{chpk}{chpk}
+  \onslide<4->\node[font=\scriptsize,text=primary,anchor=east] at (-0.75,-2.10) {after EST $=$ \textcolor{mapB}{\textbf{blue}}};
+  \onslide<4->\fcd{0.00}{-2.10}{chpo}{chpo}{chpn}{chpk}
+  \onslide<4->\fcd{1.45}{-2.10}{chpo}{chpo}{chpk}{chpk}
+  \onslide<4->\fcd{2.90}{-2.10}{chpo}{chpk}{chpk}{chpk}
+  \onslide<4->\fcd{4.35}{-2.10}{chpk}{chpo}{chpn}{chpk}
+  \onslide<4->\fcd{5.80}{-2.10}{chpk}{chpo}{chpk}{chpk}
+  \onslide<4->\fcd{7.25}{-2.10}{chpo}{chpk}{chpk}{chpk}
+  \onslide<5->\node[font=\scriptsize,text=primary,anchor=east] at (-0.75,-2.80) {after NJR $=$ \textcolor{mapY!80!black}{\textbf{yellow}}};
+  \onslide<5->\fcd{0.00}{-2.80}{chpo}{chpo}{chpo}{chpn}
+  \onslide<5->\fcd{1.45}{-2.80}{chpo}{chpo}{chpk}{chpk}
+  \onslide<5->\fcd{2.90}{-2.80}{chpo}{chpk}{chpk}{chpn}
+  \onslide<5->\fcd{4.35}{-2.80}{chpk}{chpo}{chpo}{chpk}
+  \onslide<5->\fcd{5.80}{-2.80}{chpk}{chpo}{chpk}{chpk}
+  \onslide<5->\fcd{7.25}{-2.80}{chpo}{chpk}{chpk}{chpk}
+  \onslide<5->\node[draw=danger,fill=danger!12,rounded corners=2pt,inner sep=2.5pt,font=\scriptsize\bfseries,text=danger] at (0,-3.42) {$D(\text{RYD})=\{\,\}$};
+  \onslide<1->
+  % legend
+  \node[chpk,fill=mapG] at (2.35,-3.42) {};
+  \node[font=\tiny,text=primary!75,anchor=west] at (2.56,-3.42) {available};
+  \node[chpn,fill=mapG] at (4.00,-3.42) {};
+  \node[font=\tiny,text=primary!75,anchor=west] at (4.21,-3.42) {removed now};
+  \node[chpo,fill=mapG] at (6.05,-3.42) {};
+  \node[font=\tiny,text=primary!75,anchor=west] at (6.26,-3.42) {removed earlier};
+  \node[font=\tiny\itshape,text=primary!60,anchor=east] at (8.00,-3.90) {each domain is four chips, always in the order \textcolor{mapR}{red} \textcolor{mapG}{green} \textcolor{mapB}{blue} \textcolor{mapY!80!black}{yellow}};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\uncover<5->{\begin{alertblock}{Fail at NJR, not at RYD}
+\scriptsize $D(\text{RYD})=\{\}$ right after NJR $=$ yellow. Undo NJR at once.
+\end{alertblock}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\uncover<5->{\begin{exampleblock}{Cost: one pass over neighbours}
+\scriptsize One pass over the neighbours of the new variable. Cheap.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note<1>{Here is the first answer. It is called forward checking. After we assign a value to a variable, we look ahead at its neighbours that have no value yet, and we remove that value from their domains. If a domain becomes empty, we fail immediately. On the right you see the domains of six regions. Each domain is four chips, always in the same order: red, green, blue, yellow. At the start every chip is still there.}
+\note<2>{We colour Makkah red. On the map on the left, Makkah turns red. Its neighbours among the six are Riyadh, Madinah, Asir and Jazan. Forward checking removes red from all four. A chip with a red cross is a value removed at this step.}
+\note<3>{Next, Qassim green. Its neighbours are Riyadh, Madinah, the Northern Borders and Hail, so green disappears from those four. The chips that are now pale and faintly crossed were removed at an earlier step. Look at Riyadh: only blue and yellow are left.}
+\note<4>{Next, the Eastern Province blue. Its neighbours include Riyadh and the Northern Borders, so blue goes. Riyadh now has one chip left: yellow.}
+\note<5>{Next, Najran yellow. Najran touches Riyadh and Asir. Forward checking removes yellow. What happens to Riyadh? [pause] Every chip is crossed out: its domain is empty. Forward checking fails right now, at Najran, and the search undoes Najran at once. Plain backtracking would have found this only at the very end, when it finally reached Riyadh. The cost is small: one pass over the neighbours of the region we just coloured.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Forward Checking: Flowchart and Pseudocode}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.84,every node/.style={transform shape}]
+  \node[fproc]  (a) at (0,0) {add $var=v$};
+  \node[fproc,fnew,text width=3.6cm] (f) at (0,-1.05)
+       {remove $v$ from $D(Y)$ for every\\unassigned neighbour $Y$};
+  \node[fdec,fnew] (e) at (0,-2.45) {a domain\\empty?};
+  \node[fprune] (p) at (3.3,-2.45) {\textbf{FAIL NOW}:\\undo, next value};
+  \node[fproc]  (b) at (0,-3.85) {$result\leftarrow$\textsc{Backtrack}};
+  \node[flab,text=primary!50] at (0,0.62) {$\vdots$ \ as before};
+  \node[flab,text=primary!50] at (0,-4.45) {$\vdots$ \ as before};
+  \draw[farr] (a) -- (f);
+  \draw[farr] (f) -- (e);
+  \draw[farr,danger] (e) -- node[flab,above,text=danger] {yes} (p);
+  \draw[farr] (e) -- node[flab,right] {no} (b);
+  \node[font=\scriptsize\bfseries,text=danger,anchor=east] at (-1.95,-1.05) {new};
+  \node[font=\scriptsize\bfseries,text=danger,anchor=east] at (-1.95,-2.45) {new};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+{\scriptsize\textsc{Forward-Check}($var$, $v$, $D$)
+\begin{algorithmic}[1]
+\STATE \textbf{for each} unassigned neighbour $Y$ of $var$ \textbf{do}
+\STATE \quad remove $v$ from $D(Y)$
+\STATE \quad \textbf{if} $D(Y)$ is empty \textbf{then return} $failure$
+\STATE \textbf{return} $ok$
+\end{algorithmic}}
+
+\vspace{0.10cm}
+\begin{block}{Place: the \textsc{Inference} box}
+\small In the \colorbox{success!20}{\textsc{Inference}} box of
+\textsc{Backtrack}, right after the assignment.
+\end{block}
+
+\begin{alertblock}{On backtrack: restore}
+\small Undoing $var=v$ must also \textbf{give back} every value it
+removed.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Where does forward checking go in our flowchart? Look at the left. This is the
+middle part of the backtracking chart: add var equals v, then the recursive
+call. Forward checking adds two boxes between them, in red. First, remove the
+value v from the domain of every neighbour that has no value yet. Second, ask:
+is a domain now empty? If no, continue as before with the recursive call. If
+yes, we fail now: we undo the assignment and try the next value, without going
+one level deeper. On the right is the same idea as pseudocode. It is the
+Inference box of the backtracking algorithm. There is one detail that students
+often forget. What must happen when we undo var equals v? [pause] We must
+give back every value that forward checking removed. Otherwise the neighbours
+lose values that are still legal, and the search can miss a solution. You saw
+this restore step in the four-queens animation, when all the crosses
+disappeared.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: 10 overlays generated from a real run by tmp/animate.py
+% (same trace as tmp/csp_data.py, section 7).
+\input{tmp/anim_fc_queens}
+
+%---------------------------------------------------------------------
+% Domains: tmp/csp_data.py, section 3, row "Q=G".
+\begin{frame}{Limitation of Forward Checking}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\ksamap[0.80]{R,G,R,G,R,R,G,R,B,G,B,e,e}{none}
+
+\vspace{0.02cm}
+{\scriptsize\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& \textbf{HAL} & \textbf{QSM} & \textbf{RYD}\\
+\midrule
+after MDN $=$ G & BY & BY & Y \\
+after HAL $=$ B & \textbf{B} & \cellcolor{danger!20}Y & \cellcolor{danger!20}Y \\
+\bottomrule
+\end{tabular}\par}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{alertblock}{QSM and RYD: both only yellow}
+\scriptsize After HAL $=$ blue, QSM and RYD can \emph{both} only be
+\textbf{yellow} --- yet they are \textbf{neighbours}, so they must differ.
+This branch has no solution, and forward checking does not detect it.
+\end{alertblock}
+
+\begin{block}{Why forward checking misses it}
+\scriptsize It only compares the \textbf{variable just assigned} (HAL) with
+its neighbours. It never compares two \textbf{unassigned} variables with
+each other, and QSM and RYD are both unassigned.
+\end{block}
+
+\begin{exampleblock}{Fix: arc consistency}
+\scriptsize Check \textbf{every} constraint, in \textbf{both} directions, and
+repeat until nothing changes. That is \textbf{arc consistency}, next.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Forward checking is useful, but it does not see everything. Go back to our
+animation, at the moment when Hail becomes blue. Look at the table. With
+forward checking, Qassim has only yellow left, and Riyadh has only yellow
+left. And Qassim and Riyadh share a border. Can this assignment still be
+finished? [pause] No. Two neighbours cannot both be yellow. This is exactly
+the dead end that plain backtracking found two steps later. Why is forward
+checking unable to detect it here? Because it looks only from the region that was just
+coloured, Hail, to its neighbours. It never compares two regions that are both
+uncoloured, like Qassim and Riyadh. To catch this conflict, we must check
+every constraint, between any two variables, in both directions, and repeat
+until nothing changes. That is called arc consistency.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Arc Consistency}
+
+\vspace{-0.14cm}
+{\scriptsize\textbf{Why we need it:} forward checking compares only the
+\emph{just assigned} variable with its neighbours; arc consistency compares
+\textbf{every pair}, assigned or not.\par}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{Arc, support, consistent}
+\scriptsize \textbf{Arc} $X\rightarrow Y$: one constraint read in one
+direction.\\[1pt]
+\textbf{Support} of a value $x\in D(X)$: some value $y\in D(Y)$ that
+satisfies the constraint together with $x$.\\[1pt]
+The arc is \textbf{consistent} when \textbf{every} value of $D(X)$ has a
+support in $D(Y)$.
+\end{block}
+
+\begin{block}{\textsc{Revise}$(X,Y)$: making one arc consistent}
+\scriptsize Delete from $D(X)$ every value with \textbf{no} support in
+$D(Y)$. Such a value can never be in a solution, so deleting it is safe.
+\end{block}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[
+  dv/.style={draw=primary,thick,minimum size=0.55cm,font=\scriptsize\bfseries,
+    text=primary,inner sep=0pt},
+  vl/.style={font=\small\bfseries,text=primary}]
+  \node[vl] at (0,2.3) {RYD};
+  \node[vl] at (2.4,2.3) {QSM};
+  \node[dv,fill=mapB] (sg) at (0,1.5) {B};
+  \node[dv,fill=mapY] (sb) at (0,0.6) {Y};
+  \node[dv,fill=mapY] (nb) at (2.4,1.05) {Y};
+  \draw[success!60!black,very thick,->,>=Stealth] (sg) -- node[above,
+    font=\tiny,text=primary,sloped] {B$\neq$Y: support} (nb);
+  \draw[danger,very thick,dashed] (sb) -- node[below,font=\tiny,text=danger,
+    sloped] {Y$=$Y: no support} (nb);
+  \node[font=\Large,text=danger] at (0,0.6) {\faTimes};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+{\scriptsize Arc RYD $\rightarrow$ QSM with $D(\text{QSM})=\{\text{Y}\}$:
+blue keeps its support, yellow loses its own, so \textbf{yellow is removed
+from $D$(RYD)}.\par}
+
+\vspace{0.10cm}
+\begin{alertblock}{An arc has a direction}
+\scriptsize $X\rightarrow Y$ changes \textbf{only} $D(X)$. Each constraint
+must therefore be checked \textbf{twice}, once per direction.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the definition. Take two variables X and Y with a constraint between
+them. The arc from X to Y is consistent if every value of X has at least one
+value of Y that satisfies the constraint. That value of Y is called the support
+of the value of X. If a value of X has no support, it can never be part of a
+solution, so we remove it. This operation is called Revise. Look at the
+picture: the arc from Riyadh to Qassim. Qassim has only yellow. Riyadh has blue
+and yellow. Blue has a support: blue is different from yellow. Yellow has no
+support, because the only value of Qassim is also yellow. So Revise removes
+yellow from Riyadh. Notice that an arc has a direction. The arc from Riyadh to
+Qassim can only change the domain of Riyadh. So each constraint gives two arcs,
+one in each direction.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{AC-3: Flowchart}
+
+\begin{columns}[T]
+\begin{column}{0.62\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80,every node/.style={transform shape}]
+  \node[fstart] (s) at (0,0) {\textsc{AC-3}($csp$)};
+  \node[fproc]  (q) at (0,-0.95) {$queue\leftarrow$ all arcs, both directions};
+  \node[fdec]   (e) at (0,-2.25) {$queue$\\empty?};
+  \node[fret]   (t) at (3.4,-2.25) {return $true$};
+  \node[fproc]  (p) at (0,-3.55) {$(X,Y)\leftarrow$ \textsc{Pop}($queue$)};
+  \node[fdec]   (r) at (0,-4.95) {\textsc{Revise}($X,Y$)\\removed?};
+  \node[fdec]   (d) at (3.9,-4.95) {$D(X)$\\empty?};
+  \node[ffail]  (f) at (7.2,-4.95) {return $false$};
+  \node[fproc]  (z) at (3.9,-6.35) {add $(Z,X)$, every $Z\neq Y$};
+  \coordinate (J) at (0,-1.55);
+  \draw[farr] (s) -- (q);
+  \draw[farr] (q) -- (e);
+  \draw[farr] (e) -- node[flab,above] {yes} (t);
+  \draw[farr] (e) -- node[flab,right] {no} (p);
+  \draw[farr] (p) -- (r);
+  \draw[farr] (r) -- node[flab,above] {yes} (d);
+  \draw[farr] (d) -- node[flab,above] {yes} (f);
+  \draw[farr] (d) -- node[flab,right] {no} (z);
+  \draw[farr] (r.west) -- node[flab,above] {no} (-2.3,-4.95) |- (J);
+  \draw[farr] (z.south) |- (-2.3,-6.95) -- (-2.3,-4.95);
+  \node[flab,text=secondary,anchor=north] at (0.9,-7.00) {propagate, then loop};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{Box = line}
+\small Each box becomes one line of the pseudocode on the next slide.
+\end{block}
+
+\begin{exampleblock}{Two exits}
+\small \textit{true}: queue empty, every arc consistent. \textit{false}: a
+domain is empty.
+\end{exampleblock}
+
+\begin{alertblock}{A removal re-queues arcs}
+\small A removal puts the arcs \textbf{into} $X$ back in the queue.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is AC-3 as a flowchart, in the same visual language. At the start, the
+queue receives every arc, in both directions. Then the loop. Is the queue
+empty? If yes, return true: every arc is consistent. If no, pop one arc, X to
+Y, and revise it. Did Revise remove a value? If no, go back to the loop on the
+left. If yes, ask a second question: is the domain of X now empty? If yes,
+return false: there is no solution from here. If no, add back the arcs from
+every other neighbour Z into X, and loop again. Why is that last box needed?
+[pause] Because a neighbour Z may have used the removed value of X as its only
+support. So a change in one domain spreads to its neighbours. That is the
+propagation. Notice the two exits: true when the queue is empty, and false when
+a domain is empty. Each box becomes one line of the pseudocode on the next
+slide.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{AC-3: Pseudocode}
+
+\begin{columns}[T]
+\begin{column}{0.60\textwidth}
+{\small\textsc{AC-3}($csp$)
+\begin{algorithmic}[1]
+\STATE $queue \leftarrow$ \textbf{all} arcs of $csp$, both directions
+\STATE \textbf{while} $queue$ is not empty \textbf{do}
+\STATE \quad $(X,Y) \leftarrow$ \textsc{Pop}($queue$)
+\STATE \quad \textbf{if} \textsc{Revise}($X,Y$) removed a value \textbf{then}
+\STATE \quad\quad \textbf{if} $D(X)$ is empty \textbf{then return} \colorbox{danger!15}{$false$}
+\STATE \quad\quad \textbf{for each} neighbour $Z\neq Y$ of $X$ \textbf{do}
+\STATE \quad\quad\quad \colorbox{secondary!15}{add $(Z,X)$ to $queue$}
+\STATE \textbf{return} $true$
+\end{algorithmic}}
+
+\vspace{0.10cm}
+{\scriptsize After AIMA Fig.~6.3.\par}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{Line 7: propagation}
+\small If $D(X)$ shrinks, a value of $Z$ may lose its only support in $X$.
+So recheck every arc \textbf{into} $X$.
+\end{block}
+
+\begin{alertblock}{Line 5: early failure}
+\small An empty domain means \textbf{no solution} from here.
+\end{alertblock}
+
+\begin{exampleblock}{Cost of AC-3}
+\small $O(c\,d^3)$ for $c$ binary constraints and domain size $d$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+AC-3 is the standard algorithm for arc consistency. It keeps a queue of arcs.
+At the start, the queue holds every arc, in both directions. Then it repeats.
+Take one arc X to Y from the queue and revise it. If nothing was removed, go
+on. If a value was removed from X, two things can happen. If the domain of X is
+now empty, return false: there is no solution from this state. Otherwise, line
+seven adds back every arc that points into X, from every other neighbour Z.
+Why do we need line seven? [pause] Because a value of Z may have used a value
+of X as its only support. That value of X is gone now, so the arc from Z to X
+must be checked again. This is how one change spreads through the graph, and
+it is why the method is called propagation. When the queue is empty, every arc
+is consistent. The cost is c times d cubed, where c is the number of binary
+constraints.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Trace: tmp/csp_data.py, section 4.
+\begin{frame}{AC-3 Trace on the Map (Examination Format)}
+
+\begin{columns}[T]
+\begin{column}{0.53\textwidth}
+{\scriptsize\raggedright Start: the 11 colours up to HAL $=$ blue; QSM and RYD have all
+four colours. Queue: all 52 arcs, in variable-list order. Only arcs that
+remove a value are shown.\par}
+\vspace{0.10cm}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}cllll@{}}
+\toprule
+\textbf{\#} & \textbf{Arc} & \textbf{Rem.} & \textbf{New domain} &
+\textbf{Why} \\
+\midrule
+\only<1>{\cellcolor{warning!30}}1 & \only<1>{\cellcolor{warning!30}}QSM $\rightarrow$ NBR & \only<1>{\cellcolor{warning!30}}R & \only<1>{\cellcolor{warning!30}}QSM $=\{$G,B,Y$\}$ & \only<1>{\cellcolor{warning!30}}NBR is red  \\
+\onslide<2->
+\only<2>{\cellcolor{warning!30}}2 & \only<2>{\cellcolor{warning!30}}QSM $\rightarrow$ MDN & \only<2>{\cellcolor{warning!30}}G & \only<2>{\cellcolor{warning!30}}QSM $=\{$B,Y$\}$ & \only<2>{\cellcolor{warning!30}}MDN is green  \\
+\onslide<3->
+\only<3>{\cellcolor{warning!30}}3 & \only<3>{\cellcolor{warning!30}}QSM $\rightarrow$ HAL & \only<3>{\cellcolor{warning!30}}B & \only<3>{\cellcolor{warning!30}}QSM $=\{$Y$\}$ & \only<3>{\cellcolor{warning!30}}HAL is blue  \\
+\onslide<4->
+\only<4>{\cellcolor{warning!30}}4 & \only<4>{\cellcolor{warning!30}}RYD $\rightarrow$ NBR & \only<4>{\cellcolor{warning!30}}R & \only<4>{\cellcolor{warning!30}}RYD $=\{$G,B,Y$\}$ & \only<4>{\cellcolor{warning!30}}NBR is red  \\
+\onslide<5->
+\only<5>{\cellcolor{warning!30}}5 & \only<5>{\cellcolor{warning!30}}RYD $\rightarrow$ EST & \only<5>{\cellcolor{warning!30}}G & \only<5>{\cellcolor{warning!30}}RYD $=\{$B,Y$\}$ & \only<5>{\cellcolor{warning!30}}EST is green  \\
+\onslide<6->
+\only<6>{\cellcolor{warning!30}}6 & \only<6>{\cellcolor{warning!30}}RYD $\rightarrow$ MKH & \only<6>{\cellcolor{warning!30}}B & \only<6>{\cellcolor{warning!30}}RYD $=\{$Y$\}$ & \only<6>{\cellcolor{warning!30}}MKH is blue  \\
+\onslide<7->
+\only<7>{\cellcolor{warning!30}}7 & \only<7>{\cellcolor{warning!30}}RYD $\rightarrow$ QSM & \only<7>{\cellcolor{warning!30}}Y & \cellcolor{danger!20}RYD $=\{\,\}$ & \only<7>{\cellcolor{warning!30}}\textbf{empty: false}  \\
+\bottomrule
+\end{tabular}
+\onslide<1->
+
+\vspace{0.10cm}
+\uncover<7->{\begin{alertblock}{No solution after HAL $=$ blue}
+\small AC-3 proves it: \textbf{no} completion. One step earlier it forces
+HAL $=$ Y, QSM $=$ B, RYD $=$ Y: with MAC, \textbf{no backtrack}.
+\end{alertblock}}
+\end{column}
+\begin{column}{0.43\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape},
+  nb/.style={circle,draw=primary,thick,minimum size=0.78cm,inner sep=0pt,font=\scriptsize\bfseries,text=primary},
+  vb/.style={draw=primary,very thick,rounded corners=3pt,fill=white,minimum width=1.95cm,minimum height=1.05cm},
+  ch/.style={draw=primary!60,minimum size=0.36cm,inner sep=0pt,font=\tiny\bfseries,text=primary},
+  ed/.style={primary!45,thick},
+  arc/.style={->,>=Stealth,line width=2.2pt,danger}]
+  \node[nb,fill=mapB] (HAL) at (0,2.45) {HAL};
+  \node[nb,fill=mapR] (NBR) at (2.3,3.05) {NBR};
+  \node[nb,fill=mapG] (EST) at (4.6,2.45) {EST};
+  \node[nb,fill=mapG] (MDN) at (0,-0.95) {MDN};
+  \node[nb,fill=mapB] (MKH) at (4.6,-0.95) {MKH};
+  \node[vb] (QSM) at (1.0,0.75) {};
+  \node[vb] (RYD) at (3.6,0.75) {};
+  \node[font=\scriptsize\bfseries,text=primary] at ($(QSM)+(0,0.27)$) {QSM};
+  \node[font=\scriptsize\bfseries,text=primary] at ($(RYD)+(0,0.27)$) {RYD};
+  \draw[ed] (QSM) -- (HAL);
+  \draw[ed] (QSM) -- (NBR);
+  \draw[ed] (QSM) -- (MDN);
+  \draw[ed] (QSM) -- (RYD);
+  \draw[ed] (RYD) -- (NBR);
+  \draw[ed] (RYD) -- (EST);
+  \draw[ed] (RYD) -- (MKH);
+  \draw[ed] (RYD) -- (MDN);
+  \node[ch,fill=mapR] (QSMR) at ($(QSM)+(-0.60,-0.18)$) {R};
+  \only<1>{\node[font=\small,text=danger] at (QSMR) {\faTimes};}
+  \only<2->{\fill[white,opacity=0.65] (QSMR.south west) rectangle (QSMR.north east);\node[font=\scriptsize,text=primary!60] at (QSMR) {\faTimes};}
+  \node[ch,fill=mapG] (QSMG) at ($(QSM)+(-0.20,-0.18)$) {G};
+  \only<2>{\node[font=\small,text=danger] at (QSMG) {\faTimes};}
+  \only<3->{\fill[white,opacity=0.65] (QSMG.south west) rectangle (QSMG.north east);\node[font=\scriptsize,text=primary!60] at (QSMG) {\faTimes};}
+  \node[ch,fill=mapB] (QSMB) at ($(QSM)+(0.20,-0.18)$) {B};
+  \only<3>{\node[font=\small,text=danger] at (QSMB) {\faTimes};}
+  \only<4->{\fill[white,opacity=0.65] (QSMB.south west) rectangle (QSMB.north east);\node[font=\scriptsize,text=primary!60] at (QSMB) {\faTimes};}
+  \node[ch,fill=mapY] (QSMY) at ($(QSM)+(0.60,-0.18)$) {Y};
+  \node[ch,fill=mapR] (RYDR) at ($(RYD)+(-0.60,-0.18)$) {R};
+  \only<4>{\node[font=\small,text=danger] at (RYDR) {\faTimes};}
+  \only<5->{\fill[white,opacity=0.65] (RYDR.south west) rectangle (RYDR.north east);\node[font=\scriptsize,text=primary!60] at (RYDR) {\faTimes};}
+  \node[ch,fill=mapG] (RYDG) at ($(RYD)+(-0.20,-0.18)$) {G};
+  \only<5>{\node[font=\small,text=danger] at (RYDG) {\faTimes};}
+  \only<6->{\fill[white,opacity=0.65] (RYDG.south west) rectangle (RYDG.north east);\node[font=\scriptsize,text=primary!60] at (RYDG) {\faTimes};}
+  \node[ch,fill=mapB] (RYDB) at ($(RYD)+(0.20,-0.18)$) {B};
+  \only<6>{\node[font=\small,text=danger] at (RYDB) {\faTimes};}
+  \only<7->{\fill[white,opacity=0.65] (RYDB.south west) rectangle (RYDB.north east);\node[font=\scriptsize,text=primary!60] at (RYDB) {\faTimes};}
+  \node[ch,fill=mapY] (RYDY) at ($(RYD)+(0.60,-0.18)$) {Y};
+  \only<7>{\node[font=\small,text=danger] at (RYDY) {\faTimes};}
+  \only<1>{\draw[arc] (QSM) -- (NBR);}
+  \only<2>{\draw[arc] (QSM) -- (MDN);}
+  \only<3>{\draw[arc] (QSM) -- (HAL);}
+  \only<4>{\draw[arc] (RYD) -- (NBR);}
+  \only<5>{\draw[arc] (RYD) -- (EST);}
+  \only<6>{\draw[arc] (RYD) -- (MKH);}
+  \only<7>{\draw[arc] (RYD) -- (QSM);}
+  \only<7>{\node[font=\scriptsize\bfseries,text=danger] at (3.6,-0.20) {$D(\text{RYD})=\{\,\}$};}
+  \node[font=\tiny,text=primary!60,align=center] at (2.3,-1.55) {red arrow $X\rightarrow Y$: the arc being revised};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note<1>{In the examination you write AC-3 as a table like this one, one row for each revision that removes a value. We start at the dead end of the animation: eleven regions are coloured, up to Hail equals blue, and Qassim and Riyadh still have all four colours. The queue holds all fifty-two arcs. On the right, the two open regions, Qassim and Riyadh, are boxes with their four colours, and their coloured neighbours are circles. The red arrow is the arc being revised. Row one: the arc from Qassim to the Northern Borders. The Northern Borders are red, so red in Qassim has no support. Remove red: look at the cross on the red chip.}
+\note<2>{Row two: the arc from Qassim to Madinah. Madinah is green, so remove green from Qassim.}
+\note<3>{Row three: the arc from Qassim to Hail. Hail is blue, so remove blue. Qassim has only yellow.}
+\note<4>{Row four: the arc from Riyadh to the Northern Borders. Remove red from Riyadh.}
+\note<5>{Row five: the arc from Riyadh to the Eastern Province. Remove green.}
+\note<6>{Row six: the arc from Riyadh to Makkah. Makkah is blue, so remove blue. Riyadh has only yellow.}
+\note<7>{Row seven: the arc from Riyadh to Qassim. This is the step that forward checking could not do. Qassim is yellow, so yellow in Riyadh has no support. The domain is empty, and AC-3 returns false. Now the red box. We also ran AC-3 one step earlier, before Hail was coloured. What did it find? [pause] It forced Hail to yellow, Qassim to blue and Riyadh to yellow. So a search that runs AC-3 after every assignment would never have tried Hail equals blue. It would have finished with no backtrack at all.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile,t]{AC-3 in Python}
+\vspace{-0.10cm}
+
+\begin{columns}[T]
+\begin{column}{0.60\textwidth}
+\pyfile[listing options={style=darkpyt},top=1pt,bottom=1pt]{code/ac3.py}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{shells}[listing options={style=darkterm,basicstyle=\ttfamily\tiny\color{termfg}}]
+QSM->NBR: D(QSM) = {GBY}
+QSM->MDN: D(QSM) = {BY}
+QSM->HAL: D(QSM) = {Y}
+RYD->NBR: D(RYD) = {GBY}
+RYD->EST: D(RYD) = {BY}
+RYD->MKH: D(RYD) = {Y}
+RYD->QSM: D(RYD) = {}
+arc consistent: False
+\end{shells}
+
+\begin{block}{\texttt{revise}}
+\small For $\neq$: $v_x$ has no support only if \textbf{every} $v_y$ equals
+$v_x$. Same 7 rows as the table.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is AC-3 in Python, and it prints the same trace. Look at revise first.
+Our constraints are all different-colour constraints. A value of X has no
+support in Y only when every value of Y equals it. In practice, that happens
+when Y has a single value, the same colour. Revise removes such values and
+returns them. Now ac3. The queue starts with every arc. We pop the first arc
+and revise it. If something was removed, we print the new domain. If the
+domain is empty, we return false. Otherwise we add the arcs from the other
+neighbours back into the queue. At the bottom, we set the eleven colours of
+the animation and leave Qassim and Riyadh open. Read the output. Seven
+revisions, the same seven rows as our table, and the final answer is false.
+The program and the hand trace agree.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Triangle: tmp/csp_data.py, section 5. n-queens MAC column: section 8.
+\begin{frame}{Limitation of Arc Consistency}
+
+\begin{columns}[T]
+\begin{column}{0.36\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[gv] (A) at (0.9,1.5) {A};
+  \node[gv] (B) at (0,0) {B};
+  \node[gv] (C) at (1.8,0) {C};
+  \foreach \a/\b in {A/B,A/C,B/C} \draw[ge] (\a) -- (\b);
+  \foreach \n in {A,B,C}
+    \node[font=\tiny,text=primary,below=1pt of \n] {\{R,B\}};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+{\scriptsize A triangle, two colours.\par}
+\end{column}
+\begin{column}{0.60\textwidth}
+\begin{alertblock}{AC-3 removes nothing}
+\small Every value has a support on every arc: red has blue, blue has red.
+AC-3 returns \textit{true}. Yet the problem has \textbf{0} solutions.
+\end{alertblock}
+
+\begin{block}{Why AC-3 misses it}
+\small Arc consistency checks \textbf{two} variables at a time. The
+contradiction needs all \textbf{three} together.
+\end{block}
+
+\begin{exampleblock}{So combine it with search: MAC}
+\small \textbf{Maintaining Arc Consistency}: run AC-3 after every
+assignment inside backtracking (the \textsc{Inference} hook).
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Does arc consistency solve the problem? Look at this triangle. Three regions,
+each touching the other two, and only two colours. Run AC-3. Take any arc, A to
+B. Red in A has a support in B: blue. Blue in A has a support: red. The same is
+true for every arc. AC-3 removes nothing and returns true. Does the problem
+have a solution? [pause] No. Three regions that all touch each other need
+three colours. Arc consistency looks at two variables at a time, and every
+pair is fine. The contradiction appears only when we look at all three
+together. So arc consistency removes values, but it does not always detect
+that no solution exists. In practice we combine
+it with search. After every assignment inside backtracking, we run AC-3 in the
+Inference box of the algorithm. This is called maintaining arc consistency, or
+MAC.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Variable and Value Ordering}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Four Improvements at a Glance}
+
+\vspace{-0.14cm}
+{\scriptsize Each improvement answers \textbf{one} open decision. None removes
+a solution: each changes only the search \textbf{order}.\par}
+\vspace{0.04cm}
+
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.20}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\toprule
+\textbf{Improvement} & \textbf{Question it answers} & \textbf{Rule} \\
+\midrule
+\textbf{MRV}\newline \tiny minimum remaining values
+  & Which \textbf{variable} next?
+  & Take the one with the \textbf{fewest} legal values left. \\
+\textbf{Degree heuristic}
+  & Which variable, when MRV \textbf{ties}?
+  & Take the one in the \textbf{most} constraints with unassigned
+    variables. \\
+\textbf{LCV}\newline \tiny least constraining value
+  & Which \textbf{value} first?
+  & Take the value that removes the \textbf{fewest} values from the
+    neighbours' domains. \\
+\rowcolor{success!12}
+\textbf{Forward checking}
+  & What happens \textbf{after} this assignment?
+  & Delete the now-forbidden values from the neighbours; \textbf{backtrack}
+    if a domain becomes empty. \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.06cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Order of use in one step}
+\scriptsize MRV picks the variable $\rightarrow$ degree breaks a tie
+$\rightarrow$ LCV orders its values $\rightarrow$ forward checking prunes
+$\rightarrow$ continue or backtrack.
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{alertblock}{Variable: fail first. Value: succeed first}
+\scriptsize \textbf{Variable: fail first} --- every variable must be
+assigned anyway, so meet the hard one early.\\
+\textbf{Value: succeed first} --- we need only \emph{one} solution, so keep
+the most options open.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Part five improves the two choices that backtracking leaves open, and the
+table puts all four ideas side by side. Read the middle column first,
+because each improvement answers a different question. M R V, minimum
+remaining values, answers: which variable should I assign next? Its rule is
+to take the variable with the fewest legal values left. The degree heuristic
+answers a narrower question: which variable, when M R V gives a tie? Its rule
+is to take the one involved in the most constraints with variables that are
+still unassigned. L C V, least constraining value, answers: which value
+should I try first? Its rule is to take the value that removes the fewest
+values from the neighbours. And forward checking, which we have already seen,
+answers: what happens after this assignment? Now the first card at the
+bottom shows how they fit together in one loop. M R V picks the variable,
+degree breaks a tie, L C V orders its values, we try a value, forward
+checking prunes the neighbours, and we continue or backtrack. Finally, the
+red card, which is the part students find strange. For the variable we fail
+first: we deliberately pick the hardest one. For the value we succeed first:
+we pick the one that keeps the most options open. Why the opposite? [pause]
+Because every variable must be assigned anyway, so it is better to meet a
+hard one early; but we need only one solution, so for a value we try the one
+most likely to lead to it. And remember the first sentence at the top: none
+of these removes a solution. They change the order of the search, not the
+set of answers.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Degrees and domains: tmp/csp_data.py, section 9.
+\begin{frame}{Variable Ordering: MRV and the Degree Heuristic}
+
+\vspace{-0.08cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\ksamap[0.80]{R,G,R,G,R,R,G,R,B,G,e,e,e}{RYD}
+
+\vspace{0.02cm}
+{\scriptsize\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+after the 10 border regions & \textbf{HAL} & \textbf{QSM} & \textbf{RYD}\\
+\midrule
+values left & 2 & 2 & \cellcolor{success!20}\textbf{1} \\
+\bottomrule
+\end{tabular}\par}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{MRV --- minimum remaining values}
+\scriptsize \textbf{Rule:} assign next the variable with the \textbf{fewest}
+legal values left.\\
+\textbf{Here:} RYD has only yellow, so take RYD. Our fixed order took HAL
+instead, and ran into the dead end.
+\end{block}
+
+\begin{block}{Degree heuristic --- break a tie}
+\scriptsize \textbf{Degree} of a variable $=$ the number of constraints
+joining it to \emph{still unassigned} variables.\\
+\textbf{Rule:} when MRV ties, take the \textbf{largest} degree. At the start
+all 13 domains have 4 values, and RYD wins with degree 7.
+\end{block}
+
+\begin{exampleblock}{Why: the fail-first principle}
+\scriptsize Every variable must be assigned sooner or later. If RYD is going
+to fail, we want to find out \textbf{now} --- not after ten other choices
+that we would then have to undo.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now we improve the choices of backtracking. The first choice is which
+variable to colour next. Go back to the animation, after the ten border
+regions, with forward checking. Look at the table. Hail has two colours left,
+Qassim has two, and Riyadh has only one, yellow. Our fixed order chose Hail
+next, and that led to the dead end. Which variable should we choose? [pause]
+Riyadh. This rule is called minimum remaining values, or MRV: choose the
+variable with the fewest legal values. Why? If a variable is going to fail, we
+want to know now, before we make more choices that we must undo later. This is
+called the fail-first principle. But at the very start all domains have four
+values, so MRV cannot decide. Then we use the degree heuristic: choose the
+variable that is involved in the most constraints. Riyadh has degree seven,
+the largest. So the degree heuristic starts with Riyadh, the region that our
+fixed order left for last.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% LCV counts: tmp/csp_data.py, section 9.
+\begin{frame}{Value Ordering: The Least Constraining Value}
+
+\vspace{-0.14cm}
+{\scriptsize MRV has chosen \textbf{HAL} (thick orange outline), and its legal
+values are \textbf{blue} and \textbf{yellow}. \textbf{Which do we try first?}
+Only one domain can change: that of \textbf{QSM} (dashed outline), the single
+unassigned neighbour of HAL. Before the choice $D(\text{QSM})=\{$B$\}$.\par}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+{\colorbox{danger}{\textcolor{white}{\scriptsize\bfseries\ Try HAL $=$ blue\ }}\par}
+\vspace{0.00cm}
+\begin{tikzpicture}[scale=0.50,every node/.style={transform shape}]
+\ksamapbody{R,G,R,G,R,R,G,R,B,G,B,e,Y}{HAL}
+\draw[secondary,line width=1.5pt,dashed,line join=round] \ksaQSM;
+\end{tikzpicture}
+
+\vspace{-0.02cm}
+\begin{tikzpicture}
+\node[font=\tiny,text=primary,anchor=east] at (-0.70,0) {$D(\text{QSM})$};
+\fcd{0}{0}{chpo}{chpo}{chpn}{chpo}
+\node[font=\tiny\bfseries,text=danger,anchor=west] at (0.70,0)
+  {$=\{\,\}$ --- dead end};
+\end{tikzpicture}
+
+{\tiny blue was QSM's last value: \textbf{it is now removed}\par}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+{\colorbox{success}{\textcolor{white}{\scriptsize\bfseries\ Try HAL $=$ yellow\ }}\par}
+\vspace{0.00cm}
+\begin{tikzpicture}[scale=0.50,every node/.style={transform shape}]
+\ksamapbody{R,G,R,G,R,R,G,R,B,G,Y,e,Y}{HAL}
+\draw[secondary,line width=1.5pt,dashed,line join=round] \ksaQSM;
+\end{tikzpicture}
+
+\vspace{-0.02cm}
+\begin{tikzpicture}
+\node[font=\tiny,text=primary,anchor=east] at (-0.70,0) {$D(\text{QSM})$};
+\fcd{0}{0}{chpo}{chpo}{chpk}{chpo}
+\node[font=\tiny\bfseries,text=success!70!black,anchor=west] at (0.70,0)
+  {$=\{$B$\}$ --- we can go on};
+\end{tikzpicture}
+
+{\tiny yellow was already gone from QSM: \textbf{nothing is removed}\par}
+\end{column}
+\end{columns}
+
+\vspace{0.00cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{LCV --- least constraining value}
+\scriptsize \textbf{Rule:} try first the value that removes the
+\textbf{fewest} values from the neighbours' domains. Blue empties QSM;
+yellow removes nothing. So try \textbf{HAL $=$ yellow} first.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Why: the succeed-first principle}
+\scriptsize We need only \textbf{one} solution, so keep as many options
+open as possible. The asymmetry: for the \textbf{variable} we fail first,
+for the \textbf{value} we succeed first.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The second choice is the order of the values. MRV has chosen Hail, and its
+legal values are blue and yellow. Which should we try first? Look at the only
+domain that either choice can touch: Qassim, the one unassigned neighbour of
+Hail, drawn with a dashed outline. Before the choice Qassim has a single value
+left, blue, because the Northern Borders took red, Madinah green and Riyadh
+yellow. Now compare the two maps. On the left, Hail equals blue removes that
+last value, and Qassim is empty: an immediate dead end. On the right, Hail
+equals yellow removes nothing, because yellow had already gone from Qassim, so
+Qassim keeps blue and the search can continue. [pause] That is the least
+constraining value heuristic: try first the value that removes the fewest
+values from the neighbours' domains. And notice the asymmetry. For the
+variable we fail first, picking the hardest one, because every variable must be
+assigned anyway. For the value we succeed first, keeping the most options open,
+because we need only one solution.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% All counts: tmp/csp_data.py, sections 8 and 9.
+\begin{frame}{Measured Effect of Each Improvement}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+{\scriptsize\textbf{Saudi map, 4 colours (computed)}\par}
+\vspace{0.04cm}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Values tested} & \textbf{Assignments} &
+\textbf{Backtracks} \\
+\midrule
+backtracking & 35 & 15 & 2 \\
++ FC & 15 & 15 & 2 \\
++ FC + MRV + degree & 13 & 13 & \textbf{0} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.16cm}
+{\scriptsize\textbf{$n$-queens: assignments until the first solution}\par}
+\vspace{0.04cm}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$n$ & \textbf{Backtrack} & \textbf{+FC} & \textbf{+FC+MRV} &
+\textbf{MAC+MRV} \\
+\midrule
+8  & 113      & 88      & 75  & 20 \\
+16 & 10\,052  & 7\,560  & 44  & 21 \\
+20 & 199\,635 & 145\,151 & 145 & 52 \\
+24 & 411\,608 & 286\,963 & 43  & 30 \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{alertblock}{Forward checking alone}
+\small Fewer tests, but it still uses the fixed variable order: same 2 backtracks
+on the map.
+\end{alertblock}
+
+\begin{exampleblock}{FC + MRV}
+\small Starts with RYD and never backtracks. Queens: from $199\,635$ to $145$
+at $n=20$.
+\end{exampleblock}
+
+\begin{block}{MAC}
+\small More work per node, far fewer nodes.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+How much do these ideas save? First, our map. Plain backtracking tested
+thirty-five values and backtracked twice. Forward checking tests only fifteen
+values, because the domains are already filtered, but it still follows the
+fixed order, so it makes the same two backtracks. With MRV and the degree
+heuristic, the search starts with Riyadh and colours the thirteen regions with
+thirteen assignments and no backtrack at all. The map is small, so we also
+measured n queens, counting the assignments until the first solution. Plain
+backtracking needs almost two hundred thousand assignments for twenty queens.
+Forward checking alone saves about a quarter. Now add MRV. At twenty queens,
+the count falls to one hundred forty-five. Why such a large drop? [pause]
+Because forward checking keeps the domains up to date, and MRV reads them. A
+variable with one value left is assigned at once, and a variable with an empty
+domain is found at once. MAC does more work at each node, but it needs even
+fewer nodes.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Steps: tmp/csp_data.py, section 10; code output: code/min_conflicts.py.
+\begin{frame}[fragile,t]{Min-Conflicts Local Search}
+
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\pyfile[listing options={style=darkpyt}]{code/min_conflicts.py}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{shells}
+50-queens solved in 92 steps
+\end{shells}
+
+{\small\textbf{Idea (Lecture 04):} start \textbf{complete} and wrong; move
+one conflicted variable to its \textbf{least-conflict} value.\par}
+\vspace{0.10cm}
+
+{\centering\scriptsize\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$n$ & \textbf{runs solved} & \textbf{mean steps} \\
+\midrule
+100  & 50 / 50 & 139 \\
+1000 & 10 / 10 & 717 \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.10cm}
+\begin{alertblock}{Not complete}
+\small It cannot prove that \textbf{no} solution exists.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is a completely different strategy, and you already know it from Lecture
+04. Local search does not build the assignment one variable at a time. It
+starts from a complete assignment, which is usually wrong. Then it repeats one
+step. Pick a variable that is in conflict. Give it the value that causes the
+fewest conflicts. This is called min-conflicts. Read the code. Rows holds one
+queen per column, placed at random. At each step we list the conflicted
+queens, choose one, and move it to the row with the fewest conflicts, breaking
+ties at random. The program solves fifty queens in ninety-two steps. The table
+shows our measurements. One thousand queens took about seven hundred steps on
+average, far fewer than backtracking needs. So why not always use it? [pause]
+Because min-conflicts is not complete. If a problem has no solution, it simply
+runs until its step limit. It can never prove failure. Backtracking can.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Numbers: tmp/csp_data.py, section 12.
+\begin{frame}{Structure of the Constraint Graph}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Independent subproblems}
+\small If the graph splits into parts with no edge between them, solve
+each part \textbf{separately}: much cheaper than the whole.
+\end{block}
+
+\begin{exampleblock}{Tree-structured CSPs}
+\small If the constraint graph has \textbf{no cycle}, the CSP is solved in
+$O(n\,d^2)$ time, with no backtracking (AIMA \S6.5).
+\end{exampleblock}
+
+\centering
+\begin{tikzpicture}[scale=0.62,every node/.style={transform shape}]
+  \foreach \n/\x/\y in {A/0/0,B/1.4/0.8,C/1.4/-0.8,D/2.8/0.8,E/2.8/-0.2,
+                        F/2.8/-1.4}
+    \node[gv] (\n) at (\x,\y) {\n};
+  \foreach \a/\b in {A/B,A/C,B/D,C/E,C/F} \draw[ge] (\a) -- (\b);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+\scriptsize
+{\textbf{Worst case, $n=80$ Boolean variables (computed)}\par}
+\vspace{0.06cm}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Graph} & \textbf{Cost} \\
+\midrule
+general: $d^{\,n}=2^{80}$ & $1.2\times10^{24}$ \\
+tree: $n\,d^2=80\times4$ & $320$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{alertblock}{The Saudi map is not a tree}
+\small RYD closes many cycles. The smallest set to remove to leave no cycle
+has \textbf{4} regions (TBK, ASR, HAL, RYD): \textbf{cutset conditioning}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The last idea is about the shape of the constraint graph. First, independent
+parts. If a graph splits into parts with no edge between them, we solve each
+part alone, which is much cheaper than solving the whole. Second, trees. If the
+constraint graph has no cycle, like the small tree on the left, there is an
+algorithm that solves the CSP in n times d squared time, with no backtracking
+at all. Compare the two costs for eighty Boolean variables. In the general case
+the worst case is two to the eighty, about one point two times ten to the
+twenty-four. For a tree it is three hundred twenty. So what about our map?
+[pause] It is not a tree. Riyadh and its ring close many cycles. We computed
+the smallest set of regions whose removal leaves no cycle: four regions,
+Tabuk, Asir, Hail and Riyadh. If we try every colouring of these four and
+solve the rest as a tree, we get the method called cutset conditioning. You
+can read it in section six point five.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{CSPs in Practice}
+
+\vspace{-0.08cm}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{Declarative modelling}
+\small You write only the \textbf{variables}, \textbf{domains} and
+\textbf{constraints}. The solver chooses the search, propagation and
+heuristics: the ideas of today.
+\end{block}
+
+\begin{block}{Tools}
+\small Libraries: Google OR-Tools (CP-SAT), Choco, Gecode. Modelling
+languages: MiniZinc.
+\end{block}
+
+\begin{exampleblock}{Example (AIMA \S6.4)}
+\small Scheduling a week of Hubble Space Telescope observations went from
+about three weeks of work to about ten minutes with min-conflicts.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{2.9cm}@{}}
+\toprule
+\textbf{Need} & \textbf{Method} \\
+\midrule
+any solution, or proof of none & backtracking + MAC + MRV \\
+huge, loose problem & min-conflicts \\
+best solution & constraint \textbf{optimization} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{alertblock}{Hard in general}
+\small Map colouring is NP-complete. Good heuristics make most real
+instances fast, not all.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+In practice, you rarely write backtracking yourself. You write the model, X, D
+and C, and you call a solver. The solver applies the ideas of today:
+backtracking, propagation and heuristics, with many improvements. Well-known
+tools are Google OR-Tools, Choco and Gecode, and modelling languages such as
+MiniZinc. The textbook gives a famous example. Scheduling one week of
+observations for the Hubble Space Telescope took about three weeks of work.
+With min-conflicts it took about ten minutes. The table on the right helps you
+choose. If you need any solution, or a proof that none exists, use
+backtracking with MAC and MRV. For a huge problem with many solutions,
+min-conflicts. If you want the best solution, the problem is constraint
+optimization. And remember the red box. CSPs are hard in general. Map colouring
+is NP-complete. Heuristics make most real instances fast, but not all of
+them.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Constraint Satisfaction}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{3pt}
+\item \textbf{A CSP splits the state into variables.} Domains and constraints
+let one check reject a whole family of assignments.
+\item \textbf{Backtracking assigns one variable per level.} Commutativity
+reduces $n!\,d^n$ to $d^n$; a dead end undoes only the last choice.
+\item \textbf{Propagation and ordering reduce the search most.} Forward
+checking and AC-3 empty a domain early; MRV assigns that variable first.
+\end{enumerate}
+\end{column}
+\begin{column}{0.40\textwidth}
+\centering
+\vspace{0.05cm}
+\ksagraph[0.48]{R,G,R,G,R,R,G,R,B,G,Y,B,Y}
+
+\vspace{0.08cm}
+\begin{block}{Learning Check}
+\scriptsize Colour RYD red and MDN green. Run forward checking. Which region
+does MRV choose next, and which rule breaks the tie?
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.20cm}
+{\centering\small \textbf{Still open:} our constraints were written for
+\textbf{one} problem. Lecture 07 gives the agent \textbf{general knowledge}
+in logic, and lets it infer new facts.\par}
+
+\note{%
+Three things to remember. First, a CSP splits the state into variables. With variables,
+domains and constraints, one check can reject a whole family of assignments,
+and one general algorithm solves many problems. Second, backtracking assigns
+one variable per level. Because the order of assignments does not matter, the
+tree shrinks from n factorial times d to the n leaves to d to the n, and a
+dead end undoes only the last choice. Third, propagation and ordering reduce
+the search the most. Forward checking and AC-3 make a domain empty as early as possible,
+and MRV chooses the hardest variable first. Try the learning check before
+the next class. Colour Riyadh red and Madinah green, run forward checking, and
+find the region that MRV chooses next. Be careful: there is a tie, and you
+must say which rule breaks it. One question stays open. Our constraints were
+written by hand, for one problem. Lecture 07 gives the agent general
+knowledge, written in logic, and lets it infer new facts by itself.%
+}
+
+\end{frame}
+
+%=====================================================================
+% Appendix: shown only if there is time, or left for self-study.
+%=====================================================================
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries Appendix}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries Two More Formulation Examples}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}\par
+\vspace{0.45cm}
+{\color{primary!70}\normalsize Cryptarithmetic and Sudoku --- the same three
+questions, applied to puzzles with \textbf{global} constraints.}
+\vfill
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+% Solution count: tmp/csp_data.py, section 11.
+\begin{frame}{Appendix A: Cryptarithmetic (Global Constraints)}
+
+\begin{columns}[T]
+\begin{column}{0.38\textwidth}
+\centering
+{\Large\ttfamily\bfseries
+\begin{tabular}{@{}r@{}}
+\ \ T W O\\
++ T W O\\
+\hline
+F O U R
+\end{tabular}}
+
+\vspace{0.25cm}
+{\scriptsize Each letter is a different digit. A leading letter is not 0.\par}
+
+\vspace{0.15cm}
+\begin{exampleblock}{One solution}
+\small $734+734=1468$.\\ The puzzle has \textbf{7} solutions.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.58\textwidth}
+\begin{block}{Variables and domains}
+\small Letters $T,W,O,F,U,R\in\{0,\dots,9\}$.\\
+Carries $C_1,C_2,C_3\in\{0,1\}$: the ``1'' we carry to the next column.
+\end{block}
+
+\begin{block}{Constraints}
+\small
+$\textsc{Alldiff}(T,W,O,F,U,R)$\\[2pt]
+$O+O=R+10\,C_1$\\
+$C_1+W+W=U+10\,C_2$\\
+$C_2+T+T=O+10\,C_3$\\
+$C_3=F$
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is a puzzle that needs global constraints. Two plus two equals four,
+written in letters. Each letter stands for a different digit, and a leading
+letter cannot be zero. The variables are the six letters, with domain zero to
+nine. We add three helper variables, C one, C two and C three. They are the
+carries: the one that we carry to the next column when a column adds up to ten
+or more. Now the constraints. Alldiff says that the six letters are all
+different. Then there is one equation per column, from the right. O plus O
+gives R, plus ten times the carry C one. The middle column adds that carry. The
+left column gives O and a carry C three, and the carry C three is the letter F.
+Notice that each equation involves three or four variables. These are not
+binary constraints. One solution is seven hundred thirty-four plus seven
+hundred thirty-four equals one thousand four hundred sixty-eight. We counted
+all solutions with a short program: there are seven.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Sizes: tmp/csp_data.py, section 11.
+\begin{frame}{Appendix B: Sudoku (27 Alldiff Constraints)}
+
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.40]
+  \fill[warning!30] (0,6) rectangle (3,9);
+  \fill[secondary!22] (0,8) rectangle (9,9);
+  \fill[success!22] (2,0) rectangle (3,9);
+  \fill[danger!40] (2,8) rectangle (3,9);
+  \draw[primary!30] (0,0) grid (9,9);
+  \foreach \i in {0,3,6,9}{
+    \draw[primary,thick] (\i,0) -- (\i,9);
+    \draw[primary,thick] (0,\i) -- (9,\i);}
+  \foreach \x/\y/\v in {
+    0/8/5,1/8/3,4/8/7,0/7/6,3/7/1,4/7/9,5/7/5,1/6/9,2/6/8,7/6/6,0/5/8,
+    4/5/6,8/5/3,0/4/4,3/4/8,5/4/3,8/4/1,0/3/7,4/3/2,8/3/6,1/2/6,6/2/2,
+    7/2/8,3/1/4,4/1/1,5/1/9,8/1/5,4/0/8,7/0/7,8/0/9}
+    \node[font=\scriptsize] at (\x+0.5,\y+0.5) {\v};
+  \node[font=\scriptsize\bfseries,text=danger] at (2.5,8.5) {?};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Formulation}
+\small $X_{ij}$ = the digit in row $i$, column $j$: \textbf{81} variables.
+Empty cell: $D=\{1,\dots,9\}$. Given cell: one value.
+\end{block}
+
+\begin{block}{Constraints: 27 Alldiff}
+\small 9 \textcolor{secondary}{\textbf{rows}}, 9
+\textcolor{success!60!black}{\textbf{columns}}, 9
+\textcolor{warning!80!black}{\textbf{boxes}}. As binary constraints:
+\textbf{810} pairs $X\neq Y$.
+\end{block}
+
+\begin{exampleblock}{Sudoku players use propagation}
+\small ``This cell cannot be 5: there is a 5 in its row.'' This is Part 4.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Sudoku is a CSP that many of you have already solved by hand. Each cell is a
+variable, so there are eighty-one variables. An empty cell has the domain one
+to nine. A given cell has only one value. The constraints are all of one kind:
+Alldiff. Each of the nine rows, the nine columns and the nine three by three
+boxes must contain different digits. That is twenty-seven Alldiff constraints.
+Look at the red cell with the question mark. It belongs to one row, shown in
+blue, one column, shown in green, and one box, shown in yellow. If we write everything as
+binary constraints, each cell must differ from twenty other cells, which gives
+eight hundred ten pairs. When you solve Sudoku, you think: this cell cannot be
+five, because there is already a five in its row. What are you doing? [pause]
+You are removing a value from a domain before you guess. That is constraint
+propagation, the topic of Part 4.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 07} --- Knowledge-Based Agents and Logic}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~7}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,1991 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 07b: Propositional Logic -- Syntax, Semantics, Entailment
+%
+% Teaching story:
+%   L07a gave the agent a knowledge base and the TELL / ASK / ACT cycle,
+%   but TELL and ASK need two things we did not have: a LANGUAGE to write
+%   sentences in, and a rule that decides what a sentence MEANS.
+%   -> a formal language = syntax + semantics
+%   -> syntax: vocabulary, four recursive rules, well-formed or not
+%   -> semantics: a model is a possible world; truth is computed
+%   -> entailment: KB |= alpha means alpha is true in EVERY model of KB
+%   -> model checking makes that an algorithm, and it costs 2^n
+%   -> the cost opens Lecture 07c: proof, CNF and resolution.
+%   (Part 5 "Proof" was split out into L07c on 2026-10-19.)
+%
+% Spine example (kept for the whole lecture): the Riyadh sandstorm.
+%   S = a sandstorm is blowing over Riyadh
+%   V = visibility at King Khalid International Airport is low
+%   D = departures are delayed
+%   KB = { S => V,  V => D,  S }       and the query alpha = D
+%   Exactly ONE of the 8 models satisfies KB, and D is true in it.
+%   Reused for: truth tables, the model-checking trace, modus ponens and
+%   modus tollens, the five-line proof, CNF and resolution refutation.
+% Contrast example, once: the monster-cave agent proving (1,2) and (2,1) safe.
+%
+% Legacy source: legacy/L07b_propositional_logic/text.md (28 slides).
+% The whole technical spine is preserved; see
+% docs/2026-10-13-1040-l07b-propositional-logic-deck.md.
+%
+% ---------------------------------------------------------------------
+% VERSION 2 (revision of 2026-10-13), after the instructor's review of
+% version 1: "slides are too cumbersome -- one topic per slide".
+% What changed, and why:
+%  * ONE TOPIC PER FRAME. Every frame that carried two ideas was split.
+%    The deck grew from 31 to 45 pages; no frame became denser.
+%      - "Definition: A Formal Language"  -> two frames (the definition;
+%        why English will not do).
+%      - "The Vocabulary"                 -> two frames (the four kinds
+%        of symbol; the five connectives in words).
+%      - "Syntax Rules"                   -> two frames (the four rules;
+%        precedence).
+%      - "Well-Formed and Not"            -> two frames (three legal
+%        sentences; four illegal strings).
+%      - "Truth Tables of the Five Connectives" -> three frames (not /
+%        and / or; implication; implication is not causation).
+%      - "Entailment"                     -> two frames (the definition;
+%        what it is not).
+%      - "Model Checking"                 -> two frames (the three steps
+%        with the flowchart; the trace).
+%      - "Entailment and Inference"       -> three frames (the two
+%        relations; soundness and completeness; monotonicity).
+%      - "Deduction Rules"                -> three frames (modus ponens
+%        and tollens; and/or rules with the two non-rules; the proof).
+%      - "CNF and Resolution"             -> two frames.
+%      - The running example got its own frame, before any symbol.
+%  * CARD GRAMMAR. At most two blocks per frame (three only when one is
+%    a single line), at most three projected lines per block, every
+%    bullet a BOLD LEAD-IN followed by a short description.
+%  * LANGUAGE. B1--B2 English, short sentences, no clause chains. The
+%    explanatory sentences moved from the slide into \note{}.
+%  * TITLES. Plain statements of what the frame shows, under ~48
+%    characters.
+% Narration files do not exist yet and must be written from the notes.
+% ---------------------------------------------------------------------
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 7.3--7.5
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Propositional Logic]{Propositional Logic}
+\subtitle{Syntax, Semantics and Entailment}
+
+% ---------------------------------------------------------------------
+% Local helpers.
+% Truth values. Always coloured the same way: true is green, false is red.
+\newcommand{\tT}{{\color{success!75!black}\textbf{T}}}
+\newcommand{\tF}{{\color{danger}\textbf{F}}}
+% The three spine symbols, so a rename stays consistent.
+\newcommand{\sS}{\ensuremath{S}}
+\newcommand{\sV}{\ensuremath{V}}
+\newcommand{\sD}{\ensuremath{D}}
+% Valid / invalid marks.
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+% A bullet list inside a card: bold lead-in, then a short description.
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+
+% Flowchart styles (same visual grammar as L05 and L06).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  ffail/.style={fbase,rounded rectangle,fill=danger!12},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% The same parts in every figure of the deck, so the student learns the
+% visual language once. Colour means what the block colours mean: indigo
+% concept, green proved, amber uncertain or added, red refuted.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  flabi/.style={font=\tiny\bfseries,text=primary!65},
+}
+% \drumat{(x,y)}{label} -- a store, used wherever the KB is a container.
+\newcommand{\drumat}[2]{%
+  \begin{scope}[shift={#1}]
+    \fill[secondary!16] (-0.92,-0.72) rectangle (0.92,0.52);
+    \draw[secondary!65,thick] (-0.92,-0.72) -- (-0.92,0.52);
+    \draw[secondary!65,thick] (0.92,-0.72) -- (0.92,0.52);
+    \fill[secondary!30] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (-0.92,-0.72) arc (180:360:0.92 and 0.24);
+    \node[font=\scriptsize\bfseries,text=primary] at (0,-0.12) {#2};
+  \end{scope}}
+% \world{x}{y}{S}{V}{D}{style} -- one possible world as three small cells.
+% Used wherever the eight worlds are shown as objects rather than rows.
+\newcommand{\worldbox}[5]{%
+  \node[#5,minimum width=0.92cm,minimum height=0.40cm,inner sep=1pt,
+    font=\tiny\bfseries] at (#1,#2) {#3#4};}
+
+% \frow{y}{overlay}{label}{count}{a,k,d,w states}: one filter row of the
+% eight worlds (a alive, k removed now, d removed earlier, w the survivor).
+\def\worldlabs{{"FFF","FFT","FTF","FTT","TFF","TFT","TTF","TTT"}}
+\newcommand{\frow}[5]{%
+  \node[rl,visible on=#2] at (-0.15,#1) {#3};
+  \foreach \st [count=\i from 0] in {#5}{%
+    \pgfmathsetmacro{\xx}{0.70*\i+0.29}%
+    \pgfmathparse{\worldlabs[\i]}\let\lab\pgfmathresult
+    \node[w\st,visible on=#2] (b\i) at (\xx,#1) {\lab};
+    \if k\st
+      \draw[danger!75,thick,visible on=#2]
+        (b\i.south west) -- (b\i.north east);
+    \fi}%
+  \node[cl,visible on=#2] at (5.75,#1) {#4};}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 07b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~7.3--7.5}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.068,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.60cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+
+  \def\rowa{4.50}\def\rowb{3.00}\def\rowc{1.50}\def\rowd{0.00}
+  \draw[secondary!45,line width=2pt] (0,\rowa) -- (0,\rowd);
+
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.50,\rowa) {Why we need a formal language};
+  \node[bdy] at (0.50,{\rowa-0.46}) {A language has two parts:
+    \textbf{syntax} and \textbf{semantics}.};
+
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.50,\rowb) {Syntax: how to write a sentence};
+  \node[bdy] at (0.50,{\rowb-0.46}) {Four rules decide what is a legal
+    sentence.};
+
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.50,\rowc) {Semantics: when a sentence is true};
+  \node[bdy] at (0.50,{\rowc-0.46}) {A \textbf{model} is one possible
+    world. Truth is computed.};
+
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.50,\rowd) {Entailment: what follows from the KB};
+  \node[bdy] at (0.50,{\rowd-0.46}) {$\kb \entails \alpha$, and model
+    checking, which tests it.};
+
+\end{tikzpicture}
+
+\note{%
+Lecture 07a gave our agent a knowledge base and a cycle: tell it what you see,
+ask it what to do, act. But two questions were left open. Tell it in which
+language? And what decides the answer to a question? Today we answer both, in
+four parts. Part 1 says what a formal language is. Part 2 builds
+the writing rules. Part 3 builds the meaning rules. Part 4 is the central idea
+of the whole topic: entailment, and the algorithm that checks it. Lecture 07c
+then replaces that slow algorithm with a fast one.
+Each part answers one question, and each question comes from the part before
+it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Write} a fact about the world as a logical sentence.
+\item \textbf{Decide} whether a string is a legal sentence.
+\item \textbf{Compute} the truth value of a sentence in a model.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Prove} $\kb \entails \alpha$ with a truth table.
+\item \textbf{Explain} soundness and completeness.
+\item \textbf{Count} the cost of model checking.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a new knowledge base and a question.
+\begin{cardlist}
+\item \textbf{Build} the truth table and mark the models of $\kb$.
+\item \textbf{Decide} whether the answer is entailed.
+\item \textbf{Say} why the table does not scale.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+These are the six things the examination will ask you to do. Look at the three
+on the top left first: write a fact as a sentence, decide whether a string is
+legal, and compute a truth value. Those are mechanical skills, and we will
+practise each one on this slide deck. The three below are the reasoning
+skills. The green card on the right is the shape of the examination question
+itself. You get a knowledge base and a query. You build the table, you mark the
+rows where the knowledge base holds, and you decide. Then you say how fast the
+table grows, which is the reason for the next lecture.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Why We Need a Formal Language}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Ways to Build an Agent}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.916,every node/.style={transform shape}]
+  \node[chip] (ns1) at (0,2.75) {a new situation};
+  \node[chipd,minimum width=2.6cm] (t1) at (0,2.05) {situation 1 $\to$ act};
+  \node[chipd,minimum width=2.6cm] (t2) at (0,1.58) {situation 2 $\to$ act};
+  \node[chipd,minimum width=2.6cm] (t3) at (0,1.11) {situation 3 $\to$ act};
+  \draw[farr] (ns1.south) -- (0,2.33);
+  \node[font=\scriptsize,text=danger] at (1.95,1.58) {\faTimes};
+  \node[flabi,anchor=north] at (0,0.88) {a table of rules: no line, no answer};
+
+  \node[chip] (ns2) at (0,0.05) {a new situation};
+  \drumat{(0,-1.25)}{knowledge base}
+  \draw[farr] (ns2.south) -- (0,-0.48);
+  \node[font=\scriptsize,text=success!55!black] at (1.95,-0.6) {\faCheck};
+  \node[flabi,anchor=north] at (0,-2.1) {facts combine: the answer is derived};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{alertblock}{A table of rules}
+\small
+\begin{cardlist}
+\item \textbf{Fixed}: one line per situation.
+\item \textbf{No match}: a new situation has no line.
+\item \textbf{Separate}: two facts never combine.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.10cm}
+\begin{exampleblock}{A knowledge base}
+\small
+\begin{cardlist}
+\item \textbf{General}: we store facts, not cases.
+\item \textbf{Flexible}: new situations are derived.
+\item \textbf{Combining}: old and new facts combine.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{block}{The question for today}
+\small Deriving a new fact needs a \textbf{language} to write facts in.
+Which language?
+\end{block}
+
+\note{%
+There are two ways to build an agent, and we have now seen both. The red card
+is the reflex agent: a table with one line per situation. It is fast, and it
+works, but only for the situations the designer imagined. Two facts stored on
+two different lines are never combined. The green card is the knowledge-based agent
+from Lecture 07a. We store general facts, and the agent derives what it needs
+for the situation in front of it. Now look at the bottom line, because it is
+the question this lecture answers. Deriving a fact means writing facts down
+somewhere. In which language do we write them?%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Example We Will Use All Lecture}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.371,every node/.style={transform shape}]
+  \node[chipy,minimum width=2.9cm] (s) at (0,2.2) {a sandstorm\\is blowing};
+  \node[chip,minimum width=2.9cm]  (v) at (0,0.75) {visibility is low};
+  \node[chip,minimum width=2.9cm,draw=success!65!black,fill=success!12,
+        dashed] (d) at (0,-0.75) {departures\\are delayed};
+  \draw[farr] (s) -- node[flabi,right,xshift=1pt] {rule 1} (v);
+  \draw[farr] (v) -- node[flabi,right,xshift=1pt] {rule 2} (d);
+  \node[flabi,anchor=east] at (-1.6,2.2) {observed};
+  \node[font=\tiny,text=danger,align=center,anchor=north] at (0,-1.35)
+    {dashed: nobody ever\\said this one};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{A flight operations agent at Riyadh airport}
+\small It is told three things, in plain English:
+\begin{cardlist}
+\item \textbf{Rule 1}: a sandstorm makes visibility low.
+\item \textbf{Rule 2}: low visibility delays departures.
+\item \textbf{Observation}: a sandstorm is blowing now.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{alertblock}{Nobody told it about a delay}
+\small The agent was never told ``departures are delayed''.
+By the end of Part~4 it will \textbf{prove} that they are.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+One example carries this whole lecture, so let us meet it now, before any
+symbol. An operations agent works at King Khalid International Airport in
+Riyadh. It knows two general rules: a sandstorm makes visibility low, and low
+visibility delays departures. And it has just received one observation: a
+sandstorm is blowing. Now the question. Does this agent know that departures
+are delayed? [pause] Nobody told it so. That sentence appears nowhere in its
+memory. And yet the answer is yes, it knows, and by the end of Part 4 it will
+prove it in a way we can check line by line. Everything we build today answers
+this one question.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What Tell and Ask Still Need}
+
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=1.281,every node/.style={transform shape},
+  kbbox/.style={draw=primary,thick,fill=secondary!12,rounded corners=4pt,
+    minimum width=2.6cm,minimum height=1.9cm,align=center,font=\small},
+  opbox/.style={draw=primary,thick,fill=white,rounded corners=3pt,
+    font=\scriptsize\bfseries,minimum width=1.35cm,minimum height=0.5cm},
+  gap/.style={draw=danger,very thick,dashed,fill=danger!8,rounded corners=4pt,
+    align=center,font=\scriptsize,text width=4.3cm,inner sep=5pt}]
+
+  \node[kbbox] (kb) at (0,0) {\textbf{Knowledge}\\\textbf{base}\\[2pt]
+    {\scriptsize a set of \emph{sentences}}};
+
+  \node[opbox,fill=accent!25] (tell) at (-3.3,0.75) {Tell};
+  \node[opbox,fill=warning!30] (ask)  at (-3.3,-0.75) {Ask};
+
+  \draw[farr] (tell.east) -- node[flab,above,sloped] {percept} (kb.west |- tell.east);
+  \draw[farr] (kb.west |- ask.east) -- node[flab,below,sloped] {query} (ask.east);
+
+  \node[gap] (g1) at (4.35,0.80) {\textbf{(1) A way to write sentences}\\
+    which strings are legal?};
+  \node[gap] (g2) at (4.35,-0.80) {\textbf{(2) A way to read sentences}\\
+    when is a sentence \emph{true}?};
+
+  \draw[farr,danger] (kb.east |- g1.west) -- (g1.west);
+  \draw[farr,danger] (kb.east |- g2.west) -- (g2.west);
+\end{tikzpicture}
+
+\vspace{0.16cm}
+\begin{block}{Without these two parts, Tell and Ask cannot run}
+\small Lecture 07a gave the \textbf{architecture}. This lecture gives one
+concrete \textbf{language}.
+\end{block}
+
+\note{%
+Here is the cycle from Lecture 07a again. The knowledge base sits in the
+middle. Tell adds a sentence to it; Ask puts a question to it. Now look at the
+two red boxes, because they are what we never defined. The first: how do we
+write a sentence? We must know exactly which strings of symbols count and
+which are nonsense. The second: once a sentence is written, what decides
+whether it is true? Until both are fixed, Tell and Ask cannot be implemented. Lecture 07a built the architecture. Today we put one real language
+inside it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Formal Language Has Two Parts}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.282,every node/.style={transform shape}]
+  \node[chip] (st1) at (0,2.5) {$(\sS \limplies \sV)$};
+  \node[fproc,fill=secondary!18,minimum width=2.2cm] (sy) at (0,1.6)
+    {syntax};
+  \node[chipg] (ok) at (0,0.75) {legal};
+  \draw[farr] (st1) -- (sy);
+  \draw[farr] (sy) -- (ok);
+  \node[flabi,anchor=west] at (1.25,1.6) {form only};
+
+  \node[chip] (st2) at (-0.95,-0.4) {$\sS$};
+  \node[chipy] (w) at (0.95,-0.4) {a world};
+  \node[fproc,fill=secondary!18,minimum width=2.2cm] (se) at (0,-1.3)
+    {semantics};
+  \node[chipg] (tv) at (0,-2.15) {true};
+  \draw[farr] (st2.south) -- (-0.95,-1.05);
+  \draw[farr] (w.south) -- (0.95,-1.05);
+  \draw[farr] (se) -- (tv);
+  \node[flabi,anchor=west] at (1.25,-1.3) {needs a world};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Syntax --- the writing rules}
+\small
+\begin{cardlist}
+\item \textbf{Says}: which strings of symbols are legal sentences.
+\item \textbf{Ignores}: the world. Syntax is pure form.
+\item \textbf{Example}: $(\sS \limplies \sV)$ is legal; $(\sS \limplies)$
+      is not.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{block}{Semantics --- the meaning rules}
+\small
+\begin{cardlist}
+\item \textbf{Says}: whether a sentence is true in a given world.
+\item \textbf{Needs}: a world, because truth depends on it.
+\item \textbf{Example}: $\sS$ is true today, and was false yesterday.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+A formal language has exactly two parts, and the rest of this lecture is Part
+2 for the first and Part 3 for the second. Syntax is the writing rules. It
+tells you which strings of symbols are legal sentences, and it says nothing at
+all about the world. Semantics is the meaning rules. Given a sentence and a
+possible world, it returns true or false. Notice that semantics needs the
+world: the symbol S is true in Riyadh today and false yesterday, and only
+semantics can see that difference. Keep these two words apart from now on. The
+examination will show you a statement and ask which of the two it belongs to.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Syntax vs Semantics on One Sentence}
+
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.239,every node/.style={transform shape},
+  wld/.style={chip,align=center,font=\tiny,minimum width=1.6cm}]
+  \node[chip,font=\small] (str) at (0,2.9) {$(\sS \limplies \sV)$};
+
+  % step 1 -- syntax, decided without any world
+  \node[fproc,fill=secondary!18,minimum width=1.9cm,visible on=<1->]
+    (sy) at (0,1.95) {syntax};
+  \node[chipg,visible on=<1->] (lg) at (0,1.1) {legal};
+  \draw[farr,visible on=<1->] (str) -- (sy);
+  \draw[farr,visible on=<1->] (sy) -- (lg);
+  \node[flabi,anchor=west,align=left,visible on=<1->] at (1.15,1.95)
+    {no world\\consulted};
+
+  % steps 2 and 3 -- semantics, one answer per world
+  \node[fproc,fill=secondary!18,minimum width=1.9cm,visible on=<2->]
+    (se) at (0,0.2) {semantics};
+  \draw[farr,visible on=<2->] (lg) -- (se);
+
+  \node[wld,visible on=<2->] (w1) at (-1.25,-0.9)
+    {world $m_1$\\$\sS{=}\tT$, $\sV{=}\tT$};
+  \node[chipg,font=\small,visible on=<2->] (t1) at (-1.25,-1.95) {true};
+  \draw[farr,visible on=<2->] (se.south) -- (w1.north);
+  \draw[farr,visible on=<2->] (w1) -- (t1);
+
+  \node[wld,visible on=<3->] (w2) at (1.25,-0.9)
+    {world $m_2$\\$\sS{=}\tT$, $\sV{=}\tF$};
+  \node[chipr,font=\small,visible on=<3->] (t2) at (1.25,-1.95) {false};
+  \draw[farr,visible on=<3->] (se.south) -- (w2.north);
+  \draw[farr,visible on=<3->] (w2) -- (t2);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\only<1>{\begin{block}{Syntax: one answer, the same in every world}
+\small
+\begin{cardlist}
+\item \textbf{Asks}: was this string built by the four rules?
+\item \textbf{Needs}: nothing but the string itself.
+\item \textbf{Answer}: legal. It will still be legal tomorrow.
+\end{cardlist}
+\end{block}}
+
+\only<2>{\begin{exampleblock}{Semantics needs a world}
+\small
+\begin{cardlist}
+\item \textbf{Asks}: is this sentence true?
+\item \textbf{Needs}: a model --- a value for every symbol.
+\item \textbf{In $m_1$}: a storm, and low visibility. $\sS$ and $\sV$
+      are true, so the sentence is \textbf{true}.
+\end{cardlist}
+\end{exampleblock}}
+
+\only<3->{\begin{alertblock}{The same sentence, a different answer}
+\small
+\begin{cardlist}
+\item \textbf{In $m_2$}: a storm, but visibility is fine. $\sS$ is true
+      and $\sV$ false, so the sentence is \textbf{false}.
+\item \textbf{Nothing was rewritten}. Only the world changed.
+\item \textbf{Legal is not true}: syntax is a property of the string,
+      truth of the string \emph{and} a world.
+\end{cardlist}
+\end{alertblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us put the two halves on one sentence and watch them behave differently.
+The sentence is: if a sandstorm, then low visibility. First question, the
+syntax question. Was this string built by the rules? Yes, it is legal, and
+notice what we did not need in order to say so. We did not look outside the
+window. We did not ask what the weather is. Syntax reads the string and nothing
+else, so its answer is fixed for ever: this sentence is legal today, and it
+will be legal next year. Now the semantics question. Is it true? [pause] You
+cannot answer that yet, and that is the whole lesson. I have to hand you a
+world first. Here is world one: a storm is blowing, and visibility is low. S
+is true and V is true, so the sentence is true. And here is world two: a storm
+is blowing, but visibility is fine. S is true and V is false, so the same
+sentence is false. Look at the two
+answers side by side. Nobody rewrote the sentence. Not one symbol changed.
+Only the world changed. That is what the bottom card means: being legal is a
+property of the string on its own, while being true is a property of the string
+and a world together. Students who keep these apart find the rest of this
+lecture easy. Students who mix them spend the examination wondering how a
+sentence can be correct and false at the same time.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why Not English?}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.466,every node/.style={transform shape}]
+  \node[chip,text width=3.3cm] (e) at (0,2.0)
+    {\emph{flights are delayed because of the weather in the north}};
+  \node[chipy,text width=1.5cm] (r1) at (-1.15,0.35)
+    {\emph{all} flights, north of the \emph{city}};
+  \node[chipy,text width=1.5cm] (r2) at (1.15,0.35)
+    {\emph{some} flights, north of the \emph{country}};
+  \draw[farr] (e.south) -- (r1.north);
+  \draw[farr] (e.south) -- (r2.north);
+  \node[font=\scriptsize,text=danger] at (0,-0.75) {\faTimes};
+  \node[flabi,anchor=north,align=center] at (0,-1.05)
+    {one sentence, two programs,\\two behaviours};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{alertblock}{Ambiguous English}
+\small
+\begin{cardlist}
+\item \textbf{Which flights?} All of them, or some of them?
+\item \textbf{Whose north?} North of the city, or of the country?
+\item \textbf{Result}: two programs read it in two ways.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.10cm}
+\begin{block}{A formal language must be}
+\small
+\begin{cardlist}
+\item \textbf{Unambiguous}: one sentence, one reading.
+\item \textbf{Consistent}: never true and false in the same world.
+\item \textbf{Mechanical}: a program can apply the rules.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Why can we not simply use English? Read the sentence in the red card. Flights
+are delayed because of the weather in the north. Which flights? All of them,
+or the ones going north? And whose north? Two programs can read that sentence
+in two different ways, and then they act differently. For an operations agent
+at an airport, that is unacceptable. So we require three properties, in the
+lower card. Unambiguous: one sentence has exactly one reading. Consistent: the
+rules never make the same sentence true and false in the same world.
+Mechanical: a program can apply the rules without judgement. Propositional
+logic has all three.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Syntax: How to Write a Sentence}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Vocabulary of Propositional Logic}
+
+\vspace{0.20cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\centering\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+\textbf{Kind} & \textbf{Symbols} & \textbf{Job} \\
+\midrule
+Constants & $\mathit{True}$, \ $\mathit{False}$ & the two truth values \\
+Propositions & $P,\ Q,\ R,\ \sS,\ \sV,\ \sD$ & one fact about the world \\
+Connectives & $\neg\ \ \land\ \ \lor\ \ \limplies\ \ \liff$ &
+  build longer sentences \\
+Parentheses & $(\ \ )$ & fix the structure \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.28cm}
+\begin{exampleblock}{Our three propositions}
+\small \ $\sS$: a \textbf{sandstorm} is blowing. \quad
+$\sV$: \textbf{visibility} is low. \quad
+$\sD$: \textbf{departures} are delayed.
+\end{exampleblock}
+
+\note{%
+The vocabulary has four kinds of symbol, and the table lists all of them.
+Two constants, true and false. Proposition symbols, each standing for one fact
+that is either true or false. Five connectives, which are the only way to make
+a longer sentence. And parentheses, whose job is to make the structure visible.
+The green card fixes the three symbols we use for the rest of the lecture. S
+for sandstorm, V for visibility, D for departures. Write them in your notes
+now, because every slide from here uses them.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Five Connectives in Words}
+
+\vspace{0.14cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}>{\centering\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{6.0cm}@{}}
+\toprule
+\textbf{Sentence} & \textbf{Name} & \textbf{Read it as} \\
+\midrule
+$\neg \alpha$ & negation & not $\alpha$ \\
+$\alpha \land \beta$ & conjunction & $\alpha$ and $\beta$ \\
+$\alpha \lor \beta$ & disjunction & $\alpha$ or $\beta$, \textbf{or both} \\
+$\alpha \limplies \beta$ & implication & if $\alpha$, then $\beta$ \\
+$\alpha \liff \beta$ & biconditional & $\alpha$ if and only if $\beta$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.24cm}
+\begin{alertblock}{Two warnings}
+\small
+\begin{cardlist}
+\item \textbf{Or} in logic always includes the case ``both''.
+\item \textbf{Implication} is written $\limplies$ here and $\rightarrow$ in
+      other books. Same connective.
+\end{cardlist}
+\end{alertblock}
+
+\note{%
+Read the five connectives aloud with me, because the examination asks you to
+translate in both directions. Not alpha. Alpha and beta. Alpha or beta. If
+alpha then beta. Alpha if and only if beta. Two warnings in the red card, and
+both of them cost marks. First, the word or. In ordinary speech, tea or coffee
+means one of the two. In logic, or always includes the case where both hold.
+Second, notation. We write implication with a double arrow, as the textbook
+does. Other books use a single arrow. Nothing in the meaning changes.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Four Rules Build Every Sentence}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\begin{block}{The four rules}
+\small
+\begin{cardlist}
+\item \textbf{Atomic}: a symbol is a sentence. \ $\sS$
+\item \textbf{Negation}: if $\alpha$ is a sentence, so is
+      $\neg\alpha$. \ $\neg \sD$
+\item \textbf{Binary}: if $\alpha,\beta$ are sentences, so is
+      $(\alpha \land \beta)$, and the same for
+      $\lor, \limplies, \liff$.
+\item \textbf{Nothing else}: no other string is a sentence.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+{\small Building $((\sS \land \neg \sD) \limplies \sV)$\par}
+\vspace{0.14cm}
+\begin{tikzpicture}[scale=1.215,every node/.style={transform shape},
+  lit/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=3pt},
+  op/.style={draw=secondary,fill=secondary!15,rounded corners=2pt,
+    font=\small\bfseries,inner sep=3pt},
+  stp/.style={font=\scriptsize,text=primary!70,anchor=west}]
+  \node[lit] (s)  at (0,0)      {$\sS$};
+  \node[lit] (d)  at (1.5,0)    {$\sD$};
+  \node[lit] (v)  at (3.6,0)    {$\sV$};
+  \node[op]  (nd) at (1.5,1.05) {$\neg \sD$};
+  \node[op]  (an) at (0.75,2.15) {$(\sS \land \neg \sD)$};
+  \node[op]  (im) at (2.1,3.25) {$(\dots \limplies \sV)$};
+  \draw[farr] (d) -- (nd);
+  \draw[farr] (s) -- (an); \draw[farr] (nd) -- (an);
+  \draw[farr] (an) -- (im); \draw[farr] (v) -- (im);
+  \node[stp] at (4.2,1.05) {rule 2};
+  \node[stp] at (4.2,2.15) {rule 3};
+  \node[stp] at (4.2,3.25) {rule 3};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+Four rules generate every legal sentence. Rule one: a single symbol is already
+a sentence. Rule two: put a negation in front of a sentence, and you still
+have a sentence. Rule three: join two sentences with a binary connective,
+inside parentheses. Rule four is the one students forget: anything the rules
+cannot build is not a sentence at all. Now read the tree on the right from the
+bottom up. We start with three symbols. Rule two makes not D. Rule three joins
+S with not D. Rule three again joins that with V. Three steps, and no other
+move was allowed. The important word here is recursive: the output of a rule
+goes back into the rules.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Precedence Without Parentheses}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.36\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.57,every node/.style={transform shape},
+  rung/.style={chip,minimum width=1.5cm,font=\small}]
+  \node[flabi] at (0,2.45) {binds tightest};
+  \node[rung,fill=danger!12,draw=danger!60]   at (0,1.95) {$\neg$};
+  \node[rung,fill=warning!18,draw=warning!70!black] at (0,1.25) {$\land$};
+  \node[rung,fill=success!12,draw=success!65!black] at (0,0.55) {$\lor$};
+  \node[rung,fill=secondary!14,draw=secondary!60]   at (0,-0.15) {$\limplies$};
+  \node[rung,fill=primary!8,draw=primary!50]        at (0,-0.85) {$\liff$};
+  \draw[farr] (0.95,1.95) -- (0.95,-0.85);
+  \node[flabi] at (0,-1.35) {binds loosest};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.60\textwidth}
+\begin{exampleblock}{Reading one sentence}
+\small
+\begin{cardlist}
+\item \textbf{Written}: \ $\neg \sS \land \sV \limplies \sD$
+\item \textbf{Means}: \ $(((\neg \sS) \land \sV) \limplies \sD)$
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.12cm}
+\begin{alertblock}{Advice: write the parentheses}
+\small They are never wrong in an examination, and the reader does not need
+the precedence order.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Authors often drop parentheses, so you need the precedence order. Negation
+binds tightest, then and, then or, then implication, then the biconditional.
+Look at the example. The string with no parentheses means: first negate S, then
+take the conjunction with V, and only then the implication to D. If you read
+it in a different order you get a different sentence with a different truth
+value. My advice is in the red card, and it is simple. Write the parentheses.
+They cost you two symbols, and they can never be marked wrong.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Three Legal Sentences}
+
+\vspace{0.18cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.2cm}c>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\toprule
+\textbf{String} & & \textbf{Why it is legal} \\
+\midrule
+\rowcolor{success!10}
+$\sS \land \sV$ & \yes & two sentences, one binary connective \\
+\rowcolor{success!10}
+$(\neg \sS \lor (\sV \limplies \sD))$ & \yes & rule 2, then rule 3 twice \\
+\rowcolor{success!10}
+$((\sS \land \sV) \liff \sD)$ & \yes & the left part is itself a sentence \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.30cm}
+\begin{block}{How to check a string}
+\small Try to \textbf{build} it with the four rules, starting from the
+symbols. If you can build it, it is a sentence.
+\end{block}
+
+\note{%
+Three strings, and all three are legal. In the first, two sentences are joined
+by one binary connective, which is rule three. In the second, rule two makes
+not S, and rule three is used twice; every pair of parentheses shows you one
+application. In the third, the left side is itself a sentence, so rule three
+applies to it exactly as it would to a single symbol. The method in the bottom
+card is what to do under examination pressure. Do not stare at the string. Try
+to build it from the symbols upwards. If you succeed, it is a sentence.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Four Strings That Fail the Rules}
+
+\vspace{0.14cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.2cm}c>{\raggedright\arraybackslash}p{7.0cm}@{}}
+\toprule
+\textbf{String} & & \textbf{Which rule it breaks} \\
+\midrule
+\rowcolor{danger!8}
+$\neg \land \sV$ & \no & rule 2: $\neg$ needs a sentence after it \\
+\rowcolor{danger!8}
+$\sS\ \sV \lor$ & \no & rule 3: the connective goes \textbf{between} \\
+\rowcolor{danger!8}
+$(\sS \limplies)$ & \no & rule 3: implication needs \textbf{two} parts \\
+\rowcolor{danger!8}
+$(\sS \land \lor \sV)$ & \no & rule 3: two connectives, one operand \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.24cm}
+\begin{alertblock}{Legal, not true}
+\small $\sD \land \neg \sD$ is a \textbf{legal} sentence. It is false in
+every world. Syntax does not know about truth.
+\end{alertblock}
+
+\note{%
+Four strings, and none of them is a sentence. In the first, negation has
+nothing to negate. In the second, the connective comes after its operands; a
+computer scientist can read that, but our rule three puts the connective
+between the two parts. In the third, implication has only a left part. In the
+fourth, two connectives sit side by side with one operand between them. Now
+read the red card, because this is the misconception I most want to remove
+today. Is D and not D a legal sentence? [pause] Yes. It is perfectly legal. It
+happens to be false in every possible world, but illegal and false are two
+different judgements. Syntax knows nothing about truth.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Symbols Stand for Facts}
+
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=1.414,every node/.style={transform shape},
+  wbox/.style={draw=primary!35,fill=primary!4,rounded corners=3pt,
+    align=left,font=\small,text width=4.6cm,inner sep=5pt},
+  sbox/.style={draw=secondary,fill=secondary!12,rounded corners=3pt,
+    align=center,font=\normalsize\bfseries,minimum width=1.3cm,inner sep=5pt}]
+
+  \node[font=\small\bfseries,text=primary] at (0,1.95) {The world};
+  \node[font=\small\bfseries,text=secondary] at (6.3,1.95) {The language};
+
+  \node[wbox] (w1) at (0,1.15) {A sandstorm is blowing over Riyadh.};
+  \node[wbox] (w2) at (0,0.25) {Visibility at the airport is low.};
+  \node[wbox] (w3) at (0,-0.65) {Departures are delayed.};
+
+  \node[sbox] (p1) at (6.3,1.15) {$\sS$};
+  \node[sbox] (p2) at (6.3,0.25) {$\sV$};
+  \node[sbox] (p3) at (6.3,-0.65) {$\sD$};
+
+  \draw[farr] (w1) -- node[flab,above] {stands for} (p1);
+  \draw[farr] (w2) -- (p2);
+  \draw[farr] (w3) -- (p3);
+\end{tikzpicture}
+
+\vspace{0.16cm}
+\begin{alertblock}{The logic does not know what a symbol means}
+\small Choose \textbf{one symbol per fact}. Never reuse a symbol for a
+second fact: the logic will not warn you.
+\end{alertblock}
+
+\note{%
+This slide is about a habit of thought. On the left is the world: three
+statements in English. On the right is the language: three symbols. The arrow
+between them is a decision the designer makes once. After that decision, the
+agent works only on the right-hand side. It never reasons about sand, or air,
+or aircraft; it moves symbols according to rules about truth values. That is
+exactly why the same machinery will later serve a circuit, a diagnosis, or a
+cave with a monster in it. Now the red card, which is the practical mistake.
+Only the designer knows that S means the real sandstorm. If you
+quietly use S for two different facts, the logic will still give you valid
+conclusions, and they will be wrong about Riyadh.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Semantics: When a Sentence Is True}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Model}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.046,every node/.style={transform shape},
+  wbox/.style={chip,minimum width=1.25cm,minimum height=0.48cm,
+    font=\tiny\bfseries,inner sep=1pt}]
+  \foreach \i/\x/\y/\lab in {%
+    1/0/1.5/{FFF}, 2/1.45/1.5/{FFT}, 3/2.9/1.5/{FTF}, 4/4.35/1.5/{FTT},
+    5/0/0.75/{TFF}, 6/1.45/0.75/{TFT}, 7/2.9/0.75/{TTF}, 8/4.35/0.75/{TTT}}{%
+    \node[wbox] at (\x,\y) {\lab};}
+  \node[wbox,draw=secondary,very thick,fill=secondary!18]
+    at (2.9,0.75) {TTF};
+  \node[flabi,anchor=north,align=center] at (2.175,0.42)
+    {each box is one world,\\read as $\sS\,\sV\,\sD$};
+  \node[flabi,anchor=south] at (2.175,1.85) {$2^3 = 8$ worlds, no more};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Model}
+\small A \textbf{model} $m$ gives one truth value to \textbf{every}
+proposition symbol. It describes one possible world, completely.
+\end{block}
+
+\vspace{0.12cm}
+\begin{exampleblock}{The highlighted world: TTF}
+\small
+\begin{cardlist}
+\item \textbf{Reads}: $m = \{\sS = \tT,\ \sV = \tT,\ \sD = \tF\}$.
+\item \textbf{How many}: $2^n$ models for $n$ symbols.
+\item \textbf{Notation}: $m \entails \alpha$ means $\alpha$ is true in
+      $m$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Every later slide uses this word. A model gives one truth
+value to every proposition symbol. Read that word every: a model never leaves
+a symbol undecided. So a model is one possible world, described completely.
+The green card shows one of ours: storm yes, low visibility yes, delay no. How
+many models are there? Each symbol can be true or false, so n symbols give two to
+the power n models, and three symbols give eight. We will write all eight of
+them out in two slides. The last line gives the notation: a model on the left
+of the double turnstile means the sentence is true in that world.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Valid, Satisfiable, Unsatisfiable}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.561,every node/.style={transform shape},
+  cell/.style={minimum width=0.40cm,minimum height=0.40cm,inner sep=0pt,
+    draw=primary!35,thin},
+  on/.style={cell,fill=success!35},
+  off/.style={cell,fill=primary!6}]
+  \foreach \r/\lab in {%
+    2.4/{\textbf{valid}: true in every world},
+    1.2/{\textbf{satisfiable}: true in some},
+    0.0/{\textbf{unsatisfiable}: true in none}}{%
+    \node[flabi,anchor=west] at (-0.22,{\r+0.42}) {\lab};
+    \foreach \i in {1,...,8}{\node[off] at ({(\i-1)*0.44},\r) {};}}
+  \foreach \i in {1,...,8}{\node[on] at ({(\i-1)*0.44},2.4) {};}
+  \foreach \i in {3,4,6}{\node[on] at ({(\i-1)*0.44},1.2) {};}
+  \node[flabi,anchor=north] at (1.54,-0.35) {the same eight worlds, each time};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Three words for how many models a sentence has}
+\small
+\begin{cardlist}
+\item \textbf{Valid}: true in \textbf{every} model. \ $\sD \lor \neg \sD$.
+\item \textbf{Satisfiable}: true in \textbf{at least one}. \
+      $\sS \land \sV$.
+\item \textbf{Unsatisfiable}: true in \textbf{no} model. \
+      $\sD \land \neg \sD$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.12cm}
+\begin{exampleblock}{Valid and unsatisfiable}
+\small $\alpha$ is \textbf{valid} exactly when $\neg\alpha$ is
+\textbf{unsatisfiable}. Lecture 07c uses this to turn a proof into a search
+for a contradiction.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Three words, and the examination uses all three. A sentence is valid when it is
+true in every model; D or not D is true in all eight of our worlds, whatever
+the weather does. A sentence is satisfiable when at least one model makes it
+true. And it is unsatisfiable when no model does; D and not D is the standard
+example. Now look at the green card, because we will need it in Lecture 07c. Saying
+that alpha is valid is the same as saying that not alpha is unsatisfiable.
+That small equivalence is what lets a machine prove something by assuming the
+opposite and looking for a contradiction.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Truth Tables: Not, And, Or}
+
+\vspace{0.18cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}cc|c|c|c@{}}
+\toprule
+$\alpha$ & $\beta$ & $\neg\alpha$ & $\alpha \land \beta$ &
+  $\alpha \lor \beta$ \\
+\midrule
+\tF & \tF & \tT & \tF & \tF \\
+\tF & \tT & \tT & \tF & \tT \\
+\tT & \tF & \tF & \tF & \tT \\
+\tT & \tT & \tF & \tT & \tT \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{block}{When each connective is true}
+\small
+\begin{cardlist}
+\item \textbf{Not}: flips the value.
+\item \textbf{And}: true when \textbf{both} parts are true.
+\item \textbf{Or}: true when \textbf{at least one} part is true.
+\end{cardlist}
+\end{block}
+
+\note{%
+A truth table lists every combination of the parts, and gives the value of the
+whole. Two parts give four rows, and these four rows define three of our
+connectives completely. Negation flips the value. Conjunction is true in one
+row only, the row where both parts are true. Disjunction is false in one row
+only, the row where both are false. Look again at the last row of the or
+column: both parts true, and the result is true. That is the inclusive or I
+warned you about. Nothing here should surprise you. The next connective will.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Truth Table: Implication}
+
+\vspace{0.16cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}cc|c|l@{}}
+\toprule
+$\alpha$ & $\beta$ & $\alpha \limplies \beta$ & \textbf{Reading the row} \\
+\midrule
+\tF & \tF & \tT & no storm, no delay: condition false \\
+\tF & \tT & \tT & no storm, delay anyway: condition false \\
+\tT & \tF & \cellcolor{danger!18}\tF & storm, no delay: \textbf{condition
+  true, result false} \\
+\tT & \tT & \tT & storm and delay: both true \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{alertblock}{One false row, and only one}
+\small $\alpha \limplies \beta$ is false \textbf{only} when $\alpha$ is
+true and $\beta$ is false. In our example: a storm blows and departures
+leave on time.
+\end{alertblock}
+
+\note{%
+This is the connective that confuses everyone, so we read it row by row with
+our example. Take the sentence: if a sandstorm blows, departures are delayed.
+Row three is the shaded one: the storm blows and departures leave on time. The
+condition is true and the result is false, so the sentence is false. Now row two: no storm, but there
+is a delay anyway, because of a technical fault. Is our sentence false?
+[pause] No. It said nothing about days without storms, so it stays true.
+That is why rows one and two are both true. One false row, and only one. If
+you remember a single line from this lecture, make it the red card.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Implication vs Causation}
+
+\vspace{0.22cm}
+\begin{alertblock}{What $\sS \limplies \sD$ does \emph{not} say}
+\small
+\begin{cardlist}
+\item \textbf{Not a cause}: the sand does not have to cause the delay.
+\item \textbf{Not a link}: the two facts need no connection at all.
+\item \textbf{Not symmetric}: a delay does not imply a storm.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.14cm}
+\begin{block}{What it does say}
+\small One combination never happens: \ $\sS$ true \textbf{and} $\sD$
+false. Nothing more.
+\end{block}
+
+\vspace{0.08cm}
+\begin{exampleblock}{Vacuous truth}
+\small If $\sS$ is false, the sentence is \textbf{true} whatever $\sD$
+does.
+\end{exampleblock}
+
+\note{%
+Students read an implication as a cause, and the logic does not mean that. The
+sentence if S then D makes one claim only, the claim in the middle card: the
+combination storm-true and delay-false never occurs. It does not say the sand
+caused anything. It does not even require the two facts to be related. And it
+does not work backwards: from a delay you cannot conclude a storm, because
+delays have many causes. The green card names the case that follows from this.
+When the condition is false, the sentence is true whatever the other part
+does. We call that vacuous truth, and it is the reason rows one and two of the
+table were both true.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Eight Possible Worlds}
+
+\vspace{-0.02cm}
+{\footnotesize $\kb = \{\,\sS \limplies \sV,\ \ \sV \limplies \sD,\ \ \sS\,\}$.
+Each row is one world. The last column asks: do \textbf{all three}
+sentences hold?\par}
+\vspace{0.08cm}
+
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}c|ccc|ccc|c@{}}
+\toprule
+ & $\sS$ & $\sV$ & $\sD$ &
+ $\sS \limplies \sV$ & $\sV \limplies \sD$ & $\sS$ & $\kb$ \\
+\midrule
+$m_1$ & \tF & \tF & \tF & \tT & \tT & \tF & \tF \\
+$m_2$ & \tF & \tF & \tT & \tT & \tT & \tF & \tF \\
+$m_3$ & \tF & \tT & \tF & \tT & \tF & \tF & \tF \\
+$m_4$ & \tF & \tT & \tT & \tT & \tT & \tF & \tF \\
+$m_5$ & \tT & \tF & \tF & \tF & \tT & \tT & \tF \\
+$m_6$ & \tT & \tF & \tT & \tF & \tT & \tT & \tF \\
+$m_7$ & \tT & \tT & \tF & \tT & \tF & \tT & \tF \\
+\rowcolor{success!18}
+$m_8$ & \tT & \tT & \tT & \tT & \tT & \tT & \textbf{\tT} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.14cm}
+\begin{exampleblock}{The KB is true in one world}
+\small Eight worlds were possible. The three sentences leave
+\textbf{one}: $m_8$.
+\end{exampleblock}
+
+\note{%
+Now we make the word model concrete. Three symbols, eight worlds, all of them
+listed. The three left columns are the world itself. The three middle columns
+evaluate each sentence of the knowledge base in that world, using the tables we
+just built. The last column combines them with and. Follow row five with me:
+the storm blows, but visibility is fine. Then if-S-then-V has a true left part
+and a false right part, so it is false, and this world is eliminated. Do that
+for every row, and one world remains: m eight, in green. So here is the way to
+think about a knowledge base. Before we knew anything, all eight worlds were
+possible. Each sentence removes the worlds where it is false. Three sentences
+leave exactly one world.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Sentences Remove Seven Worlds}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.63\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.13,every node/.style={transform shape},
+  wb/.style={chip,minimum width=0.58cm,minimum height=0.52cm,
+    font=\tiny\bfseries,inner sep=1pt},
+  wa/.style={wb},
+  wk/.style={wb,draw=danger!70,fill=danger!10,text=danger!80!black},
+  wd/.style={wb,draw=black!18,fill=black!4,text=black!28},
+  ww/.style={wb,draw=success!65!black,fill=success!22,very thick},
+  rl/.style={font=\scriptsize\bfseries,text=primary,anchor=east},
+  cl/.style={font=\scriptsize\bfseries,anchor=west}]
+  \frow{3.6}{<1->}{start}{8}{a,a,a,a,a,a,a,a}
+  \frow{2.4}{<1->}{$+\ \sS \limplies \sV$}{6}{a,a,a,a,k,k,a,a}
+  \frow{1.2}{<2->}{$+\ \sV \limplies \sD$}{4}{a,a,k,a,d,d,k,a}
+  \frow{0.0}{<3->}{$+\ \sS$}{\textcolor{success!60!black}{1}}{k,k,d,k,d,d,d,w}
+  \node[flabi,anchor=south] at (2.74,3.95) {worlds, read as $\sS\,\sV\,\sD$};
+  \node[flabi,anchor=south] at (5.92,3.95) {left};
+  \draw[farr] (-0.75,3.25) -- (-0.75,2.75);
+  \draw[farr,visible on=<2->] (-0.75,2.05) -- (-0.75,1.55);
+  \draw[farr,visible on=<3->] (-0.75,0.85) -- (-0.75,0.35);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.33\textwidth}
+\begin{block}{A sentence removes worlds}
+\small It deletes every world where it is false. It never adds one.
+\end{block}
+\only<1>{%
+\begin{alertblock}{Filter 1: $\sS \limplies \sV$}
+\small False in TFF and TFT: a storm, but visibility is fine.
+\end{alertblock}}%
+\only<2>{%
+\begin{alertblock}{Filter 2: $\sV \limplies \sD$}
+\small False in FTF and TTF: low visibility, but no delay.
+\end{alertblock}}%
+\only<3>{%
+\begin{exampleblock}{Filter 3: $\sS$}
+\small Only TTT is left, and in it $\sD$ is true.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+The table on the last slide is correct, but it is dense, so let us do the
+same work one sentence at a time. The top row holds the eight possible worlds. Before
+the agent knows anything, all eight are possible. Now we tell it the first
+rule, if storm then low visibility. This rule is false in exactly two worlds:
+a storm with good visibility. Those two are struck out, and six remain. Next
+we tell it the second rule, if low visibility then delay. It is false in two
+more worlds, low visibility with no delay, so four remain. Notice that the
+worlds removed earlier stay grey: once a world is out, it never comes back.
+Finally we tell it the observation, a storm is blowing. Every world without a
+storm goes, and only one is left, T T T. In that world D is true. So the agent
+knows the delay, because no world it still considers possible has the
+departures on time.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Evaluating a Sentence in a Model}
+
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+{\small In $m_7$: \ $\sS=\tT$, \ $\sV=\tT$, \ $\sD=\tF$\par}
+\vspace{0.14cm}
+\begin{tikzpicture}[scale=1.298,every node/.style={transform shape},
+  lf/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=3pt},
+  nd/.style={draw=secondary,fill=secondary!14,rounded corners=2pt,
+    font=\small\bfseries,inner sep=3pt},
+  val/.style={font=\small\bfseries,anchor=west}]
+  \node[lf] (s) at (0,0)    {$\sS$};  \node[val] at (0.36,0)  {= \tT};
+  \node[lf] (v) at (2.0,0)  {$\sV$};  \node[val] at (2.36,0)  {= \tT};
+  \node[lf] (d) at (4.0,0)  {$\sD$};  \node[val] at (4.36,0)  {= \tF};
+  \node[nd] (a) at (1.0,1.35) {$(\sS \land \sV)$};
+  \node[val] at (2.25,1.35) {= \tT};
+  \node[nd] (i) at (2.1,2.70) {$(\dots \limplies \sD)$};
+  \node[val] at (3.65,2.70) {= \tF};
+  \draw[farr] (s) -- (a); \draw[farr] (v) -- (a);
+  \draw[farr] (a) -- (i); \draw[farr] (d) -- (i);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Three steps, bottom to top}
+\small
+\begin{cardlist}
+\item \textbf{Leaves}: copy the values from the model.
+\item \textbf{Up}: each node uses its own truth table.
+\item \textbf{Root}: that value is the answer.
+\end{cardlist}
+\end{block}
+
+\begin{alertblock}{Why the answer comes out false}
+\small The root has \tT\ on the left and \tF\ on the right: the one false
+row of implication.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here the rules actually run, because an examination question will ask you to
+evaluate a sentence in a given model. The model is m seven: storm yes,
+visibility low, no delay. The sentence is: if storm and low visibility, then
+delay. Step one, at the bottom: every leaf copies its value from the model.
+Step two: move up. The and-node has true and true, so it is true. Step three:
+the root is an implication, and it has true on the left and false on the
+right. That is the single false row, so the whole sentence is false in this
+world. And notice what we did not need: any understanding of weather. Three
+mechanical steps, and a machine can do all of them.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Entailment: What Follows from the Knowledge Base}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Entailment}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\begin{block}{$\kb \entails \alpha$}
+\small
+\[ \kb \entails \alpha \quad\text{iff}\quad M(\kb) \subseteq M(\alpha) \]
+\begin{cardlist}
+\item \textbf{In words}: $\alpha$ is true in \textbf{every} model of
+      $\kb$.
+\item \textbf{Same thing}: no world has $\kb$ true and $\alpha$ false.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.242,every node/.style={transform shape}]
+  \draw[draw=primary!40,fill=primary!4,rounded corners=4pt]
+    (-2.5,-1.6) rectangle (2.5,1.6);
+  \node[font=\scriptsize,text=primary!70,anchor=north west] at (-2.45,1.55)
+    {all worlds};
+  \draw[draw=secondary,very thick,fill=secondary!12] (0.35,0) ellipse (1.8 and 1.15);
+  \node[font=\small\bfseries,text=secondary,anchor=west] at (0.95,0.78)
+    {$M(\alpha)$};
+  \draw[draw=success!65!black,very thick,fill=success!25] (-0.35,-0.1) ellipse (0.8 and 0.58);
+  \node[font=\small\bfseries,text=success!55!black] at (-0.35,-0.1)
+    {$M(\kb)$};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+{\small $M(\kb)$ sits \textbf{inside} $M(\alpha)$.\par}
+\end{column}
+\end{columns}
+
+\note{%
+This is the central definition of the topic, so we go slowly. KB entails alpha
+means the set of models of KB is contained in the set of models of alpha. Look
+at the picture. The rectangle holds every possible world. The indigo ellipse
+holds the worlds where alpha is true. The green blob holds the worlds where
+our knowledge base is true. Entailment says the green blob sits entirely
+inside the indigo ellipse. Now say it the other way round, and write this
+phrasing in your notes: there is no possible world in which the knowledge base
+is true and alpha is false. That is the sentence an examiner wants to see.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Three Misreadings of Entailment}
+
+\vspace{0.24cm}
+\begin{alertblock}{Three common errors}
+\small
+\begin{cardlist}
+\item \textbf{Not ``written in $\kb$''}: the entailed sentence is usually
+      stored nowhere.
+\item \textbf{Not ``probable''}: entailment allows \textbf{no} exception.
+\item \textbf{Not ``true in the real world''}: it is true \emph{given}
+      $\kb$.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.16cm}
+\begin{block}{False facts give false conclusions}
+\small Tell the agent something false, and it can derive something false.
+The derivation is \textbf{valid}; the conclusion is \textbf{false}.
+\end{block}
+
+\note{%
+Three confusions cost marks every year, so let us name them. First,
+entailment does not mean the sentence sits in the knowledge base. In a moment
+we will entail a sentence nobody ever wrote down. Second, it does not mean
+probable or likely. Entailment allows no exception at all; one world where KB
+holds and alpha fails is enough to make it fail. Third, and this is the deep one: it does not
+mean true in the real world. If you tell the agent that every sandstorm closes
+the airport, and that is false, the agent will derive false conclusions, and
+the logic will still have done its job perfectly. The logic guarantees the
+step from your facts to your conclusion. It cannot check your facts.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Model Checking: The Three Steps}
+
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.865,every node/.style={transform shape},
+  node distance=0.42cm and 0.6cm]
+  \node[fstart] (st) {Input: $\kb$, $\alpha$};
+  \node[fproc,below=of st] (en) {List all $2^n$ models};
+  \node[fproc,below=of en] (nx) {Take the next model $m$};
+  \node[fdec,below=of nx,text width=1.9cm] (k) {is $\kb$ true in $m$?};
+  \node[fdec,below=of k,text width=1.9cm] (al) {is $\alpha$ true in $m$?};
+  \node[ffail,below=of al] (no) {return $\kb \nvDash \alpha$};
+  \node[fret,right=1.2cm of nx] (yes) {return $\kb \entails \alpha$};
+  \draw[farr] (st) -- (en);
+  \draw[farr] (en) -- (nx);
+  \draw[farr] (nx) -- (k);
+  \draw[farr] (k) -- node[flab,right] {yes} (al);
+  \draw[farr] (al) -- node[flab,right] {no} (no);
+  \draw[farr] (k.west) -- node[flab,above] {no: skip} ++(-0.95,0) |- (nx.west);
+  \draw[farr] (al.east) -- node[flab,above,font=\tiny] {yes} ++(1.2,0)
+    node[flab,right,font=\tiny] {no models left} |- (yes.south);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{The algorithm}
+\small
+\begin{cardlist}
+\item \textbf{List}: write all $2^n$ models.
+\item \textbf{Filter}: keep the models where every sentence of $\kb$ is
+      true.
+\item \textbf{Check}: is $\alpha$ true in \textbf{all} the models you
+      kept?
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}{Sound and complete}
+\small It inspects every world, so it is \textbf{sound} and
+\textbf{complete}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The definition of entailment talks about all models, and there are finitely
+many, so we can simply test them all. That is model checking, and the
+flowchart is the whole of it. List the two-to-the-n models. For each one, first
+ask whether the knowledge base holds. If it does not, skip the row at once;
+that is the arrow going back up on the left. If it does hold, ask about alpha.
+The moment you find one world where the knowledge base is true and alpha is
+false, stop and answer no. If no such world exists, the answer is yes. Notice
+why this is always correct: it is not a clever trick, it is the definition
+itself, evaluated.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Trace: Does $D$ Follow?}
+
+\vspace{-0.02cm}
+{\footnotesize $\kb = \{\,\sS \limplies \sV,\ \sV \limplies \sD,\ \sS\,\}$, \
+query $\alpha = \sD$. \ Rows with $\kb$ false are \textbf{skipped}.\par}
+\vspace{0.08cm}
+
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.20}
+\begin{tabular}{@{}c|ccc|c|c@{}}
+\toprule
+ & $\sS$ & $\sV$ & $\sD$ & $\kb$ & $\alpha = \sD$ \\
+\midrule
+$m_1$ & \tF & \tF & \tF & \tF & \textit{skip} \\
+$m_2$ & \tF & \tF & \tT & \tF & \textit{skip} \\
+$m_3$ & \tF & \tT & \tF & \tF & \textit{skip} \\
+$m_4$ & \tF & \tT & \tT & \tF & \textit{skip} \\
+$m_5$ & \tT & \tF & \tF & \tF & \textit{skip} \\
+$m_6$ & \tT & \tF & \tT & \tF & \textit{skip} \\
+$m_7$ & \tT & \tT & \tF & \tF & \textit{skip} \\
+\rowcolor{success!18}
+$m_8$ & \tT & \tT & \tT & \textbf{\tT} & \textbf{\tT} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{exampleblock}{Answer: $\kb \entails \sD$}
+\small One world remains, and $\sD$ is true in it. The agent knows the
+delay, although nobody told it.
+\end{exampleblock}
+
+\note{%
+Now we answer the question from the start of the lecture, in the exact format
+the examination uses. The knowledge base is the two rules and the observation.
+The query is D. The fifth column repeats the work of the previous table: in
+which worlds do all three sentences hold? Only in m eight. So seven rows are
+skipped; they describe worlds the agent has already ruled out. One row
+remains, and in that row D is true. Therefore the knowledge base entails D.
+Look back at what we put in: two general rules and one percept. The sentence
+departures are delayed was never written anywhere, and the agent knows it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Drop the Observation: What Changes?}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.682,every node/.style={transform shape},
+  cell/.style={minimum width=0.40cm,minimum height=0.40cm,inner sep=0pt,
+    draw=primary!35,thin,font=\tiny},
+  live/.style={cell,fill=success!30,draw=success!65!black},
+  dead/.style={cell,fill=primary!6,text=primary!30}]
+  \node[flabi,anchor=west] at (-0.3,1.95) {with the percept $\sS$};
+  \foreach \i in {1,...,8}{\node[dead] at ({(\i-1)*0.44},1.5) {\i};}
+  \node[live] at (3.08,1.5) {8};
+  \node[flabi,anchor=west] at (-0.3,0.95) {rules only, no percept};
+  \foreach \i in {1,...,8}{\node[dead] at ({(\i-1)*0.44},0.5) {\i};}
+  \foreach \i in {1,2,4,8}{\node[live] at ({(\i-1)*0.44},0.5) {\i};}
+  \node[flabi,anchor=north,align=center] at (1.54,0.15)
+    {$\sD$ is false in $m_1$,\\so $\sD$ no longer follows};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{alertblock}{Now $\kb' = \{\,\sS \limplies \sV,\ \ \sV \limplies \sD\,\}$}
+\small
+\begin{cardlist}
+\item \textbf{Four worlds remain}: $m_1, m_2, m_4, m_8$.
+\item \textbf{$\sD$ is false in $m_1$}: so $\kb' \nvDash \sD$.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.10cm}
+\begin{exampleblock}{A conditional sentence still follows}
+\small $\kb' \entails (\sS \limplies \sD)$: \ \emph{if} a storm blows,
+departures are delayed.
+\end{exampleblock}
+
+\vspace{0.08cm}
+\begin{block}{Rules alone vs rules plus a percept}
+\small Rules alone give \textbf{conditional} knowledge. The percept turns
+it into a \textbf{fact}.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Change one thing, and watch what happens. Remove the observation that a
+sandstorm is blowing, and keep only the two rules. Now four worlds remain
+instead of one, and in the first of them there is no storm and no delay. So the
+delay is no longer entailed; the agent does not know it. But look at the green
+card. Something weaker is still entailed: if a storm blows, there is a delay.
+This conditional is still entailed, because rules are about every world. What
+is no longer entailed is the conclusion about today. That is the lesson at the bottom, and it is how
+every knowledge-based agent works: general rules plus one percept give one
+fact.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Entailment and Inference}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.118,every node/.style={transform shape}]
+  \node[chip,minimum width=1.5cm] (kb) at (0,2.2) {$\kb$};
+  \node[chipy,text width=1.45cm] (sem) at (-1.35,0.95)
+    {check every world};
+  \node[chipy,text width=1.45cm] (syn) at (1.35,0.95)
+    {apply the rules};
+  \node[chipg,minimum width=1.6cm] (al) at (0,-0.5) {$\alpha$};
+  \draw[farr] (kb.south) -- (sem.north);
+  \draw[farr] (kb.south) -- (syn.north);
+  \draw[farr] (sem.south) -- (al.north);
+  \draw[farr] (syn.south) -- (al.north);
+  \node[flabi,anchor=east] at (-2.2,0.95) {$\entails$};
+  \node[flabi,anchor=west] at (2.2,0.95) {$\derives$};
+  \node[flabi,anchor=north,align=center] at (0,-0.95)
+    {two methods, and we want\\them to give the same $\alpha$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Entailment \ $\kb \entails \alpha$ \ --- semantics}
+\small
+\begin{cardlist}
+\item \textbf{Says}: $\alpha$ is true in every model of $\kb$.
+\item \textbf{About}: worlds. It mentions no algorithm.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{block}{Inference \ $\kb \derives \alpha$ \ --- syntax}
+\small
+\begin{cardlist}
+\item \textbf{Says}: $\alpha$ can be derived by a procedure.
+\item \textbf{About}: proofs. It rewrites symbols, and it takes time.
+\end{cardlist}
+\end{block}
+
+\vspace{0.08cm}
+\begin{exampleblock}{The difference}
+\small Entailment is what is \textbf{true}. Inference is what we can
+\textbf{produce}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Two symbols that look similar and mean different things. The double turnstile
+is entailment: alpha is true in every model of the knowledge base. It is a
+statement about worlds, and it mentions no algorithm and no time. The single
+turnstile is inference: some procedure can derive alpha by rewriting symbols.
+It is a statement about proofs, and a proof takes time. The green card holds
+the one-line version. Entailment is what is true; inference is what we can
+produce. The next slide connects the two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Soundness and Completeness}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.371,every node/.style={transform shape}]
+  \draw[success!65!black,thick,fill=success!12] (0,1.15) ellipse (1.6 and 0.70);
+  \draw[secondary!65,thick,fill=secondary!18] (0,1.15) ellipse (0.92 and 0.40);
+  \node[font=\tiny,text=success!40!black,anchor=south] at (0,1.88) {entailed};
+  \node[font=\tiny,text=primary] at (0,1.15) {derived};
+  \node[flabi,anchor=north,align=center] at (0,0.38)
+    {\textbf{sound}: nothing derived is false};
+
+  \draw[secondary!65,thick,fill=secondary!18] (0,-1.25) ellipse (1.6 and 0.70);
+  \draw[success!65!black,thick,fill=success!12] (0,-1.25) ellipse (0.92 and 0.40);
+  \node[font=\tiny,text=primary,anchor=south] at (0,-0.52) {derived};
+  \node[font=\tiny,text=success!40!black] at (0,-1.25) {entailed};
+  \node[flabi,anchor=north,align=center] at (0,-2.02)
+    {\textbf{complete}: nothing true is missed};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{exampleblock}{Sound: everything derived is entailed}
+\small $\kb \derives \alpha \ \Rightarrow\ \kb \entails \alpha$.
+An unsound agent proves a square is safe, and dies there.
+\end{exampleblock}
+
+\vspace{0.10cm}
+\begin{block}{Complete: everything entailed is derived}
+\small $\kb \entails \alpha \ \Rightarrow\ \kb \derives \alpha$.
+An incomplete agent cannot prove the square is safe, although it is.
+\end{block}
+
+\vspace{0.08cm}
+\begin{block}{Why both properties matter}
+\small Both together let a \textbf{short proof} replace the $2^n$
+\textbf{table}, with the same answers.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Two properties connect the two turnstiles. Both compare what is derived with
+what is entailed. Soundness
+says everything the procedure derives is really entailed. The procedure never
+lies. Picture an unsound agent in the monster cave: it proves a square is safe,
+walks in, and falls into a hole. Completeness says everything entailed can be
+derived. The procedure never gets stuck. An incomplete agent cannot prove that
+a safe square is safe, so it does not move. Now the
+bottom card, which is why this slide exists at all. Because our methods are
+both sound and complete, we may use the cheap one and trust the answer the
+expensive one would have given.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Agents: Sound, Complete, or Neither}
+
+\vspace{0.02cm}
+{\small New symbol: $R$ means \textbf{rain} at the airport.\par}
+\vspace{0.12cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l l c >{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\textbf{Agent} & \textbf{Told} & \textbf{Concludes} & \textbf{Verdict} \\
+\midrule
+\rowcolor{danger!10}
+careless & $\sS \limplies \sD$, \ $\sD$ & $\sS$ &
+  \textcolor{danger}{\textbf{unsound}}: $\sS{=}\tF$, $\sD{=}\tT$ fits the
+  KB, yet $\sS$ is false \\
+\rowcolor{warning!16}
+modus ponens only & $\sS \lor R$, \ $\neg\sS$ & nothing &
+  \textcolor{warning!70!black}{\textbf{incomplete}}: $R$ is entailed, but
+  no rule fires \\
+\rowcolor{success!14}
+resolution & $\sS \lor R$, \ $\neg\sS$ & $R$ &
+  \textcolor{success!60!black}{\textbf{sound and complete}}: cancel $\sS$,
+  keep $R$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.22cm}
+\begin{exampleblock}{The agent we want}
+\small Says \textbf{only} what is true, and finds \textbf{everything} that
+is true.
+\end{exampleblock}
+
+\note{%
+Let us make the two words concrete with three agents. We add one new symbol:
+R means there is rain at the airport. The first agent, in the red row, is
+careless. It knows that a storm causes a delay, and it sees a delay, so it
+concludes there is a storm. Is that safe? [pause] No. Look at the world with
+no storm and a delay caused by something else. In that world everything the
+agent was told is true, but its conclusion is false. So this agent is unsound:
+it says something that is not entailed. The second agent, in the amber row,
+uses only modus ponens. It is told: a storm or rain, and no storm. Every one of
+us can see that there must be rain. But there is no implication in this
+knowledge base, so modus ponens never fires, and the agent concludes nothing.
+It never lies, but it misses a true conclusion: it is sound and incomplete.
+The third agent uses resolution, which is the main rule of Lecture 07c. S or R, and not S: cancel S
+with not S, and R remains. This agent is sound and complete. That is the agent
+we want: it says only what is true, and it finds everything that is true.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Monotonicity}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.364,every node/.style={transform shape}]
+  \draw[primary!45,thick,fill=primary!5] (-2.1,-1.5) rectangle (2.1,1.5);
+  \draw[success!65!black,thick,fill=success!16] (-1.65,-1.15) rectangle (1.65,1.15);
+  \draw[secondary!65,thick,fill=secondary!20] (-1.05,-0.72) rectangle (1.05,0.72);
+  \draw[secondary!80,very thick,dashed,fill=secondary!35]
+    (-0.52,-0.4) rectangle (0.52,0.4);
+  \node[font=\tiny,text=primary!60,anchor=north west] at (-2.05,1.45)
+    {all 8 worlds};
+  \node[font=\tiny,text=success!40!black,anchor=north west] at (-1.6,1.1)
+    {$\alpha$ holds here};
+  \node[font=\tiny,text=primary,anchor=north west] at (-1.0,0.67) {$\kb$};
+  \node[font=\tiny,text=primary] at (0,0) {$+\,\beta$};
+  \node[flabi,anchor=north,align=center] at (0,-1.8)
+    {$\beta$ makes the blue box smaller.\\It stays inside the green box.};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Adding knowledge never cancels a conclusion}
+\small
+\[ \kb \entails \alpha \quad\Longrightarrow\quad
+   (\kb \land \beta) \entails \alpha \]
+\begin{cardlist}
+\item \textbf{Why}: new sentences only remove worlds. The remaining worlds
+      still satisfy $\alpha$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.12cm}
+\begin{alertblock}{People do not reason this way}
+\small You say the flight is on time, then hear of a storm, and take it
+back. Propositional logic \textbf{cannot} take anything back.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+One more property, and it follows from the fact that sentences remove worlds. If
+alpha is entailed, and you add a new sentence, alpha is still entailed. Why?
+Because a new sentence only removes worlds. The worlds that remain were already
+inside the alpha ellipse. So a derivation stays valid for ever, and the agent
+can keep its old conclusions when it learns something new. That is convenient
+for an engineer. But read the red card: it is not how people think. You say
+the flight is on time, then you hear about a storm, and you withdraw what you
+said. Our logic cannot withdraw anything. Handling that needs non-monotonic
+reasoning, which is a different course.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Cost of Model Checking}
+
+\vspace{0.14cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}rr@{}}
+\toprule
+\textbf{Problem} & \textbf{symbols $n$} & \textbf{models $2^n$} \\
+\midrule
+our airport & 3 & 8 \\
+a small device & 10 & $1\,024$ \\
+monster cave, $4 \times 4$ & 32 & $4.3 \times 10^{9}$ \\
+a circuit check & 100 & $1.3 \times 10^{30}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{alertblock}{Every new symbol doubles the table}
+\small At $n = 100$, checking one model per nanosecond takes longer than
+the age of the universe.
+\end{alertblock}
+
+\note{%
+Our table had eight rows and took a minute. Now count with a real problem. Each
+new symbol doubles the number of models. A four by four monster cave needs about
+thirty-two symbols, so four billion rows. A modest circuit check uses a hundred
+symbols: ten to the power thirty rows. At one row per nanosecond, checking
+them takes longer than the age of the universe. The method is correct, and for
+small problems it is the right thing to do by hand. For anything real, it is
+unusable.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Two Methods, One Question}
+
+\vspace{0.14cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{Model checking gives us}
+\small
+\begin{cardlist}
+\item \textbf{Correctness}: sound and complete.
+\item \textbf{Generality}: any knowledge base, no special form.
+\item \textbf{Clarity}: the definition, made concrete.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{alertblock}{Model checking costs us}
+\small
+\begin{cardlist}
+\item \textbf{Time}: $O(2^n)$, and the same space.
+\item \textbf{Waste}: we built seven rows and threw them away.
+\item \textbf{No explanation}: a yes or no only.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.22cm}
+\begin{block}{The question for Lecture 07c}
+\small We used only \textbf{three} sentences. Can we reach $\sD$ without
+building the table at all?
+\end{block}
+
+\note{%
+Let us be fair to model checking before we replace it. The left card: it is
+always correct, it works on any knowledge base with no special form required,
+and it makes the definition concrete, which is why you must be able to do it by
+hand. The right card is the price. Exponential time and space. Waste: we built
+seven rows, evaluated three sentences in each, and discarded them all. And
+no explanation: a table gives a yes or no that a human cannot follow. Which
+brings the question at the bottom. In the whole trace, how many sentences did we
+actually use? [pause] Three. Lecture 07c uses exactly those three, and nothing else.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Lecture 07b}
+
+\vspace{0.16cm}
+\begin{block}{Three key points}
+\small
+\begin{cardlist}
+\item \textbf{Syntax and semantics are separate}: a legal sentence can be
+      false in every world.
+\item \textbf{A model is a possible world}: $n$ symbols give $2^n$ of
+      them, and each sentence removes some.
+\item \textbf{$\kb \entails \alpha$}: $\alpha$ is true in \textbf{every}
+      model of $\kb$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.14cm}
+\begin{alertblock}{The problem we have not solved}
+\small The table doubles with every symbol. Can we reach the same answer
+without it? \ \textbf{Lecture 07c}: proof, CNF and resolution.
+\end{alertblock}
+
+\note{%
+Three things should stay with you. First: syntax and semantics are separate
+questions. D and not D is a legal sentence that is false in every world.
+Second: a model is one complete possible world, there are two-to-the-n of them,
+and every sentence you tell the agent removes some. Our three sentences took
+eight worlds down to one. Third, and write this one from memory: KB entails
+alpha means alpha is true in every model of KB. Then the red card, which is
+where we go next. The table is always correct, but it doubles with every new
+symbol. Lecture 07c reaches the same answer without listing worlds: a proof,
+built with inference rules, conjunctive normal form, and resolution.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 07c} --- Proof in propositional logic
+    (inference rules, CNF, resolution).\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~7.5\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

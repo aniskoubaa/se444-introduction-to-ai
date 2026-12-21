@@ -1,0 +1,303 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 3 --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 3 --- Male Section}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 30 minutes\\
+\textbf{Total Marks:} & 20 points\\
+\textbf{Topics:} & Automated planning: describing facts and actions (L09a); finding the plan (L09b)\\
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item You have 30 minutes for 20 questions. Each question is worth 1 point.
+\item For each of the 15 MCQs, choose one answer.
+\item For each of the 5 MSQs (Select all that apply), choose every correct answer. You can earn partial credit. Each wrong selection cancels one correct selection. The lowest score for a question is zero.
+\item In the action tables, R is the robot, o is an object, and l is a location. The robot has one gripper and can hold one object at a time.
+\item In the hospital, Med is a medicine box and Sample is a blood sample. Ward and Lab are locations.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ}
+A hospital robot uses breadth-first search. A programmer writes code for each new task. How does automated planning let the team reuse the same search algorithm?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The robot needs a different search algorithm for each new task.
+\item The robot follows a fixed list of rules for each room.
+\item The planner learns what actions do by watching the robot.
+\item The planner reads action schemas and a task description.
+\item The planner stops when the robot has no actions left.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} An action schema tells the planner when it can use an action and how the action changes the state. The planner can read a new task description and use the same search algorithm.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MSQ}
+Which statements describe the world assumed in classical planning? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The robot sees the whole state of the world.
+\item Other agents can change the world at any time.
+\item Each action has exactly one result.
+\item An action can have several possible results.
+\item Nothing changes while the robot is planning.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: A, C, E.} The robot knows the whole state (fully observable). Each action has one result in a given state (deterministic). The world stays the same during planning (static), and only the robot acts (single agent).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ}
+In Pick(o, l), o is an object and l is a location. What does the delete list describe?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The facts that must be true before the action can be applied.
+\item The facts that become true after the action, such as Holding(o).
+\item The facts that become false after the action, such as HandEmpty.
+\item The actions that can no longer be applied after this action.
+\item The objects that the robot is not allowed to pick up.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Pick removes At(o, l) and HandEmpty from the state. After Pick, both facts are false.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MCQ}
+The hospital robot R has one gripper. The initial state is s0 = \{At(R, Ward), At(Sample, Ward), At(Med, Lab), HandEmpty\}. What does this state tell you about Holding(Med)?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Unknown. The state gives no value for Holding(Med).
+\item False. The state does not list Holding(Med).
+\item True. The robot can hold the Med whenever it is at the same location.
+\item True. The Med is one of the objects in the task.
+\item Undefined. Holding cannot describe the Med.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} The closed-world assumption treats facts missing from the state as false. Holding(Med) is missing from s0, so it is false.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MSQ}
+The hospital robot R has one gripper. Before the robot picks up the Sample, At(Med, Lab) is true. The robot then uses Pick(Sample, Ward). This action does not mention the Med. Which statements are true? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The location of the Med becomes unknown.
+\item At(Med, Lab) is true after Pick.
+\item Pick must include At(Med, Lab) in its add list to keep it true.
+\item If At(Med, Ward) was false before Pick, it stays false.
+\item The planner can keep the location of the Med without a separate rule.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: B, D, E.} STRIPS keeps the value of any fact outside the add and delete lists. At(Med, Lab) was true before Pick(Sample, Ward), so it is still true afterward. No separate rule is needed to keep it true.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MSQ}
+The hospital robot R has one gripper. The goal is g = \{At(Med, Ward), At(Sample, Lab)\}. Which states satisfy this goal? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Lab), At(Med, Lab), At(Sample, Ward), HandEmpty\}
+\item \{At(R, Lab), At(Med, Ward), At(Sample, Lab), HandEmpty\}
+\item \{At(R, Ward), At(Med, Ward), Holding(Sample)\}
+\item \{At(R, Ward), At(Med, Ward), At(Sample, Lab), HandEmpty\}
+\item \{At(R, Ward), At(Med, Lab), At(Sample, Lab), HandEmpty\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: B, D.} A state satisfies g when it contains both At(Med, Ward) and At(Sample, Lab). The goal allows either robot location.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ}
+The hospital robot R has one gripper. The initial state is s0 = \{At(R, Ward), At(Sample, Ward), At(Med, Lab), HandEmpty\}. The robot uses Pick(Sample, Ward). Use the action table to find the new state.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Ward), At(Sample, Ward), At(Med, Lab), Holding(Sample)\}
+\item \{At(R, Ward), At(Med, Lab), Holding(Sample), HandEmpty\}
+\item \{At(Med, Lab), Holding(Sample)\}
+\item \{At(R, Ward), At(Med, Lab), Holding(Sample)\}
+\item \{At(R, Ward), At(Sample, Ward), At(Med, Lab), HandEmpty\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} The robot and the Sample are at the same location, and the gripper is empty. Remove At(Sample, Ward) and HandEmpty. Add Holding(Sample). The robot and the Med keep their locations.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MCQ}
+The hospital robot R has one gripper. The current state is s = \{At(R, Lab), Holding(Sample), At(Med, Ward)\}. The robot uses Move(Lab, Ward). Which state does the action table give after the move?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Ward), Holding(Sample), At(Med, Ward)\}
+\item \{At(R, Ward), Holding(Sample), At(Sample, Ward), At(Med, Ward)\}
+\item \{At(R, Ward), At(Med, Ward)\}
+\item \{At(R, Lab), At(R, Ward), Holding(Sample), At(Med, Ward)\}
+\item \{At(R, Lab), Holding(Sample), At(Med, Ward)\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} Move replaces At(R, Lab) with At(R, Ward). The robot still holds the Sample, and At(Med, Ward) stays true.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ}
+The hospital has three objects (Med, Sample and Mask) and three locations (Ward, Lab and Pharmacy). Only these objects can be picked up. Using the table, how many different ground actions are there in total?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item 27: 9 Pick, 9 Drop and 9 Move.
+\item 18: 9 Pick and 9 Drop. Move is not counted.
+\item 21: 9 Pick, 9 Drop and 3 Move.
+\item 3: one per schema, as a schema is an action.
+\item 24: 9 Pick, 9 Drop and 6 Move.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} There are 3 objects and 3 locations, so there are 9 Pick actions and 9 Drop actions. Each of the 3 starting locations has 2 different destinations. The total is 9 + 9 + 6 = 24.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MCQ}
+The hospital robot gets a new task with different objects and a new goal. It uses the same action schemas. Which PDDL file needs to change?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Only the problem file, which lists the objects, the initial state and the goal.
+\item Only the domain file, which lists the objects, the initial state and the goal.
+\item Both files, because the action schemas must be rewritten for every new mission.
+\item Neither file, because the planner reads the new goal from the robot's camera.
+\item Only the domain file, because the action schemas name each object of the mission.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} The domain file defines the types, predicates and action schemas. The problem file gives the objects, initial state and goal for one task.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 11 --- MCQ}
+How does forward search (progression) find a plan?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Start at the goal and work backward until the required facts hold in s0.
+\item Apply all actions in a fixed order without checking their preconditions.
+\item Start at s0 and try applicable actions until a state satisfies the goal.
+\item Count the missing goal facts and return this number as the plan.
+\item Write the planning task as a formula and send it to a SAT solver.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Forward search begins at the initial state. At each step, the planner checks the action preconditions and uses the add and delete lists to find the next states. It looks for a state that contains every goal fact.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 12 --- MSQ}
+The hospital robot R has one gripper. The initial state is s0 = \{At(R, Ward), At(Sample, Ward), At(Med, Lab), HandEmpty\}. Which actions can the robot take as its first step? Select all that apply.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick(Sample, Ward)
+\item Pick(Med, Lab)
+\item Drop(Sample, Lab)
+\item Move(Ward, Lab)
+\item Move(Lab, Ward)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: A, D.} Pick(Sample, Ward) is possible because the robot and the Sample are together and HandEmpty is true. Move(Ward, Lab) is also possible because the robot is at Ward and the destination is different.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 13 --- MCQ}
+The hospital robot picks up the Sample and puts it back in the same place. Why does breadth-first search keep a reached set?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The reached set stores the plan, so that the robot can follow it at the end of the search.
+\item The drop restores the earlier state. The search can skip a state it has already found.
+\item The reached set stores the goal facts that are already true in the start state s0.
+\item The reached set lists the actions that are not applicable in any state of the world.
+\item The reached set makes breadth-first search return a longer and safer plan.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} Picking up an object and putting it back restores the same set of facts. Breadth-first search records states in the reached set so it can skip a state it has already found.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 14 --- MCQ}
+The hospital robot R has one gripper. The initial state is s0 = \{At(R, Ward), At(Sample, Ward), At(Med, Lab), HandEmpty\}. The goal is g = \{At(Med, Ward), At(Sample, Lab)\}. Which plan can the robot carry out from start to finish to reach the goal?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick(Sample, Ward); Move(Ward, Lab); Drop(Sample, Lab); Pick(Med, Lab); Move(Lab, Ward); Drop(Med, Ward)
+\item Pick(Sample, Ward); Move(Ward, Lab); Pick(Med, Lab); Drop(Sample, Lab); Move(Lab, Ward); Drop(Med, Ward)
+\item Pick(Sample, Ward); Drop(Sample, Lab); Move(Ward, Lab); Pick(Med, Lab); Move(Lab, Ward); Drop(Med, Ward)
+\item Move(Ward, Lab); Pick(Med, Lab); Move(Lab, Ward); Drop(Med, Ward); Drop(Sample, Lab)
+\item Pick(Sample, Ward); Move(Ward, Lab); Drop(Sample, Lab); Pick(Med, Lab); Drop(Med, Ward)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} First deliver the Sample to Lab. Dropping it frees the gripper. The robot can then pick up the Med, return to Ward, and drop it there. Both goal facts now hold.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 15 --- MCQ}
+A hospital has 50 objects in 10 rooms. A patient needs only 3 objects. Why might breadth-first forward search explore many states?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick can be used only if at most ten objects are in a location.
+\item A large number of objects makes every shortest plan impossible to find.
+\item The planner must write a separate heuristic for each object.
+\item The planner starts at the goal and must guess the initial state.
+\item Many applicable actions move objects that the goal does not mention.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} The search considers every action whose preconditions hold. With an empty gripper, the robot can pick up any object at its location. Each choice can create a new state, even when the goal concerns other objects.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 16 --- MCQ}
+Backward search works from a goal g. When is an action relevant to g?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item When its precondition is true in the start state s0.
+\item When it is applicable in every state that the search visits.
+\item When it deletes at least one fact of g and adds no fact of g.
+\item When it moves the robot to a place that is named in g.
+\item When it adds at least one fact of g and deletes no fact of g.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Backward search considers an action if its add list contains a goal fact and its delete list contains no goal fact. The action can then achieve part of the goal and preserve the rest.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 17 --- MSQ}
+The hospital robot R has one gripper. The goal is g = \{At(Sample, Lab), At(Med, Lab)\}. Which actions are relevant to this goal in backward search? Select all that apply.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick(Med, Lab)
+\item Drop(Sample, Lab)
+\item Move(Ward, Lab)
+\item Drop(Med, Ward)
+\item Drop(Med, Lab)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: B, E.} Each Drop at Lab adds one required object location and deletes only a Holding fact. Neither Drop removes a goal fact.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 18 --- MCQ}
+The hospital robot R has one gripper. The goal is g = \{At(Med, Ward), At(Sample, Lab)\}. Use regression through Drop(Med, Ward). Which facts must be true just before this action for the goal to hold after it?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(Med, Ward), Holding(Med), At(R, Ward), At(Sample, Lab)\}
+\item \{Holding(Med), At(R, Ward)\}
+\item \{At(Sample, Lab), HandEmpty\}
+\item \{Holding(Med), At(R, Ward), At(Sample, Lab)\}
+\item \{Holding(Med), At(R, Lab), At(Sample, Lab)\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} Drop adds At(Med, Ward), so remove that fact from g. Add the two preconditions, Holding(Med) and At(R, Ward). Keep At(Sample, Lab) because Drop does not change it.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 19 --- MCQ}
+The hospital robot R has one gripper. The goal is g = \{At(Med, Ward), At(Sample, Lab)\}. The current state is s = \{At(R, Lab), At(Sample, Lab), At(Med, Lab), HandEmpty\}. For this task, h(s) counts the goal facts missing from s. What is h(s)?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item h(s) = 3. Three actions are still needed.
+\item h(s) = 2. The goal has two facts.
+\item h(s) = 1. One goal fact is missing from s.
+\item h(s) = 0. The robot is next to both objects.
+\item h(s) = 4. The state s has four facts.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} At(Sample, Lab) is already true. Only At(Med, Ward) is missing, so h(s) = 1. The robot still needs three actions to deliver the Med (Pick, Move and Drop).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 20 --- MCQ}
+In the hospital task, h(s) counts the missing facts about object locations. Why is this count a lower bound on the number of actions still needed?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Every action in a shortest plan adds exactly one missing goal fact.
+\item Each action can add at most one missing goal fact.
+\item The number of missing facts is always half the shortest plan length.
+\item The estimate includes all the moves needed to reach each object.
+\item The estimate counts how many facts are true in the initial state.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} Each action costs one step and can add at most one of these goal facts. Each missing fact therefore needs a separate action. Ignoring preconditions lets the relaxed planner use a Drop immediately. The real robot may need extra steps to pick up and carry the object.}\par\medskip
+\end{document}

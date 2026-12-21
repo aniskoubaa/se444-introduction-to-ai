@@ -1,0 +1,1025 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 10b: From Logic to Belief -- Representing Doubt
+%
+% Moved out of L10a on 2026-11-17 (L10a is now the probability/statistics
+% toolbox plus Bayes' rule). Teaching story, three parts:
+%   1 Why logic is not enough: two assumptions break; fixing the rule gives
+%     the qualification problem and five sources of doubt.
+%   2 How do we know? Ibn Taymiyya (1263-1328), al-Radd `ala al-Mantiqiyyin:
+%     three ways to know; the robot reasons from signs; universals in the
+%     mind; valid form vs doubtful premise; analogy by shared cause; analogy
+%     in AI (Sowa & Majumdar 2003 cites him; Yasunaga et al. 2024 does not).
+%   3 Representing doubt: two schools and the wall; two kinds of commitment
+%     (AIMA Fig. 8.1); uncertainty vs vagueness; frequency or belief; logic
+%     is the special case (P = 0 or 1).
+% Shared macros: ../l10_shared.tex (same file as L10a).
+% Sources: Hallaq (1993); Sowa & Majumdar (2003); Yasunaga et al. (2024);
+% SEP entry "Ibn Taymiyya". Neutral examples only (rain, palms).
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l10_shared}
+
+\title[Uncertainty II]{From Logic to Belief}
+\subtitle{Representing Doubt, from Ibn Taymiyya to Modern AI}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 10b --- Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~12.1, Fig.~8.1;}\\
+\small\textit{W.\,B.~Hallaq (1993), Ibn Taymiyya against the Greek Logicians}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     0.0/secondary/\faQuestionCircle/Explain/{why rules about the world need endless exceptions},
+     2.85/success/\faEye/Name/{Ibn Taymiyya's three ways to know},
+     5.7/warning/\faBalanceScale/Separate/{a valid form from a true premise},
+     8.55/danger/\faLink/Judge/{an analogy by its shared cause},
+     11.4/primary/\faLayerGroup/Compare/{what logic and probability commit to}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+\end{tikzpicture}
+
+\note{%
+Here is what you will be able to do at the end of today. You will explain
+why a rule about the real world needs an endless list of exceptions. You will
+name Ibn Taymiyya's three ways to know: sense, reason and report. You will
+separate a valid form of argument from a true premise. You will judge an
+analogy by the cause the two cases share, not by how they look. And you will
+compare what logic and probability commit to, as ways to represent
+knowledge.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline: Three Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.05) {Uncertainty II\\from logic to belief};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Limits of logic}{Which assumptions fail?\\Can exceptions fix a rule?}
+  \mapbranch{4.95,2.55}{success}{b2}{2. How do we know?}{Ibn Taymiyya: sense,\\reason, report, analogy}
+  \mapbranch{0,-1.20}{primary}{b3}{3. Representing doubt}{Logic or probability?\\What does a KB commit to?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b2l.south);
+  \draw[mmw=primary] (c.south) -- (b3.north);
+\end{tikzpicture}
+
+\note{%
+Lecture 10a gave us the tools: probabilities, tables, counts and Bayes'
+rule. Today we ask why we need them at all, in three
+questions. First: which assumptions of logic fail in the burning building,
+and can we fix a rule by listing exceptions? Second: how does anyone know
+that something is true? We take an answer seven hundred years old, from Ibn
+Taymiyya, and see the same idea in modern AI. Third: how should a knowledge
+base store a degree of belief, and what does
+probability commit to that logic does not?%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Lecture 10a computed $P(\mathit{person} \mid \mathit{heat}) = 0.53$. Why can logic not compute it?}
+\section{Limits of Logic}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Planning Assumptions That Fail}
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  as/.style={chip,font=\footnotesize,minimum width=2.25cm,minimum height=0.55cm},
+  pn/.style={draw=primary!35,fill=primary!3,thick,rounded corners=6pt,
+    minimum width=6.1cm,minimum height=3.65cm}]
+  \node[flabi] at (5.6,3.05) {classical planning assumed (Lecture 02)};
+  \foreach \x/\t/\n in {1.0/fully observable/fo,3.45/deterministic/de,
+                        5.9/static\ \yes/st,8.35/discrete\ \yes/di,10.8/single agent\ \yes/sa}
+    \node[as] (\n) at (\x,2.4) {\t};
+  \node[as,chipr,visible on=<2->] at (fo) {fully observable};
+  \node[as,chipr,visible on=<3->] at (de) {deterministic};
+  % panel 1: cannot see
+  \begin{scope}[visible on=<2->]
+  \node[pn,draw=danger!45] (P1) at (2.6,0) {};
+  \node[font=\small\bfseries,text=danger!80!black] at (2.6,1.45) {partially observable};
+  \node[font=\Huge,text=primary!80] at (1.1,0.05) {\faEye};
+  \draw[danger!80,line width=2.5pt] (0.55,-0.5) -- (1.65,0.6);
+  \foreach \x/\y/\r in {3.3/0.25/0.55,4.0/0.35/0.5,3.65/-0.35/0.55,4.35/-0.3/0.45}
+    \filldraw[fill=primary!22,draw=white,thick] (\x,\y) circle (\r);
+  \node[font=\Large,text=white] at (3.75,0.0) {\faUser};
+  \node[font=\footnotesize,text=primary!80] at (2.6,-1.35) {the robot cannot see the whole state};
+  \end{scope}
+  % panel 2: several results
+  \begin{scope}[visible on=<3->]
+  \node[pn,draw=danger!45] (P2) at (9.0,0) {};
+  \node[font=\small\bfseries,text=danger!80!black] at (9.0,1.45) {nondeterministic};
+  \node[chipb,font=\footnotesize] (pk) at (7.35,0) {$\Pick(\Kit)$};
+  \node[chipg,font=\footnotesize] (h1) at (10.4,0.55) {\faRobot\ holds the kit};
+  \node[chipr,font=\footnotesize] (h2) at (10.4,-0.55) {\faMedkit\ kit on the floor};
+  \draw[farr] (pk.east) -- (h1.west);
+  \draw[farr,danger!70] (pk.east) -- (h2.west);
+  \node[font=\footnotesize,text=primary!80] at (9.0,-1.35) {one action, several possible results};
+  \end{scope}
+\end{tikzpicture}
+
+\note{%
+\only<1>{Lecture 02 listed the properties of an environment. Classical planning
+assumed the easiest value of each one: the robot sees everything, each action
+has one result, nothing changes while the robot thinks, the world is
+discrete, and there is one agent.}%
+\only<2>{Smoke breaks the first assumption. The camera cannot see through the
+smoke, so the robot cannot see the whole state. The environment is now
+partially observable. Is the person in Room? The robot cannot say.}%
+\only<3>{The slip breaks the second assumption. The same action, Pick the kit,
+can end in two ways: the robot holds the kit, or the kit is on the floor. The
+environment is now nondeterministic. In both cases the agent must act
+without being sure. The rest of the course is about acting under these two
+kinds of doubt.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Adding Exceptions to the Pick Rule}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.30,every node/.style={transform shape},
+  ex/.style={chipr,font=\footnotesize,minimum width=3.6cm}]
+  \node[chipb,font=\footnotesize,minimum width=4.4cm] (r) at (0,2.0)
+    {$\Pick(\Kit) \Rightarrow \Hold(\Kit)$};
+  \node[flabi] at (0,1.35) {true \textbf{unless}\ldots};
+  \node[ex,visible on=<2->] at (0,0.80) {\faTint\ \ $\land\ \neg\p{Wet}(\Kit)$};
+  \node[ex,visible on=<3->] at (0,0.20) {\faBatteryQuarter\ \ $\land\ \neg\p{BatteryLow}$};
+  \node[ex,visible on=<4->] at (0,-0.40) {\faWrench\ \ $\land\ \neg\p{HandleBroken}(\Kit)$};
+  \node[ex,visible on=<5->] at (0,-1.00) {\faFire\ \ $\land\ \neg\p{GripperHot}$};
+  \node[font=\Large\bfseries,text=danger!70,visible on=<5->] at (0,-1.55) {$\cdots$ never ends};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  rt/.style={draw=danger!45,fill=danger!5,thick,rounded corners=5pt,
+    minimum width=5.6cm,minimum height=0.74cm},
+  ri/.style={font=\Large,text=danger!75!black},
+  rw/.style={font=\small\bfseries,text=primary,anchor=west},
+  rd/.style={font=\footnotesize,text=primary!75,anchor=west}]
+  \node[chipb,font=\small,visible on=<5->,minimum width=5.6cm] at (0,2.55)
+    {\textbf{Qualification problem}: endless exceptions};
+  \begin{scope}[visible on=<6->]
+  \node[flabi,text=danger!75!black] at (0,1.98) {doubt about the rules};
+  \foreach \y/\i/\w/\d in {1.42/\faKeyboard/Laziness/{too many rules to write},
+      0.57/\faBook/Theoretical ignorance/{no full science of grasping},
+      -0.28/\faSearch/Practical ignorance/{cannot check every fact}}{
+    \node[rt] at (0,\y) {};
+    \node[ri] at (-2.3,\y) {\i};
+    \node[rw] at (-1.7,\y+0.17) {\w};
+    \node[rd] at (-1.7,\y-0.19) {\d};}
+  \end{scope}
+  \begin{scope}[visible on=<7->]
+  \node[flabi,text=warning!60!black] at (0,-0.93) {doubt about the world};
+  \foreach \y/\i/\w/\d in {-1.50/\faBroadcastTower/Noisy sensors/{a radiator looks like a person},
+      -2.35/\faUserFriends/Other agents/{a firefighter moves the kit}}{
+    \node[rt,draw=warning!60!black,fill=warning!8] at (0,\y) {};
+    \node[ri,text=warning!70!black] at (-2.3,\y) {\i};
+    \node[rw] at (-1.7,\y+0.17) {\w};
+    \node[rd] at (-1.7,\y-0.19) {\d};}
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Can we fix the rule by adding exceptions? The rule of Lecture 09 says: if the
+robot picks the kit, it holds the kit. But this rule is not true. It is true
+unless something goes wrong.}%
+\only<2>{So we add an exception. The rule holds if the kit is not wet.}%
+\only<3>{And the battery is not low.}%
+\only<4>{And the handle is not broken.}%
+\only<5>{And the gripper is not too hot from the fire. And the list never ends.
+This is called the qualification problem: a rule about the real world needs
+an endless list of exceptions, called qualifications.}%
+\only<6>{The textbook gives three reasons why logic fails here. Laziness: there
+are too many rules to write. Theoretical ignorance: we have no complete
+science of grasping. Practical ignorance: even with all the rules, the robot
+cannot check every fact before it acts. These three are doubts about the
+rules.}%
+\only<7>{Two more sources of doubt come from the world itself. Noisy sensors:
+the thermal camera can read a hot radiator as a person. Other agents: a
+firefighter may move the kit while the robot plans. Five sources of doubt,
+and logic has no way to say how much doubt each one adds.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Seven hundred years ago: how does a person know that something is true?}
+\section{How Do We Know?}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Ibn Taymiyya: Three Ways to Know}
+\vspace{0.02cm}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \node[flabi,font=\footnotesize\bfseries] at (4.3,2.75)
+    {Ibn Taymiyya (Damascus, 1263--1328): how does a person know that something is true?};
+  % 1. sense
+  \node[kp=success] at (0,0) {};
+  \node[kh=success] at (0,1.65) {\faEye\ Sense};
+  \draw[primary!50,thick,rounded corners=2pt] (-0.85,0.05) rectangle (0.85,1.15);
+  \draw[primary!50] (0,0.05) -- (0,1.15);
+  \foreach \x/\y in {-0.6/0.95,-0.3/0.65,-0.55/0.35,0.25/0.95,0.55/0.6,0.3/0.3}
+    \draw[secondary,line width=1.2pt] (\x,\y) -- ++(-0.08,-0.2);
+  \node[kd] at (0,-0.55) {You open the window\\and see the rain.};
+  \node[chipg,font=\footnotesize\bfseries] at (0,-1.55) {\faCheck\ certain};
+  % 2. reason
+  \begin{scope}[visible on=<2->]
+  \node[kp=warning] at (4.3,0) {};
+  \node[kh=warning] at (4.3,1.65) {\faBrain\ Reason};
+  \fill[primary!25] (3.35,0.35) rectangle (5.25,0.62);
+  \foreach \x in {3.6,4.1,4.6,5.0} \fill[secondary!60] (\x,0.48) ellipse (0.16 and 0.05);
+  \node[font=\scriptsize,text=primary!70] at (4.3,0.15) {wet street at dawn};
+  \node[chip,font=\scriptsize,inner sep=2.5pt] (r1) at (3.55,1.12) {\faCloudShowersHeavy\ rain?};
+  \node[chip,font=\scriptsize,inner sep=2.5pt] (r2) at (5.05,1.12) {\faCar\ car wash?};
+  \draw[farr,warning!75!black,thin] (r1.south) -- (3.85,0.66);
+  \draw[farr,warning!75!black,thin] (r2.south) -- (4.75,0.66);
+  \node[kd] at (4.3,-0.55) {You see the effect\\and guess the cause.};
+  \node[chipy,font=\footnotesize\bfseries] at (4.3,-1.55) {likely, not certain};
+  \end{scope}
+  % 3. report
+  \begin{scope}[visible on=<3->]
+  \node[kp=secondary] at (8.6,0) {};
+  \node[kh=secondary] at (8.6,1.65) {\faComments\ Report};
+  \node[font=\scriptsize\bfseries,text=primary] (ry) at (7.85,0.92) {Riyadh};
+  \node[font=\scriptsize\bfseries,text=primary] (jd) at (9.35,0.92) {Jeddah};
+  \node[font=\Large,text=primary!70] (you) at (7.85,0.45) {\faUser};
+  \node[font=\Large,text=secondary] (fr) at (9.35,0.45) {\faUser};
+  \node[font=\small,text=secondary] at (9.35,1.30) {\faCloudShowersHeavy};
+  \draw[farr,secondary] (fr.west) -- node[above,font=\tiny,text=primary!70] {``it rains''} (you.east);
+  \node[kd] at (8.6,-0.55) {A friend you trust\\tells you by phone.};
+  \node[chipy,font=\footnotesize\bfseries] at (8.6,-1.55) {as strong as the source};
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.12cm}
+\uncover<4->{\colorbox{warning!14}{\small\strut\ Only sense gave certainty. Reason and report give
+something in between: a \textbf{degree of belief}.\ }}
+
+\note{%
+\only<1>{In Lecture 10a, logic gave both grippers the same answer: unknown. So how does anyone
+know anything for sure? A scholar asked this seven hundred years ago. Ibn Taymiyya was a scholar in
+Damascus, in the thirteenth and fourteenth centuries. He wrote a whole book
+against Aristotle's logic, called The Refutation of the Logicians. His
+question is our question today: how does a person know that something is
+true? He gives three ways. The first is sense. You open the window and see
+the rain. You know it, with no doubt.}%
+\only<2>{The second way is reason. You go out at dawn and the street is wet. You
+did not see rain, you see an effect, and you reason back to a cause. Maybe it
+rained in the night. But maybe a car wash sprayed the street. Reason here
+gives you likely, not certain.}%
+\only<3>{The third way is report. You are in Riyadh, and a friend in Jeddah
+tells you by phone that it is raining there. You did not see it, and you did
+not reason it. You trust your friend. So the report is only as strong as the
+person who gives it: who is the source, and how does he know?}%
+\only<4>{Look at the three results. Only sense gave certainty. Reason from an effect,
+and a report from someone else, give a value between yes and no. That
+value is the degree of belief of Lecture 10a. On the next slide, the robot has the
+same problem: its camera detects heat, an effect, and it must reason back
+to a cause, a person or a radiator.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Heat and Voice as Signs of a Person}
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape},
+  bstep/.style={farr,line width=1.5pt}]
+  \node[flabi,font=\footnotesize\bfseries] at (4.40,2.20) {$P(\text{a person is in Room})$, from Lecture 10a};
+  \beliefpanel{0}{0.20}{0}{{\color{primary!45}\faEyeSlash}}{no reading}
+  \beliefpanel{4.65}{0.53}{1}{{\color{warning!80!black}\faThermometerHalf}}{camera: detects heat}
+  \draw[bstep] (1.82,0.12) -- (2.36,0.12);
+  \node[font=\normalsize,text=warning!80!black] at (2.09,0.50) {\faThermometerHalf};
+  \beliefpanel{9.3}{0.93}{2}{{\color{warning!80!black}\faThermometerHalf}\,{\color{secondary}\faMicrophone}}{microphone: a voice}
+  \draw[bstep] (6.47,0.12) -- (7.01,0.12);
+  \node[font=\normalsize,text=secondary] at (6.74,0.50) {\faMicrophone};
+  \node[chipr,font=\footnotesize,visible on=<2->] at (4.40,-1.95)
+    {a radiator also gives heat \quad a radio also gives a voice};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\uncover<3->{\colorbox{warning!14}{\small\strut\ Heat and voice are \textbf{signs}: reason gives
+\emph{likely}. Only \textbf{sense} (\faDoorOpen\ open the door) gives 1.\ }}
+
+\note{%
+\only<1>{Remember the robot of Lecture 10a. With no reading, the probability of
+a person in the room was zero point two. After the camera detected heat, it
+rose to zero point five three. After the microphone heard a voice, it rose
+to zero point nine three. Now classify these readings with Ibn Taymiyya's
+three ways to know.}%
+\only<2>{The robot never saw the person. Heat and voice are signs: effects. The
+robot reasons back from the effect to a cause, and other causes give the
+same signs. A radiator also gives heat. A radio also gives a voice.}%
+\only<3>{So this is his second way, reason, and it gives likely, never certain.
+Only his first way, sense, would give one: open the door and see the person.
+A degree of belief measures how strong the signs are. That is why the
+probability of a person rises to zero point nine three but never reaches one.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Ibn Taymiyya (1263-1328), al-Radd `ala al-Mantiqiyyin. Three frames that
+% give the knowledge-representation dilemma an intuition before AIMA Fig. 8.1.
+% Sources (named in the notes): Hallaq (1993), Ibn Taymiyya against the Greek
+% Logicians, Oxford; Sowa & Majumdar (2003) on analogical reasoning; SEP entry
+% "Ibn Taymiyya"; Yasunaga et al. (2024), Large Language Models as Analogical
+% Reasoners, ICLR (Google DeepMind + Stanford; does not cite Ibn Taymiyya).
+% Neutral examples only (rain, palms), no fiqh cases.
+\begin{frame}{Universals: One Concept, Many Trees}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  % the garden
+  \node[draw=success!50!black,fill=success!5,thick,rounded corners=7pt,
+    minimum width=5.9cm,minimum height=2.55cm] (g) at (0,-1.35) {};
+  \node[font=\scriptsize\bfseries,text=success!40!black] at (0,-2.92)
+    {the garden: individual trees};
+  \palm{(-1.95,-2.30)}{0.95}{1}
+  \palm{(-0.20,-2.30)}{1.10}{1}
+  \palm{(1.55,-2.30)}{0.72}{0}
+  \node[font=\scriptsize\bfseries,text=primary] at (-1.90,-2.45) {P3};
+  \node[font=\scriptsize\bfseries,text=primary] at (-0.15,-2.45) {P12};
+  \node[font=\scriptsize\bfseries,text=primary] at (1.60,-2.45) {P7};
+  \node[font=\small,text=secondary] at (2.30,-2.12) {\faCircle};
+  \node[font=\tiny,text=primary!60] at (2.30,-2.45) {well};
+  % the mind
+  \begin{scope}[visible on=<2->]
+  \node[cloud,cloud puffs=12,draw=primary!55,fill=primary!6,thick,
+    minimum width=4.8cm,minimum height=2.05cm] (m) at (0,1.55) {};
+  \node[font=\scriptsize\bfseries,text=primary!70] at (0,1.90) {the mind: one concept};
+  \node[chipb,font=\small\bfseries] at (0,1.30) {$\p{Palm}(x)$};
+  \draw[farr,primary!55,line width=1.3pt] (g.north) -- node[left,font=\scriptsize,text=primary!75] {keep what they share} (m.south);
+  \end{scope}
+  % the question about one tree
+  \begin{scope}[visible on=<3->]
+  \node[chipy,font=\scriptsize] (q) at (2.05,0.25) {P7: fruit this year?};
+  \draw[farr,warning!75!black] (q.south) -- (1.62,-1.02);
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}<2->{Ibn Taymiyya}
+\small ``Universals are universal \textbf{in minds}, not \textbf{in things}.''\par
+{\scriptsize\color{primary!60} al-kulliyy\=at f\=\i\ al-adh-h\=an, l\=a f\=\i\ al-a`y\=an}
+\end{block}
+\begin{block}<3->{What the KB cannot answer}
+\small
+\begin{cardlist}
+\item The KB holds $\p{Palm}(x)$; the garden holds P3, P7, P12.
+\item Knowing ``palm'' does not tell you P7's fruit.
+\item For that: \textbf{look}, or \textbf{ask}.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Ibn Taymiyya's most famous idea starts in a garden. Here are three palm
+trees: P3, P7 near the well, and P12. They differ: one is tall, one is short,
+two carry dates, one does not. In the garden, there is no tree called palm
+in general. There are only these trees, one by one.}%
+\only<2>{Your mind looks at many trees, keeps what they share, and builds one
+concept: palm. In Lecture 08 we wrote it as a predicate, Palm of x. Ibn
+Taymiyya says: universals are universal in minds, not in things. The general
+concept exists only in the mind. The world contains only individual trees.}%
+\only<3>{Why does this matter for a knowledge base? Ask: does P7 carry fruit
+this year? The concept palm cannot answer. You know palms very well, and you
+still do not know this one tree. You must look at it, or ask someone who
+did. This is the gap between the knowledge base and the world. The KB holds
+concepts and rules; the world holds individual facts that change. Logic
+works inside the KB. Every fact about one tree must come in from outside,
+through the senses or a report, and those are the ways that bring doubt.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Valid Form, Doubtful Premise}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  pr/.style={chipb,font=\footnotesize,minimum width=5.2cm,minimum height=0.6cm}]
+  \node[flabi] at (0,2.15) {Aristotle's syllogism};
+  \node[pr] (p1) at (0,1.55) {\stepb{1}\ $\forall x\ \p{InGarden}(x) \Rightarrow \p{Fruit}(x)$};
+  \node[pr] (p2) at (0,0.80) {\stepb{2}\ $\p{InGarden}(\mathrm{P7})$};
+  \draw[primary!60,line width=1pt] (-2.6,0.38) -- (2.6,0.38);
+  \node[chipg,font=\footnotesize\bfseries,minimum width=5.2cm,minimum height=0.6cm] at (0,-0.05)
+    {$\therefore\ \p{Fruit}(\mathrm{P7})$\quad\faCheck\ valid form};
+  \begin{scope}[visible on=<3->]
+  \node[chipr,font=\footnotesize,line width=1.2pt] at (0,-1.05)
+    {\faQuestionCircle\ Who checked premise \stepb{1}?};
+  \draw[farr,danger!70,line width=1.2pt] (-2.75,-1.05) to[out=180,in=180] (p1.west);
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \begin{scope}[visible on=<2->]
+  \node[flabi] at (2.0,2.30) {how the rule was written};
+  \foreach \c in {0,1,2,3,4}
+    {\palm{({0.85*\c},1.10)}{0.42}{1}}
+  \begin{scope}[opacity=0.30]
+  \foreach \r in {1,2,3}
+    \foreach \c in {0,1,2,3,4}
+      {\palm{({0.85*\c},{1.10-0.98*\r})}{0.42}{0}}
+  \end{scope}
+  \draw[success!55!black,thick,rounded corners=4pt] (-0.40,0.98) rectangle (3.85,1.95);
+  \node[chipg,font=\scriptsize,anchor=west] at (3.95,1.46) {\faCheck\ checked};
+  \node[chipd,font=\scriptsize,anchor=west] at (3.95,-0.40) {not checked};
+  \end{scope}
+  \node[chipy,font=\footnotesize,visible on=<4->] at (2.0,-2.40)
+    {5 of 20 checked: a \textbf{belief}, not a proof};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+\uncover<4->{\centering\colorbox{primary!7}{\small\strut\ A valid form is correct
+\emph{if} the premises are true. Whether they \emph{are} true is a separate question.\ }\par}
+
+\note{%
+\only<1>{Here is the tool Ibn Taymiyya criticised: Aristotle's syllogism, the
+same pattern we used in Lecture 08. Premise one: every palm in this garden
+bears fruit. Premise two: P7 is in this garden. So P7 bears fruit. The form
+is valid. If both premises are true, the conclusion must be true.}%
+\only<2>{Now look at how premise one was written. The garden has twenty palms. The
+farmer walked along the first row, saw dates on all five trees, and wrote:
+every palm in this garden bears fruit. The other fifteen trees were never
+checked.}%
+\only<3>{So Ibn Taymiyya asks the question logic cannot ask: who checked premise
+one? The syllogism takes its premise as given. It never asks where the rule
+came from. A wrong general rule, put in a perfect form, still gives a wrong
+answer, and now it looks like a proof.}%
+\only<4>{His point, in one sentence: a valid form guarantees the conclusion only if the
+premises are true. Whether they are true is a separate question, and the
+answer comes from evidence, the trees we checked. Five trees out of twenty is
+evidence for a belief, not a proof. Think of the Cyc project, started in 1984:
+millions of general rules written by hand. It had the same problem: every rule
+about the real world has exceptions nobody checked. Lecture 10a gave the
+modern answer: count, and the confidence interval says how sure the count
+is.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Analogy Needs the Shared Cause}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \palm{(-1.6,-0.65)}{1.55}{1}
+  \palm{(1.6,-0.65)}{1.55}{0}
+  \node[chipg,font=\scriptsize] at (-1.5,-1.05) {P3: fruit \faCheck};
+  \node[chip,font=\scriptsize] at (1.7,-1.05) {P7: fruit \faQuestion};
+  % surface likeness
+  \begin{scope}[visible on=<2->]
+  \draw[danger!70,thick,dashed,<->,>=Stealth] (-1.0,1.45) to[bend left=25] (1.0,1.45);
+  \node[chipr,font=\scriptsize] at (0,2.35) {same height, same colour \faTimes};
+  \end{scope}
+  % shared cause
+  \begin{scope}[visible on=<3->]
+  \node[font=\small,text=secondary] at (-1.95,-0.40) {\faTint};
+  \node[font=\small,text=secondary] at (1.25,-0.40) {\faTint};
+  \draw[success!55!black,line width=1.4pt,<->,>=Stealth] (-1.3,-1.45) to[bend right=25] (1.3,-1.45);
+  \node[chipg,font=\scriptsize] at (0,-2.20) {same water, same pollination \faCheck};
+  \end{scope}
+  % the difference that matters
+  \begin{scope}[visible on=<4->]
+  \draw[danger!80,line width=2pt] (1.05,-0.62) -- (1.45,-0.18);
+  \draw[danger!80,line width=2pt] (1.05,-0.18) -- (1.45,-0.62);
+  \node[chipr,font=\scriptsize,anchor=west] at (2.0,-0.40) {drip line\\blocked};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}<2->{Analogy: P3 $\to$ P7}
+\small
+\begin{cardlist}
+\item Not because they \textbf{look} alike.
+\item<3-> Because they share the \textbf{cause} of the fruit.
+\end{cardlist}
+\end{block}
+\begin{block}<4->{Ibn Taymiyya's two checks}
+\small
+\begin{cardlist}
+\item \textbf{Name} the shared cause.
+\item \textbf{Rule out} a difference that matters.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\uncover<5->{\centering\colorbox{warning!14}{\small\strut\ How strong is the answer?
+As strong as our knowledge of the cause: a \textbf{degree of belief}.\ }\par}
+
+\note{%
+\only<1>{The last idea is analogy. We know that P3 carries fruit. P7 is a new
+tree. Can we move the answer from P3 to P7? Ibn Taymiyya defended this kind
+of reasoning, from one case to a similar case, against Aristotle's
+logicians, who called it weak.}%
+\only<2>{But similar in what? The two trees have the same height and the same
+colour. That is not a reason. Height does not make dates. An analogy built
+on looks is the mistake that machine learning today calls a false
+correlation.}%
+\only<3>{Here is a good reason. Both trees get the same water and the same
+pollination, and those are the causes of fruit. Now the move from P3 to P7
+has a basis: the shared cause.}%
+\only<4>{Ibn Taymiyya asked for two checks. First, name the shared cause. Second,
+rule out any difference that matters. Suppose the farm robot finds that P7's
+drip line is blocked. That difference affects the cause, water, so the
+answer from P3 no longer applies to P7. A difference in height would not
+matter. A difference in water does.}%
+\only<5>{So how strong is the conclusion? As strong as our knowledge of the cause.
+If we are sure of the water and the pollination, we are nearly sure of the
+fruit. If we only guess them, we only guess the fruit. Logic can say only
+yes or no. What we need is a degree. AI systems use this old idea today,
+as the next slide shows.}%
+
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Sources: Sowa & Majumdar (2003), Analogical Reasoning, ICCS 2003, LNAI 2746
+% (VivoMind; discusses Ibn Taymiyya, cites Hallaq 1993). Yasunaga et al. (2024),
+% Large Language Models as Analogical Reasoners, ICLR 2024 (Google DeepMind +
+% Stanford; does not cite Ibn Taymiyya). Tank example: 1/3 + 1/6 = 1/2 per hour.
+\begin{frame}{Analogy in AI: an Engine and a Prompt}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.49\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  cs/.style={chip,font=\scriptsize,minimum width=3.0cm,minimum height=0.48cm}]
+  \node[font=\footnotesize\bfseries,text=secondary!85!black] at (1.55,2.55) {2003: an analogy engine};
+  \node[font=\scriptsize,text=primary!65,align=center] at (1.55,2.13)
+    {J.\,Sowa (30 years at IBM): \textbf{cites Ibn Taymiyya}};
+  % case library
+  \node[flabi] at (0,1.55) {stored cases};
+  \node[cs] (c1) at (0,1.05) {P3: \ water $\to$ fruit};
+  \node[cs] (c2) at (0,0.45) {P12: \ shade $\to$ no fruit};
+  \node[cs] (c3) at (0,-0.15) {P5: \ storm $\to$ broken};
+  % new case
+  \node[flabi] at (3.55,1.55) {new case};
+  \node[chipy,font=\scriptsize,minimum height=0.48cm] (n) at (3.55,1.05) {P7: \ water $\to$ \textbf{?}};
+  \begin{scope}[visible on=<2->]
+  \node[chipg,font=\scriptsize,minimum width=3.0cm,minimum height=0.48cm,line width=1.2pt] at (0,1.05) {P3: \ water $\to$ fruit};
+  \draw[success!55!black,line width=1.3pt,<->,>=Stealth] (c1.east) -- node[above,font=\tiny,text=success!40!black] {same shape} (n.west);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[chipg,font=\scriptsize\bfseries] (ans) at (3.55,-0.15) {P7: fruit, \emph{likely}};
+  \draw[farr,success!55!black] (n.south) -- node[right,font=\tiny,text=primary!70] {copy the answer} (ans.north);
+  \end{scope}
+  \node[font=\scriptsize,text=primary!75,align=center,visible on=<3->] at (1.55,-1.0)
+    {match the \textbf{structure} (water $\to$ ?),\\not the words; then carry the answer over};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.47\textwidth}
+{\centering\footnotesize\bfseries\color{success!45!black} 2024: analogical prompting\par}
+{\centering\scriptsize\color{primary!65} Google DeepMind + Stanford (no citation)\par}
+\vspace{0.06cm}
+\begin{kbconsole}[Prompt to a language model]
+\uncover<4->{Problem: tap A fills a tank in 3 h,\\
+\phantom{Problem: }tap B in 6 h. Both open: time?\\[2pt]}%
+\uncover<5->{\kask Step 1: recall 3 similar problems\\
+\phantom{\kask Step 1: }and how each was solved.\\
+\kans{-> two painters: add 1/a + 1/b}\\[2pt]}%
+\uncover<6->{\kask Step 2: solve the new problem\\
+\phantom{\kask Step 2: }the same way.\\
+\kans{-> 1/3 + 1/6 = 1/2 tank per hour -> 2 h}}
+\end{kbconsole}
+\uncover<6->{\centering\scriptsize\color{primary!75} beat plain chain of thought on math (GSM8K)\\and code (Codeforces)\par}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\uncover<7->{\centering\colorbox{warning!14}{\small\strut\ Same idea, 700 years apart:
+from a \textbf{known case} to a new one, through \textbf{what they share}.\ }\par}
+
+\note{%
+\only<1>{Ibn Taymiyya's analogy is not only history. Here it is in AI, twice. On
+the left, 2003. John Sowa worked at IBM for thirty years. Later, with Arun
+Majumdar, he built an analogy engine, and in their paper they cite Ibn
+Taymiyya by name. The engine keeps a store of past cases. Here are three
+palm cases: P3 got water and gave fruit, P12 was in the shade and gave no
+fruit, P5 was hit by a storm and broke. A new case arrives: P7 got water.
+Will it give fruit?}%
+\only<2>{The engine does not look for the same words. It looks for the same
+shape: a tree, then water, then a result. P3 has that shape. That is the
+match.}%
+\only<3>{Then it copies the answer across the match: P7 gives fruit, likely.
+Likely, not certain, as Ibn Taymiyya warned. So an analogy engine does two
+things: it matches the structure of a new case to a stored case, and it
+carries the answer over.}%
+\only<4>{On the right, 2024. Researchers from Google DeepMind and Stanford asked:
+can a large language model use analogy? Their method is called analogical
+prompting. Here is a new problem. Tap A fills a tank in three hours, tap B in
+six hours. Both are open: how long?}%
+\only<5>{Step one of the prompt: before you solve it, recall three similar
+problems and how each was solved. The model recalls, for example, two
+painters working on one wall, where you add the work each does per hour.}%
+\only<6>{Step two: now solve the new problem the same way. One third plus one
+sixth is one half of the tank per hour, so two hours. The model writes its
+own examples, so nobody has to give them. In the paper, this beat plain
+chain of thought on school math and on programming contest problems. Note
+one thing: this paper does not cite Ibn Taymiyya. The researchers found the
+same idea again, from the psychology of how people solve problems.}%
+\only<7>{So the same idea, seven hundred years apart: start from a known case,
+and move to the new one through what they share. Ibn Taymiyya added the
+part that matters most for us: the move is only as strong as the shared
+cause. That is a degree of belief. And that brings us back to the knowledge
+base: how should it hold such a degree? Part 3 answers.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Logic says only true, false or unknown. How should a KB store a degree of belief?}
+\section{Representing Doubt}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Schools of AI: Logic and Probability}
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape},
+  ms/.style={chip,font=\scriptsize,text width=1.92cm,minimum height=1.05cm},
+  lh/.style={font=\small\bfseries,anchor=west}]
+  % logic lane
+  \node[lh,text=secondary!85!black] at (-0.1,3.2) {\faBalanceScale\ Logic school: certainty by proof};
+  \begin{scope}[visible on=<2->]
+  \draw[secondary!50,line width=2pt] (0,2.05) -- (8.9,2.05);
+  \foreach \x/\t in {1.0/{c.\,350 BC\\\textbf{Aristotle}\\syllogisms},
+                     3.3/{1854\\\textbf{Boole}\\logic as algebra},
+                     5.6/{1956\\\textbf{Logic Theorist}\\proves theorems}}
+    \node[ms,chipb] at (\x,2.05) {\t};
+  \node[ms,chipy] (my) at (7.9,2.05) {1970s\\\textbf{MYCIN}\\rules + ``certainty''};
+  \end{scope}
+  % the wall
+  \begin{scope}[visible on=<3->]
+  \fill[danger!70] (9.35,1.3) rectangle (9.67,2.8);
+  \foreach \y in {1.5,1.9,2.3,2.7} \draw[white,thick] (9.35,\y) -- (9.67,\y);
+  \node[ms,chipr] at (11.2,2.05) {\textbf{the limit}\\noisy sensors, endless exceptions};
+  \end{scope}
+  % probability lane
+  \begin{scope}[visible on=<4->]
+  \node[lh,text=success!45!black] at (-0.1,0.25) {\faDiceFive\ Probability school: confidence from evidence};
+  \draw[success!55!black,line width=2pt] (0,-0.95) -- (14.2,-0.95);
+  \foreach \x/\t in {1.0/{1763\\\textbf{Bayes}\\update a belief},
+                     3.3/{1814\\\textbf{Laplace}\\common sense, computed},
+                     11.3/{2005\\\textbf{Stanley}\\a robot car wins},
+                     13.6/{2020s\\\textbf{LLMs}\\next-word probability}}
+    \node[ms,chipg] at (\x,-0.95) {\t};
+  \node[ms,chipg,line width=1.4pt] (pe) at (9.0,-0.95) {1988\\\textbf{Pearl}\\Bayesian networks};
+  \draw[farr,danger!70,line width=1.4pt] (my.south) -- (pe.north)
+    node[midway,font=\scriptsize\bfseries,text=danger!80!black,anchor=west,xshift=4pt] {1980s: AI turns};
+  \end{scope}
+  \node[chipd,font=\footnotesize,text=primary,visible on=<5->] at (7.1,-2.45)
+    {\faPuzzlePiece\ Modern AI: \textbf{logic} for structure, \textbf{probability} for doubt};
+\end{tikzpicture}
+
+\note{%
+\only<1>{AI has had two answers to the question: what is intelligence? The first
+school says: intelligence is reasoning with certainty. Start from true
+axioms, and prove new truths.}%
+\only<2>{This school is very old. Aristotle wrote rules of correct reasoning,
+called syllogisms, more than two thousand years ago. In 1854, George Boole
+turned logic into algebra. In 1956, the Logic Theorist of Newell and Simon
+proved theorems from Whitehead and Russell's Principia Mathematica: one of the first AI programs.
+In the 1970s, MYCIN, an expert system at Stanford, diagnosed blood infections
+with about four hundred and fifty rules. But doctors are never sure, so MYCIN had to add
+a number to each rule, called a certainty factor.}%
+\only<3>{That number was added on top of the rules, and it shows the limit of
+logic. Real sensors are noisy, and real rules have endless exceptions, as we
+saw with the gripper and with the palms. A logic system that uses real
+sensor data must represent doubt somehow.}%
+\only<4>{The second school says: intelligence is reasoning under uncertainty. It
+is also old. Thomas Bayes wrote how to update a belief with evidence; his
+essay appeared in 1763. Laplace, in 1814, called probability common sense
+reduced to calculation. In 1988, Judea Pearl published Bayesian networks,
+and AI turned to probability. Pearl received the Turing Award for it in
+2011. In 2005, Stanley, a robot car from Stanford that reasoned with
+probabilities, won the DARPA Grand Challenge across the desert. And today, a
+large language model outputs a probability for every next word.}%
+\only<5>{Modern AI does not choose one school. It uses logic for the structure
+of the world, objects and rules, and probability for the doubt. A Bayesian
+network, which you meet in Lecture 11, is exactly that: a graph of
+variables, with a probability on each link.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Two Kinds of Commitment}
+\vspace{0.02cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  tc/.style={font=\footnotesize,text=primary,align=center},
+  th/.style={font=\footnotesize\bfseries,text=primary,align=center}]
+  % header
+  \begin{scope}[on background layer]
+  \fill[primary!8] (0,2.0) rectangle (12.6,2.75);
+  \fill[success!14,visible on=<2->] (0,0.0) rectangle (12.6,0.6);
+  \fill[warning!14,visible on=<3->] (0,-0.6) rectangle (12.6,0.0);
+  \end{scope}
+  \node[th] at (1.7,2.375) {Language};
+  \node[th] at (5.9,2.375) {Ontological\\[-1pt]{\scriptsize\mdseries what exists}};
+  \node[th] at (10.3,2.375) {Epistemological\\[-1pt]{\scriptsize\mdseries what the agent believes}};
+  \node[tc] at (1.7,1.7) {Propositional logic};
+  \node[tc] at (5.9,1.7) {facts};
+  \node[tc] at (10.3,1.7) {true / false / unknown};
+  \node[tc] at (1.7,1.1) {First-order logic};
+  \node[tc] at (5.9,1.1) {facts, objects, relations};
+  \node[tc] at (10.3,1.1) {true / false / unknown};
+  \begin{scope}[visible on=<2->]
+  \node[tc,font=\footnotesize\bfseries] at (1.7,0.3) {Probability theory};
+  \node[tc] at (5.9,0.3) {facts \ {\color{success!60!black}(same as logic)}};
+  \node[tc,font=\footnotesize\bfseries] at (10.3,0.3) {degree of belief in $[0,1]$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[tc] at (1.7,-0.3) {Fuzzy logic};
+  \node[tc] at (5.9,-0.3) {facts with a degree of truth};
+  \node[tc] at (10.3,-0.3) {known interval value};
+  \end{scope}
+  % rules
+  \draw[primary!60,line width=1pt] (0,2.0) -- (12.6,2.0);
+  \foreach \y in {1.4,0.6,0.0} \draw[primary!20] (0,\y) -- (12.6,\y);
+  \draw[primary!35] (3.4,-0.6) -- (3.4,2.75);
+  \draw[primary!35] (8.2,-0.6) -- (8.2,2.75);
+  \draw[primary!55,line width=1pt,rounded corners=5pt] (0,-0.6) rectangle (12.6,2.75);
+  \node[font=\scriptsize,text=primary!50,anchor=north east] at (12.6,-0.65)
+    {after Russell \& Norvig (2021), Fig.~8.1};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\begin{block}<4->{Definition}
+\small
+\begin{cardlist}
+\item \textbf{Ontological}: what the world contains. \textbf{Epistemological}: what the agent may believe about it.
+\item Probability keeps logic's worlds. It changes only the belief: $\per$ is \emph{unknown} $\to$ $0.53$.
+\end{cardlist}
+\end{block}
+
+\note{%
+\only<1>{Every way of representing knowledge makes two commitments. The first is
+called ontological: what does the world contain? The second is called
+epistemological: what can the agent believe about a fact? Propositional
+logic says the world contains facts, and the agent believes each fact true,
+false, or unknown. First-order logic adds objects and relations to the
+world, but the agent's beliefs are the same three values.}%
+\only<2>{Now probability theory. Look at the ontological column: facts, the same
+as propositional logic. A person is in Room, or not. Probability does not
+change the world. It changes only the epistemological column: instead of
+three values, the agent holds a degree of belief, any number from zero to
+one.}%
+\only<3>{Fuzzy logic is different, and the difference matters. It changes the
+world: a fact itself can be partly true. We come back to it on the next
+slide.}%
+\only<4>{So the definition. The ontological commitment is what the world
+contains. The epistemological commitment is what the agent may believe about
+it. Probability keeps logic's worlds and changes only the belief. For the
+robot, the sentence person in Room was unknown. Now it is zero point five
+three. This is why probability is a knowledge representation: the same
+knowledge base, holding a richer kind of belief.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Uncertainty or Vagueness?}
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  pn/.style={draw=primary!35,fill=primary!3,thick,rounded corners=6pt,
+    minimum width=6.2cm,minimum height=3.7cm}]
+  % uncertainty
+  \node[pn,draw=success!55!black] at (0,0) {};
+  \node[font=\small\bfseries,text=success!45!black] at (0,1.55) {Uncertainty $\to$ probability};
+  \node[font=\footnotesize,text=primary] at (0,1.05) {``Is a person in Room?''};
+  \foreach \x/\y/\r in {-2.0/0.15/0.42,-1.45/0.25/0.40,-1.75/-0.33/0.42,-1.2/-0.28/0.36}
+    \filldraw[fill=primary!22,draw=white,thick] (\x,\y) circle (\r);
+  \node[font=\Large\bfseries,text=primary!75] at (-1.6,-0.05) {?};
+  \node[font=\footnotesize,text=primary!80,align=left,anchor=west] at (-0.6,-0.05)
+    {true or false;\\we do not know which};
+  \node[chipg,font=\footnotesize] at (0,-1.3) {$P(\per) = 0.53$};
+  % vagueness
+  \begin{scope}[visible on=<2->]
+  \node[pn,draw=warning!75!black] at (7.0,0) {};
+  \node[font=\small\bfseries,text=warning!60!black] at (7.0,1.55) {Vagueness $\to$ fuzzy logic};
+  \node[font=\footnotesize,text=primary] at (7.0,1.05) {``Is Riyadh hot at 45\,\textdegree C?''};
+  \begin{scope}[shift={(4.45,-1.25)}]
+    \draw[->,primary!60] (0,0) -- (5.3,0);
+    \draw[->,primary!60] (0,0) -- (0,1.9);
+    \node[font=\scriptsize,text=primary!70,anchor=east] at (0,1.6) {1};
+    \node[font=\scriptsize,text=primary!70,anchor=east] at (0,0) {0};
+    \draw[warning!80!black,line width=1.8pt] (0,0.02) -- (1.0,0.02) -- (5.0,1.6);
+    \foreach \t/\x in {30/1.0,45/4.0,{50\,\textdegree C}/5.0}
+      \node[font=\scriptsize,text=primary!70,anchor=north] at (\x,-0.02) {\t};
+    \draw[dashed,primary!50] (4.0,0) -- (4.0,1.2) -- (0,1.2);
+    \fill[warning!80!black] (4.0,1.2) circle (0.07);
+    \node[font=\scriptsize\bfseries,text=warning!60!black,anchor=south] at (1.9,1.22) {hot: 0.75};
+  \end{scope}
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\begin{block}<3->{Other answers AI tried}
+\small
+\begin{cardlist}
+\item Fuzzy logic (Zadeh, 1965): degree of \emph{truth}, not of belief.
+\item MYCIN's certainty factors match probability only under strong assumptions (Heckerman, 1986).
+\end{cardlist}
+\end{block}
+
+\note{%
+\only<1>{Two different things are often both called uncertain. The robot asks: is
+a person in Room? The answer is true or false. The person is there, or not.
+The robot just does not know which. That is uncertainty, and probability
+measures it: zero point five three.}%
+\only<2>{Now a different question: is Riyadh hot at forty five degrees? Here we
+know everything. The temperature is exactly forty five. Nothing is hidden.
+The problem is the word hot: it has no sharp edge. That is vagueness. Fuzzy
+logic, from Lotfi Zadeh in 1965, gives the sentence a degree of truth. In this
+curve, hot starts at thirty degrees and is fully true at fifty. Forty five
+is hot to degree zero point seven five. That is not a belief. It is a
+degree of truth.}%
+\only<3>{AI tried other ways to hold doubt. Fuzzy logic answers a different
+question, so it is not a rival of probability. MYCIN's certainty factors
+were a rival. In 1986, David Heckerman showed that they agree with
+probability only under strong independence assumptions that real rules
+break. Another proposal, Dempster-Shafer theory, holds an interval of belief.
+Probability became the main approach in AI because it has the axioms and a
+sound way to combine evidence. That is what the rest of this lecture uses.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Frequency or Belief?}
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  pn/.style={draw=primary!35,fill=primary!3,thick,rounded corners=6pt,
+    minimum width=6.2cm,minimum height=3.5cm}]
+  \node[pn,draw=secondary] at (0,0) {};
+  \node[font=\small\bfseries,text=secondary!85!black] at (0,1.45) {Frequency (objective)};
+  \node[font=\footnotesize,text=primary] at (0,0.95) {$P(\text{hold}) = 0.9$};
+  \foreach \i in {0,...,19}{
+    \pgfmathtruncatemacro{\cx}{mod(\i,10)}
+    \pgfmathtruncatemacro{\cy}{\i/10}
+    \ifnum\i<18 \fill[success!65!black] (-1.9+\cx*0.42,0.30-\cy*0.42) circle (0.13);
+    \else \fill[danger!75] (-1.9+\cx*0.42,0.30-\cy*0.42) circle (0.13); \fi}
+  \node[font=\footnotesize,text=primary!80] at (0,-0.75) {18 of 20 grasps hold};
+  \node[font=\footnotesize,text=primary!80] at (0,-1.25) {many repeats: $k/n$ settles};
+  \begin{scope}[visible on=<2->]
+  \node[pn,draw=warning!75!black] at (7.0,0) {};
+  \node[font=\small\bfseries,text=warning!60!black] at (7.0,1.45) {Belief (subjective)};
+  \node[font=\footnotesize,text=primary] at (7.0,0.95) {$P(\per) = 0.2$, \emph{in this fire}};
+  \foreach \x/\y/\r in {6.4/0.25/0.40,7.0/0.32/0.38,6.7/-0.22/0.42,7.35/-0.18/0.34}
+    \filldraw[fill=primary!22,draw=white,thick] (\x,\y) circle (\r);
+  \node[font=\Large\bfseries,text=primary!75] at (6.85,0.03) {?};
+  \node[font=\footnotesize,text=primary!80] at (7.0,-0.75) {this fire happens once};
+  \node[font=\footnotesize,text=primary!80] at (7.0,-1.25) {no long run to count};
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{block}<3->{Two readings, the same three axioms}
+\small
+\begin{cardlist}
+\item Both readings obey the same three axioms.
+\item An agent counts frequencies and uses them as beliefs (Lecture 10a).
+\end{cardlist}
+\end{block}
+
+\note{%
+\only<1>{What does a probability mean? There are two readings. The first is
+frequency, sometimes called objective probability. The grasp holds with
+probability zero point nine means: repeat the grasp many times, and nine in
+ten will hold. Here eighteen of twenty. With more repeats, the fraction k
+over n gets close to the true probability. Lecture 10a made this exact with
+the Law of Large Numbers.}%
+\only<2>{But now the robot asks: is a person in Room, in this fire? This fire
+happens once. There is no long run to count. Here a probability is a degree
+of belief, sometimes called subjective probability: how strongly this agent
+believes it, given what it knows. Bayes and Laplace used probability this
+way.}%
+\only<3>{Both readings obey the same three axioms of Lecture 10a. In practice
+an agent does both. It counts frequencies from past fires, and uses them as
+its belief about this fire. Next, we compare a logic knowledge base and a
+probability knowledge base on the same possible worlds.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Logic as the Special Case of Probability}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\begin{kbconsole}[Logic KB]
+\ktell\ heat\\
+\knote{worlds left: 4 of 8}\\
+\kask person?\\
+\kans{unknown} \knote{2 of the 4 have a person}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.48\textwidth}
+\uncover<2->{%
+\begin{kbconsole}[Probability KB]
+\ktell\ heat\\
+\knote{worlds left: 108, 72, 8, 152}\\
+\kask person?\\
+\kans{0.53} \knote{(108 + 72) / 340}
+\end{kbconsole}}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{columns}[c]
+\begin{column}{0.96\textwidth}
+\begin{block}<3->{Logic = probability with only 0 and 1}
+\small
+\begin{cardlist}
+\item $P = 1$: the KB entails it (true). \quad $P = 0$: false.
+\item Anything between: logic says \emph{unknown}; probability says \emph{how much}.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Let us put logic and probability side by side, as two knowledge bases.
+This is the knowledge base console of Lecture 07. The logic knowledge base is
+told: heat. Four of the eight worlds have heat, so four remain. Ask: is a
+person in Room? In two of the four remaining worlds there is a person, in
+two there is not. Logic must answer unknown.}%
+\only<2>{The probability knowledge base is told the same thing, and keeps the
+same four worlds, now with their weights: one hundred and eight, seventy
+two, eight, and one hundred and fifty two fires out of one thousand. Ask the
+same question. A person is in the first two: one hundred and eighty fires
+out of three hundred and forty. That is zero point five three, the
+probability of a person after the camera detects heat.}%
+\only<3>{So logic is a special case of probability. If a sentence has
+probability one, the knowledge base entails it: logic says true. If it has
+probability zero, logic says false. Anything in between, logic can only say
+unknown. Probability says how much. Same worlds, same knowledge base, a
+richer answer. That is the knowledge-representation answer to today's
+question.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+\vspace{0.12cm}
+\begin{block}{Three things}
+\small
+\begin{cardlist}
+\item Rules about the world need \textbf{endless exceptions}; logic can only say unknown.
+\item \textbf{Sense} gives certainty; \textbf{reason} from signs and \textbf{report} give a degree of belief.
+\item A \textbf{valid form} needs \textbf{true premises}; an \textbf{analogy} needs a \textbf{shared cause}.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Probability as a knowledge representation}
+\small Same worlds as logic; a richer belief. Logic is the special case $P \in \{0, 1\}$.
+\end{exampleblock}
+
+\vspace{0.06cm}
+\begin{alertblock}{Next: Lecture 11, Bayesian networks}
+\small Logic for the structure, probability for the doubt.
+\end{alertblock}
+
+\note{%
+Three things should stay with you. First, rules about the real world need
+endless exceptions, and logic can only answer unknown. Second, Ibn
+Taymiyya's three ways: only sense gives certainty; reasoning from signs, and
+reports from others, give a degree of belief. Third, a valid form of
+argument is only as good as its premises, and an analogy is only as strong
+as the cause the two cases share. Probability keeps logic's worlds and gives
+the agent a richer belief; logic is the special case where every belief is
+zero or one. Next lecture builds the structure: a Bayesian network, logic
+for the structure of the world and probability for the doubt.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 11} --- Bayesian networks.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~13.1--13.2\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

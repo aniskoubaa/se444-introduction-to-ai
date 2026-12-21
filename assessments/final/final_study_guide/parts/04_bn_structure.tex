@@ -1,0 +1,118 @@
+% ================================================================ CHAPTER 4: BN STRUCTURE AND D-SEPARATION
+\section{Bayesian networks: structure and d-separation}\label{sec:bn}
+\textit{Lectures L11a, second half (factorisation) and L11b (independence and d-separation).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item A \textbf{Bayesian network} has a \textbf{graph} (one node per variable, arrows from parent to child, no directed cycle) and \textbf{one table per node}, $P(X\cond\mathrm{Parents}(X))$.
+\item \textbf{Joint of one world}: read one number from each table and multiply,
+$P(x_1,\ldots,x_n)=\prod_i P\big(x_i\cond\mathrm{Parents}(X_i)\big)$.
+\item \textbf{Size}: a true/false node with $k$ true/false parents needs $2^k$ independent numbers (one per row, since $P(\neg x)=1-P(x)$). The full joint of $n$ true/false variables needs $2^n-1$.
+\item \textbf{Local Markov property}: given its parents, a node is independent of its other non-descendants.
+\item \textbf{Three connections} $A-M-B$ on a path:
+\textbf{chain} $A\to M\to B$ and \textbf{fork} $A\leftarrow M\to B$ are \emph{open} when $M$ is not observed and \emph{blocked} when $M$ is observed.
+\textbf{Collider} $A\to M\leftarrow B$ is the opposite: \emph{blocked} when neither $M$ nor any descendant of $M$ is observed, \emph{open} when $M$ or a descendant is observed.
+\item \textbf{d-separation test}: list every path between $X$ and $Y$; on each path, check every middle node; one blocked middle node blocks the path. $X$ and $Y$ are d-separated given $E$ when \emph{every} path is blocked. Then $X\ci Y\cond E$ for any numbers in the tables.
+\item \textbf{Explaining away}: two causes share an observed effect. In the usual case, where each cause makes the effect more likely, learning that one cause is present makes the other \emph{less} likely, and learning that it is absent makes the other \emph{more} likely. The tables decide how large the change is; with unusual tables, they can even change its direction.
+\end{itemize}
+\end{keybox}
+
+\FigConnections
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Treating a collider like a chain: observing the collider (or its descendant) \emph{opens} the path.
+\item Stopping after the first path. ``d-separated'' needs \emph{every} path blocked; ``not d-separated'' needs only one open path.
+\item Counting $2^{k+1}$ numbers for a node with $k$ parents. The value for $\neg x$ is not a new number.
+\item Reading ``not d-separated'' as ``certainly dependent''. It means \emph{can} be dependent; the tables decide how much.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: late for the 8\,am class}
+\begin{minipage}[t]{0.56\linewidth}
+A student in Riyadh models a bad morning with six true/false variables:
+\begin{itemize}[itemsep=0pt]
+\item $R$: it rains. \quad $W$: the roads are wet.
+\item $T$: there is a traffic jam.
+\item $O$: the student oversleeps.
+\item $L$: the student is late for class.
+\item $Y$: the student is tired in class.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.4\linewidth}\vspace{-2mm}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 9mm]
+\node[bn] (R) {$R$};
+\node[bn,below left=of R] (W) {$W$};
+\node[bn,below right=of R] (T) {$T$};
+\node[bn,right=18mm of R] (O) {$O$};
+\node[bn,below right=of T] (L) {$L$};
+\node[bn,right=of O,yshift=-9mm] (Y) {$Y$};
+\draw[bnarr] (R)--(W); \draw[bnarr] (R)--(T); \draw[bnarr] (T)--(L); \draw[bnarr] (O)--(L); \draw[bnarr] (O)--(Y);
+\end{tikzpicture}
+\end{center}
+\end{minipage}
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+$P(r)=0.3$ & $P(t\cond r)=0.8$, \ $P(t\cond\neg r)=0.2$ & $P(l\cond t,o)=0.9$, \ $P(l\cond t,\neg o)=0.5$\\
+$P(o)=0.1$ & $P(w\cond r)=0.9$, \ $P(w\cond\neg r)=0.1$ & $P(l\cond\neg t,o)=0.7$, \ $P(l\cond\neg t,\neg o)=0.05$\\
+ & $P(y\cond o)=0.6$, \ $P(y\cond\neg o)=0.2$ & \\
+\end{tabular}
+\end{center}
+\textbf{Questions.} (a) How many numbers does the network need, and the full joint? (b) Compute $P(r,w,t,\neg o,l,\neg y)$. (c) Decide d-separation for six pairs. (d) Use the local Markov property for $L$.
+
+\begin{worked}
+\Step{(a) Count per node.} Roots $R$ and $O$: 1 each. One parent ($W$, $T$, $Y$): 2 each. Two parents ($L$): 4. Total $1+1+2+2+2+4=$ \Result{12}. Full joint: $2^6-1=$ \Result{63}.
+
+\Step{(b) One number per node, then multiply.}
+$P(r)\,P(w\cond r)\,P(t\cond r)\,P(\neg o)\,P(l\cond t,\neg o)\,P(\neg y\cond\neg o)=0.3\times0.9\times0.8\times0.9\times0.5\times0.8=$ \Result{0.07776}.
+\Key{Check:} $P(\neg o)=1-0.1$ and $P(\neg y\cond\neg o)=1-0.2$. Each factor uses the value of its own node and of its parents in this world.
+
+\Step{(c) Paths, middle nodes, verdict.}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{30mm}>{\raggedright\arraybackslash}X p{20mm}@{}}\toprule
+Pair and evidence & Path and middle nodes & d-separated?\\\midrule
+$W$, $L$ given $\{\}$ & $W\leftarrow R\to T\to L$: fork at $R$ open, chain at $T$ open & \Result{no}\\
+$W$, $L$ given $\{T\}$ & same path: chain at $T$ observed, blocked & \Result{yes}\\
+$T$, $O$ given $\{\}$ & $T\to L\leftarrow O$: collider at $L$, not observed, blocked & \Result{yes}\\
+$T$, $O$ given $\{L\}$ & collider at $L$ observed: open & \Result{no}\\
+$W$, $Y$ given $\{L\}$ & $W\leftarrow R\to T\to L\leftarrow O\to Y$: $R$ open, $T$ open, $L$ open (observed collider), $O$ open & \Result{no}\\
+$W$, $Y$ given $\{L,R\}$ & same path: fork at $R$ observed, blocked & \Result{yes}\\\bottomrule
+\end{tabularx}
+\end{center}
+\Key{Check:} each pair has only one path here, so one blocked node decides. In a graph with a second path, test that path too.
+
+\FigDsep
+
+\Step{(d) Local Markov.} The parents of $L$ are $T$ and $O$. Its non-descendants are $R$, $W$, $Y$ (it has no descendants). So $L\ci\{R,W,Y\}\cond\{T,O\}$. Once you know the traffic and the alarm clock, rain and wet roads add nothing about being late.
+\end{worked}
+
+\begin{turnbox}
+\Turn{4.1: the late delivery.}
+A small factory in Jubail uses this network.
+\begin{center}
+\begin{tikzpicture}[node distance=4mm and 11mm]
+\node[bn] (P) {$P$}; \node[bn,right=of P] (Q) {$Q$}; \node[bn,right=of Q] (S) {$S$};
+\node[bn,above right=of S] (R) {$R$}; \node[bn,right=of S] (Tn) {$T$}; \node[bn,right=of Tn] (U) {$U$};
+\draw[bnarr] (P)--(Q); \draw[bnarr] (Q)--(S); \draw[bnarr] (R)--(S); \draw[bnarr] (S)--(Tn); \draw[bnarr] (Tn)--(U);
+\end{tikzpicture}
+\end{center}
+$P$: power cut. $Q$: the machine stops. $R$: the supplier is late. $S$: the order is late. $T$: the customer complains. $U$: a bad online review.
+\begin{enumerate}[label=(\alph*)]
+\item How many independent numbers does the network need? How many does the full joint need?
+\item Decide d-separation, and name the node that blocks or opens the path:\\
+(i) $P$ and $R$ given $\{\}$. \ (ii) $P$ and $R$ given $\{U\}$. \ (iii) $P$ and $R$ given $\{U,Q\}$. \ (iv) $Q$ and $T$ given $\{S\}$. \ (v) $P$ and $U$ given $\{\}$.
+\item In words: why does reading a bad review make ``power cut'' and ``late supplier'' dependent?
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{4.2: explaining away without numbers.}
+A phone can die ($D$) because the battery was low ($B$) or because it was left in the hot car ($H$): $B\to D\leftarrow H$. $B$ and $H$ are independent, and each one makes a dead phone more likely.
+(a) Your phone is dead. Then you learn that the battery was low. Does the belief in $H$ go up, go down, or stay? Why?
+(b) The phone is dead and you learn that the battery was full. What happens to the belief in $H$?
+(c) Before you know anything about $D$, does learning $B$ change the belief in $H$? Name the rule.
+\end{turnbox}
+\newpage

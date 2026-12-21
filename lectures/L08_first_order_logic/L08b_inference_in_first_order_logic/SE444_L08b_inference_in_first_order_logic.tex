@@ -1,0 +1,2391 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 08b: Inference in First-Order Logic -- Unification, Chaining and Resolution
+%
+% Teaching story (each step is forced by the failure of the one before):
+%   L08a gave the language; the domain has no fixed size, so model checking
+%   is gone.
+%   -> idea 1: substitute every constant and fall back on L07c
+%      (propositionalization, UNA + DCA); it makes n^k copies and, with
+%      functions, infinitely many (Part 1)
+%   -> idea 2: find the ONE useful substitution from the facts: unification,
+%      MGU, generalized modus ponens, forward and backward chaining;
+%      semi-decidable (Part 2)
+%   -> GMP needs definite clauses; the L07c forecast, lifted, is stuck
+%      -> CNF with Skolem functions, resolution with unification, a witness
+%      (Part 3)
+% Spine example: the L08a airport world W and its KB:
+%   facts Departs(F1,RUH), Departs(F2,JED), Departs(F3,RUH), Storm(RUH);
+%   rules Storm(a) => LowVis(a); Departs(f,a) & LowVis(a) => Delayed(f).
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 9.
+%
+% Split from the combined L08 deck on 2026-10-24 (instructor: "yes do",
+% after agreeing the deck is two lectures). The combined source is archived
+% in ../tmp/combined_2026-10-24/. Every truth value, count, unifier and
+% derivation on a slide was checked by script on 2026-10-24 (see docs/).
+% Legacy source: legacy/L08_first_order_logic/text.md (47 slides, 2025).
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+
+\title[Inference in First-Order Logic]{Inference in First-Order Logic}
+\subtitle{Unification, Chaining and Resolution}
+
+% ---------------------------------------------------------------------
+% Local helpers (same names and colours as L07b and L07c).
+\newcommand{\tT}{{\color{success!75!black}\textbf{T}}}
+\newcommand{\tF}{{\color{danger}\textbf{F}}}
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+% Predicate and constant names, upright so they read as names.
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\cF}[1]{\mathrm{F#1}}
+\newcommand{\RUH}{\mathrm{RUH}}
+\newcommand{\JED}{\mathrm{JED}}
+\newcommand{\Dep}{\p{Departs}}
+\newcommand{\Del}{\p{Delayed}}
+\newcommand{\Low}{\p{LowVis}}
+\newcommand{\Sto}{\p{Storm}}
+\newcommand{\Rai}{\p{Rain}}
+\newcommand{\Nxt}{\p{Next}}
+\newcommand{\Fl}{\p{Flight}}
+\newcommand{\Ap}{\p{Airport}}
+\newcommand{\sub}[1]{\{#1\}}
+% The L07c spine symbols, for the callbacks.
+\newcommand{\sS}{\ensuremath{S}}
+\newcommand{\sV}{\ensuremath{V}}
+\newcommand{\sD}{\ensuremath{D}}
+
+% Flowchart styles (same visual grammar as L05, L06, L07b, L07c).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  ffail/.style={fbase,rounded rectangle,fill=danger!12},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% Colour means what the block colours mean: indigo concept, green proved or
+% true, amber uncertain or added, red refuted or false.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  flabi/.style={font=\tiny\bfseries,text=primary!65},
+  hot/.style={draw=warning!85!black,line width=1.6pt,rounded corners=3pt,
+    inner sep=1.5pt},
+  % a numbered step badge: every proof slide counts its steps the same way
+  stp/.style={circle,fill=secondary,text=white,font=\tiny\bfseries,
+    inner sep=0pt,minimum size=0.36cm},
+}
+% Proof slides: a variable is red (an empty slot), a constant stays black.
+\newcommand{\vv}[1]{\textcolor{danger!80!black}{#1}}
+\newcommand{\stepb}[1]{\tikz[baseline=-0.6ex]\node[stp]{#1};}
+\newcommand{\varkey}{{\tiny\color{primary!65}\textcolor{danger!80!black}{\textbf{red}}
+  = a variable, replaced by a term \quad black = a constant, a name\par}}
+\newcommand{\drumat}[2]{%
+  \begin{scope}[shift={#1}]
+    \fill[secondary!16] (-0.92,-0.72) rectangle (0.92,0.52);
+    \draw[secondary!65,thick] (-0.92,-0.72) -- (-0.92,0.52);
+    \draw[secondary!65,thick] (0.92,-0.72) -- (0.92,0.52);
+    \fill[secondary!30] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (-0.92,-0.72) arc (180:360:0.92 and 0.24);
+    \node[font=\scriptsize\bfseries,text=primary] at (0,-0.12) {#2};
+  \end{scope}}
+
+% ---- The airport world W, drawn the same way on every slide -------------
+% \airworld[scale]{extra}: flights are rectangles (amber = Delayed),
+% airports are circles, a solid arrow is Departs, the dashed arrow is Next.
+% Node names F1 F2 F3 RUH JED are available to the extra drawings.
+\tikzset{
+  wfl/.style={chip,font=\scriptsize\bfseries,minimum width=1.05cm,
+    minimum height=0.52cm},
+  wfld/.style={wfl,chipy},
+  wap/.style={circle,draw=secondary!70,fill=secondary!14,thick,
+    font=\scriptsize\bfseries,text=primary,minimum size=0.98cm,inner sep=0pt},
+  wdep/.style={->,>=Stealth,thick,primary!70},
+  wrl/.style={font=\tiny,text=primary!60,fill=white,inner sep=0.8pt},
+}
+% \airbody: the drawing only, for use inside any tikzpicture.
+\newcommand{\airbody}{%
+  \node[wfld] (F1) at (0,1.75) {\faPlane\ F1};
+  \node[wfld] (F3) at (1.85,1.75) {\faPlane\ F3};
+  \node[wfl]  (F2) at (3.85,1.75) {\faPlane\ F2};
+  \node[wap] (RUH) at (0.92,0) {RUH};
+  \node[wap] (JED) at (3.85,0) {JED};
+  \draw[wdep] (F1) -- node[wrl] {Departs} (RUH);
+  \draw[wdep] (F3) -- node[wrl] {Departs} (RUH);
+  \draw[wdep] (F2) -- node[wrl] {Departs} (JED);
+  \draw[->,>=Stealth,thick,dashed,secondary] (F1) -- node[above,
+    font=\tiny\bfseries,text=secondary] {Next} (F3);
+  \node[font=\normalsize,text=warning!70!black] (wind) at (-0.35,0.05) {\faWind};
+  \node[font=\tiny\bfseries,text=warning!55!black,align=center,anchor=north]
+    at (0.92,-0.52) {Storm, LowVis};}
+% \airworld[scale]{extra}: the world as its own picture.
+\newcommand{\airworld}[2][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \airbody
+  #2
+\end{tikzpicture}}
+% The legend that goes under a full-size world.
+\newcommand{\worldlegend}{%
+\begin{tikzpicture}[every node/.style={font=\tiny,text=primary!70,anchor=west}]
+  \node[chipy,minimum width=0.30cm,minimum height=0.22cm,inner sep=0pt] at (0,0) {};
+  \node at (0.20,0) {Delayed};
+  \node at (1.25,0) {\faPlane\ flight};
+  \node[circle,draw=secondary!70,fill=secondary!14,inner sep=2pt] at (2.30,0) {};
+  \node at (2.45,0) {airport};
+  \node[text=warning!70!black] at (3.35,0) {\faWind};
+  \node at (3.62,0) {storm};
+\end{tikzpicture}}
+
+% ---- The knowledge-base console (same notation as L07a) -----------------
+\definecolor{kbtellc}{RGB}{86,156,214}
+\definecolor{kbaskc}{RGB}{255,189,46}
+\definecolor{kbinfc}{RGB}{80,220,150}
+\newcommand{\kbtell}{{\color{kbtellc}\bfseries TELL}}
+\newcommand{\kbask}{{\color{kbaskc}\bfseries ASK}}
+\newcommand{\kbinf}{{\color{kbinfc}\bfseries INFERRED}}
+\newcommand{\kbold}[1]{{\color{termfg!62!black}#1}}
+\newcommand{\kbnote}[1]{{\color{termcom}// #1}}
+\newtcolorbox{kbconsole}[1][]{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.5pt, arc=6pt, outer arc=6pt,
+  left=6pt, right=6pt, top=3.5pt, bottom=3.5pt,
+  title={\termdots\hfill{\scriptsize Knowledge Base}},
+  colbacktitle=termbar, coltitle=termfg, toptitle=2.5pt, bottomtitle=2.5pt,
+  lefttitle=8pt, titlerule=0pt,
+  fontupper=\ttfamily\scriptsize\color{termfg},
+  before skip=1pt, after skip=3pt, #1}
+
+% ---- The KB strip: the starting knowledge base, on every reasoning slide --
+% One slim console line under the title. Each item is \kbh (used on this
+% slide: amber, bold) or \kbn (not used: grey); \kbx hides an item.
+\newcommand{\kbh}[1]{{\color{kbaskc}\bfseries #1}}
+\newcommand{\kbn}[1]{{\color{termfg!62!black}#1}}
+\newcommand{\kbx}[1]{}
+\newtcolorbox{kbstripbox}{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.4pt, arc=3pt, left=5pt, right=5pt, top=1.5pt, bottom=1.5pt,
+  fontupper=\ttfamily\scriptsize\color{termfg}, before skip=0pt, after skip=2pt}
+\newcommand{\kblab}[1]{{\color{kbtellc}\bfseries #1}}
+% \airkb{D1}{D2}{D3}{Storm}{R1}{R2}{LowVis-inferred}: each argument is h, n or x.
+\newcommand{\airkb}[7]{%
+\begin{kbstripbox}
+\kblab{facts}~\csname kb#1\endcsname{Departs(F1,RUH)}~~%
+\csname kb#2\endcsname{Departs(F2,JED)}~~%
+\csname kb#3\endcsname{Departs(F3,RUH)}~~%
+\csname kb#4\endcsname{Storm(RUH)}%
+\ifx x#7\else~~{\color{kbinfc}+}\csname kb#7\endcsname{LowVis(RUH)}%
+{\color{termcom}~//by R1}\fi\\
+\kblab{rules}~\csname kb#5\endcsname{R1: Storm(a) $\Rightarrow$ LowVis(a)}~~~~%
+\csname kb#6\endcsname{R2: Departs(f,a) $\land$ LowVis(a) $\Rightarrow$ Delayed(f)}
+\end{kbstripbox}}
+% \forecastkb{or-fact}{storm rule}{rain rule}: the lifted forecast of L07c.
+\newcommand{\forecastkb}[3]{%
+\begin{kbstripbox}
+\kblab{KB}~~\csname kb#1\endcsname{Storm(RUH) $\lor$ Rain(RUH)}~~~~%
+\csname kb#2\endcsname{Storm(a) $\Rightarrow$ LowVis(a)}~~~~%
+\csname kb#3\endcsname{Rain(a) $\Rightarrow$ LowVis(a)}
+\end{kbstripbox}}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 08b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~9}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.35cm}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+  \draw[secondary!45,line width=2pt] (0,3.90) -- (0,0);
+  \foreach \y/\n/\t/\b in {
+    3.90/1/{Back to propositional logic}/{Substitute every constant: it works, at a cost.},
+    2.60/2/{Unification and lifted inference}/{Generalized modus ponens, forward and backward chaining.},
+    1.30/3/{Resolution in first-order logic}/{CNF, Skolem functions, refutation, and a witness.},
+    0.00/4/{Practice}/{Unify, chain and resolve on a new knowledge base.}}{
+    \node[badge] at (0,\y) {\n};
+    \node[ttl] at (0.50,\y) {\t};
+    \node[bdy] at (0.50,{\y-0.46}) {\b};}
+\end{tikzpicture}
+
+\note{%
+Lecture 08a gave us a language with objects, relations and quantifiers.
+This lecture is about reasoning in that language, in three parts. Part 1
+tries the simplest idea: go back to propositional logic by substituting every
+constant. It works, and we will measure its cost. Part 2 finds a better way,
+unification, which lets the inference rules work directly with variables, and
+uses it in generalized modus ponens and forward chaining. Part 3 brings
+resolution from Lecture 07c into first-order logic, for the knowledge bases
+where modus ponens has no fact to start from. Part 4 practises all three on a new knowledge base.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Explain} why model checking fails here.
+\item \textbf{Apply} a substitution, and propositionalize a KB.
+\item \textbf{Unify} two atoms, or show that they do not unify.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Run} generalized modus ponens and forward chaining.
+\item \textbf{Convert} to CNF with a Skolem function.
+\item \textbf{Explain} semi-decidability.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a few rules and facts in first-order logic.
+\begin{cardlist}
+\item \textbf{Convert} them to clauses.
+\item \textbf{Prove} a query by resolution, with the substitution of every
+      step.
+\item \textbf{Read} the answer from the substitution: \emph{which} flight.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+These are the six skills of this lecture. You can explain why we can no
+longer check every model. You can apply a substitution, and turn a
+first-order knowledge base back into propositional logic. You can unify two
+atoms, or show that they cannot be unified. Then you can run generalized
+modus ponens and forward chaining, convert a sentence to conjunctive normal
+form with a Skolem function, and explain what semi-decidable means. The green
+card is the examination question. You convert a few rules to clauses, you
+prove a query by resolution, writing the substitution of every step, and you
+read the answer from the substitution. The answer is not only yes. It tells
+you which flight.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Reminder: the Airport World}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\airworld[1.40]{}
+\vspace{0.10cm}
+\worldlegend
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{From Lecture 08a}
+\small
+\begin{cardlist}
+\item \textbf{Model} = a domain + an interpretation.
+\item Here: 5 objects; relations drawn as arrows and colours.
+\end{cardlist}
+\end{block}
+
+
+\vspace{0.04cm}
+\begin{exampleblock}{Today's question}
+\small
+\begin{cardlist}
+\item Which flights are delayed?
+\item \textbf{How} does the agent find out?
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us start from where Lecture 08a stopped. This is the airport world. Three
+flights and two airports, Riyadh and Jeddah. The arrows show which flight
+departs from which airport, the wind marks the sandstorm at Riyadh, and the
+amber flights are delayed. Remember the two parts of a model: the domain, the
+five objects, and the interpretation, what every symbol refers to. Today the agent does not see the amber colour. It knows the
+departures, the storm, and two rules. Its question is: which flights are
+delayed? This lecture is about how it finds the answer.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Back to Propositional Logic}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% Interpretations of the predicates alone (4 unary + 1 binary) on n
+% objects: 2^(4n + n^2). Checked in the 2026-10-24 check script.
+\begin{frame}{Can We Still Check Every Model?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[x=1.05cm,y=0.255cm,
+  bar/.style={fill=secondary!55,draw=secondary},
+  vl/.style={font=\tiny\bfseries,text=primary,anchor=south}]
+  \foreach \y/\l in {0/1,4/10^{4},8/10^{8},12/10^{12}}{
+    \draw[primary!15] (0,\y) -- (5.6,\y);
+    \node[font=\tiny,text=primary!70,anchor=east] at (0,\y) {$\l$};}
+  \draw[primary!50] (0,0) -- (5.6,0);
+  \draw[primary!50] (0,0) -- (0,15.5);
+  \foreach \x/\h/\n/\v in {0.7/1.51/1/32, 1.7/3.61/2/4\,096,
+                          2.7/6.32/3/2.1\ \text{million}, 3.7/13.55/5/3.5{\times}10^{13}}{
+    \draw[bar] (\x-0.3,0) rectangle (\x+0.3,\h);
+    \node[vl] at (\x,\h) {$\v$};
+    \node[font=\tiny,text=primary!70,anchor=north] at (\x,0) {\n};}
+  \draw[->,>=Stealth,very thick,danger] (4.75,1.5) -- (4.75,15.2);
+  \node[font=\tiny\bfseries,text=danger!80!black,anchor=north] at (4.75,0)
+    {no limit};
+  \node[flabi,anchor=north] at (2.6,-1.6) {objects in the domain};
+  \node[flabi,anchor=south,rotate=90] at (-0.75,7.5) {models (log scale)};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{No fixed list of worlds}
+\small
+\begin{cardlist}
+\item A domain can hold \textbf{any} number of objects.
+\item Even infinitely many: the number of models has no limit.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{block}{Inference instead of model checking}
+\small
+\begin{cardlist}
+\item Lecture 07b: check every model.
+\item Here: \textbf{impossible}.
+\item So we must \textbf{derive} the answer.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+{\scriptsize\color{primary!70} Counted for our five predicates only:
+$2^{4n + n^2}$ models with $n$ objects.\par}
+\end{column}
+\end{columns}
+
+\note{%
+In Lecture 07b we answered every question by checking every model. Can we
+still do that? Let us count. Take only our five predicates, and a domain of
+one object. There are thirty-two models. With two objects, about four
+thousand. With three objects, two million. With five objects, thirty-five
+thousand billion. And nothing in the language fixes the number of objects.
+A domain may hold a thousand objects, or infinitely many, so the list of
+models never ends. This is the main practical change from propositional
+logic. Model checking is no longer possible, and we must derive the answer
+with inference.
+The rest of the lecture is about how. The first idea, in this part, is to go
+back to the propositional logic we already know.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{The Airport Knowledge Base}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{kbconsole}
+\kbnote{facts: what the operations centre sees}\\[1pt]%
+\kbtell~~Departs(F1,RUH)\\
+\kbtell~~Departs(F2,JED)\\
+\kbtell~~Departs(F3,RUH)\\
+\kbtell~~Storm(RUH)\\[2pt]%
+\kbnote{rules: every variable is read with $\forall$}\\[1pt]%
+\kbtell~~Storm(a) $\Rightarrow$ LowVis(a)\\
+\kbtell~~Departs(f,a) $\land$ LowVis(a) $\Rightarrow$ Delayed(f)\\[2pt]%
+\kbnote{questions}\\[1pt]%
+\kbask~~~Delayed(F3)?~~~~~\kbnote{yes or no}\\
+\kbask~~~$\exists$x Delayed(x)?~~\kbnote{which x?}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Facts and rules}
+\small
+\begin{cardlist}
+\item \textbf{Fact}: no variable.
+\item \textbf{Rule}: every variable is read with $\forall$.
+\item The two rules of Lecture 07c, lifted.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{The answer names objects}
+\small
+\begin{cardlist}
+\item Question: which flight is delayed?
+\item Answer: it \textbf{names objects}: $x = \cF{1}$, $x = \cF{3}$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the knowledge base we will reason with, written in the black panel
+from Lecture 07a. Four facts: three departures and a storm at Riyadh. A fact
+has no variable. Then two rules. They are the two rules of the airport in
+Lecture 07c, storm gives low visibility, and low visibility gives a delay,
+but now lifted to every airport and every flight. By convention, every
+variable in a rule is read with for all. Then two questions. Is flight three
+delayed? That is a yes or no question, as before. The second question is new:
+is there a delayed flight, and which one? The answer is not just yes. It
+names objects: x is flight one, x is flight three. The next slide gives this
+kind of answer its name.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Substitution}
+\vspace{-0.10cm}
+\airkb{h}{n}{n}{n}{n}{h}{x}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.969,every node/.style={transform shape},
+  vb/.style={text=danger!80!black},
+  cg/.style={text=success!45!black}]
+  \node[chip,font=\small] (r) at (0,2.2)
+    {$\Dep(\textcolor{danger!80!black}{f},\textcolor{danger!80!black}{a})
+     \land \Low(\textcolor{danger!80!black}{a}) \limplies
+     \Del(\textcolor{danger!80!black}{f})$};
+  \node[chipy,font=\small] (th) at (0,0.95)
+    {$\theta = \{\textcolor{danger!80!black}{f}/\textcolor{success!45!black}{\cF{1}},\
+      \textcolor{danger!80!black}{a}/\textcolor{success!45!black}{\RUH}\}$};
+  \node[chipg,font=\small] (g) at (0,-0.35)
+    {$\Dep(\textcolor{success!45!black}{\cF{1}},\textcolor{success!45!black}{\RUH})
+     \land \Low(\textcolor{success!45!black}{\RUH}) \limplies
+     \Del(\textcolor{success!45!black}{\cF{1}})$};
+  \draw[farr] (r) -- (th);
+  \draw[farr] (th) -- node[flab,right=3pt,align=left] {replace every variable:\\$\textsc{Subst}(\theta, \cdot)$} (g);
+  \node[flabi,anchor=south] at (0,2.62) {a sentence with variables, in red};
+  \node[flabi,anchor=north] at (0,-0.78) {a \textbf{ground} sentence: no variable left};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Definition: substitution}
+\small
+\begin{cardlist}
+\item A set of bindings: $\theta = \{x/t, \dots\}$.
+\item $x/t$: replace variable $x$ by term $t$.
+\item $\textsc{Subst}(\theta, \alpha)$ = sentence $\alpha$ after every replacement.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}{An answer is a substitution}
+\small
+\begin{cardlist}
+\item Question: $\exists x\ \Del(x)$?
+\item Answers: $\{x/\cF{1}\}$ and $\{x/\cF{3}\}$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+A substitution is a list of bindings. Each binding says: replace this
+variable by this term. We write it with a slash: f slash F one means replace
+f by F one. Look at the figure. At the top is the delay rule, with its
+variables in red. In the middle is a substitution theta: f becomes F one, and
+a becomes RUH. Apply it, and at the bottom we get the delay rule for flight
+one only, with no variable left. A sentence with no variable is called
+ground. We write Subst of theta and alpha for the result. And now we can name
+the answer from the previous slide. The answer to which flight is delayed is
+a substitution: x slash F one, and x slash F three.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% 5 constants: rule 1 -> 5 copies (RUH useful), rule 2 -> 25 copies
+% ((F1,RUH), (F3,RUH) useful). Checked in the 2026-10-24 check script.
+\begin{frame}{Universal Instantiation}
+\vspace{-0.10cm}
+\airkb{n}{n}{n}{n}{h}{h}{x}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape},
+  gc/.style={draw=primary!30,fill=primary!5,minimum size=0.56cm,inner sep=0pt},
+  gu/.style={gc,draw=success!65!black,fill=success!30,thick},
+  hd/.style={font=\tiny\bfseries,text=primary!75}]
+  \node[font=\tiny,anchor=south] at (1.68,3.55) {$\Dep(\vv{f},\vv{a}) \land \Low(\vv{a}) \limplies \Del(\vv{f})$};
+  \node[flabi,anchor=south] at (1.68,3.18) {the delay rule: one copy per choice of $(\vv{f}, \vv{a})$};
+  \foreach \n [count=\i from 0] in {F1,F2,F3,RUH,JED}{
+    \node[hd] at (0.56*\i+0.56,2.90) {\n};
+    \node[hd,anchor=east] at (0.20,2.35-0.56*\i) {\n};}
+  \node[hd,anchor=east] at (0.20,2.95) {$\vv{f}{\downarrow}\ \vv{a}{\rightarrow}$};
+  \foreach \r in {0,...,4}{\foreach \c in {0,...,4}{
+    \node[gc] (g\r\c) at (0.56*\c+0.56,2.35-0.56*\r) {};}}
+  \node[gu] at (g03) {}; \node[gu] at (g23) {};
+  \node[gc,draw=danger!70,fill=danger!15,thick] (bad) at (g30) {};
+  \node[chipr,font=\tiny,anchor=north west,align=left] (bl) at (-0.90,-0.40)
+    {$\Dep(\RUH,\cF{1}) \land \Low(\cF{1}) \limplies \Del(\RUH)$\\legal, and
+    useless};
+  \draw[->,>=Stealth,danger!70] (bl.north) ++(-0.6,0) -- (bad.south west);
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=west,align=left]
+    at (3.40,1.80) {green: the\\2 useful copies,\\e.g.\ $\vv{f}{=}\cF{1}$,\\$\vv{a}{=}\RUH$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Definition: instantiation}
+\small
+\begin{cardlist}
+\item $\forall x\ \alpha$ \ $\to$ \ $\textsc{Subst}(\{x/g\}, \alpha)$, for \textbf{any} ground term $g$.
+\item $\exists x\ \alpha$ \ $\to$ \ $\alpha$ with a \textbf{new} constant: $\Dep(C_1,\JED)$.
+\end{cardlist}
+\end{block}
+\begin{alertblock}{Copies of the two rules}
+\small
+\begin{cardlist}
+\item Storm rule: 5 copies. Delay rule: 25.
+\item Useful: $1 + 2$ = \textbf{3 of 30}.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The first idea is simple. A rule with for all holds for every object, so we
+may write a copy of it for any object we can name. This is called universal
+instantiation. Our delay rule has two variables, f and a, and we have five
+constants, so we can make five times five, twenty-five copies. The grid shows
+them, one square per pair. Only two are useful, in green: flight one at
+Riyadh, and flight three at Riyadh. Most copies are harmless and useless. The
+red one, for example, asks whether Riyadh airport departs from flight one. It
+is legal, but its left side is never true, so it never derives a fact. For there exists we do something
+different: we invent one new constant, a name that appears nowhere else, for
+the object that must exist. Count the cost in the red card: three useful
+copies out of thirty.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Propositionalization}
+\vspace{-0.10cm}
+\airkb{h}{h}{h}{h}{h}{h}{x}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.94,every node/.style={transform shape},
+  node distance=0.38cm,
+  st/.style={chip,font=\scriptsize,text width=4.1cm,minimum height=0.62cm}]
+  \node[st] (a) {\textbf{First-order KB}\\4 facts, 2 rules with variables};
+  \node[st,chipy,below=of a] (b) {\textbf{Instantiate}: every variable,\\every constant};
+  \node[st,below=of b] (c) {\textbf{Ground KB}: 4 facts, 30 rules};
+  \node[st,chipy,below=of c] (d) {\textbf{One ground atom = one symbol}\\
+    $\Dep(\cF{1},\RUH)$ becomes $P_{1,\RUH}$};
+  \node[st,chipg,below=of d] (e) {\textbf{Lecture 07c}: resolution\\or modus
+    ponens, unchanged};
+  \draw[farr] (a) -- (b); \draw[farr] (b) -- (c); \draw[farr] (c) -- (d);
+  \draw[farr] (d) -- (e);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Two assumptions}
+\small
+\begin{cardlist}
+\item \textbf{Unique names}: $\cF{1}$ and $\cF{3}$ are two \textbf{different} flights.
+\item \textbf{Domain closure}: every object has a \textbf{name}; no hidden fourth flight.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}{With both assumptions}
+\small
+\begin{cardlist}
+\item Then the ground KB says \textbf{exactly} what the first-order KB says.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Put the pieces together and we get a complete method, called
+propositionalization. Follow the chain. Start with the first-order knowledge
+base. Instantiate every variable with every constant. We get a ground
+knowledge base: four facts and thirty rules. Each ground atom, such as
+Departs F one RUH, has no variable, so we can treat it as one propositional
+symbol. And now we are back in Lecture 07c, and resolution works unchanged.
+When is this exact? The two cards give two assumptions. Unique names: two
+different constants name two different objects. Domain closure: there is no
+object without a name. With both, every constant matches exactly one object,
+and first-order logic is a shorter way to write propositional logic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Log-log chart: copies of one rule with k variables over n constants = n^k.
+% Values in the 2026-10-24 check script.
+\begin{frame}{The Cost of Propositionalization}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[x=1.65cm,y=0.42cm,
+  pl/.style={font=\tiny\bfseries,fill=white,inner sep=1pt}]
+  \foreach \y/\l in {0/1,3/10^{3},6/10^{6},9/10^{9}}{
+    \draw[primary!15] (0,\y) -- (3,\y);
+    \node[font=\tiny,text=primary!70,anchor=east] at (0,\y) {$\l$};}
+  \foreach \x/\l in {0/1,1/10,2/100,3/1\,000}{
+    \node[font=\tiny,text=primary!70,anchor=north] at (\x,0) {$\l$};}
+  \draw[primary!50] (0,0) -- (3,0); \draw[primary!50] (0,0) -- (0,9.4);
+  \draw[success!65!black,very thick] (0,0) -- (3,3);
+  \draw[warning!80!black,very thick] (0,0) -- (3,6);
+  \draw[danger,very thick] (0,0) -- (3,9);
+  \node[pl,text=success!45!black,anchor=west] at (3.02,3) {$k=1$};
+  \node[pl,text=warning!55!black,anchor=west] at (3.02,6) {$k=2$};
+  \node[pl,text=danger!80!black,anchor=west] at (3.02,9) {$k=3$};
+  \fill[secondary] (0.699,1.398) circle (2.2pt);
+  \node[pl,text=secondary,anchor=north west] at (0.72,1.30) {our KB: 25};
+  \fill[danger] (3,9) circle (2.2pt);
+  \node[pl,text=danger!80!black,anchor=east] at (2.92,9.15) {$10^9$ copies};
+  \node[flabi,anchor=north] at (1.5,-1.05) {number of constants $n$};
+  \node[flabi,anchor=south,rotate=90] at (-0.55,4.5) {copies of one rule: $n^k$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{Copies grow as $n^k$}
+\small
+\begin{cardlist}
+\item $n$ = constants, \ $k$ = variables in the rule.
+\item Most copies are useless.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{With a function: infinite terms}
+\small
+\begin{cardlist}
+\item $\cF{1}$, $\Nxt(\cF{1})$, $\Nxt(\Nxt(\cF{1}))$, \ldots
+\item There are \textbf{infinitely} many ground terms.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Part 2: one useful substitution}
+\small
+\begin{cardlist}
+\item Make no copies: compute the \textbf{one useful} substitution from the facts.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Propositionalization is correct, but look at its cost. A rule with k
+variables over n constants gives n to the k copies. Our delay rule has two
+variables and five constants: twenty-five copies, the blue dot. With a
+thousand constants and three variables, it is a thousand million copies, at
+the top right. And almost all of them are useless. The second red card is
+worse. With a function symbol, there are infinitely many ground terms: flight one,
+next of flight one, next of next of flight one, and so on, so the ground
+knowledge base is infinite. The green card gives the solution. Instead of
+making every copy, look at the facts, and compute directly the one
+substitution that is useful. That is unification, in Part 2.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Unification and Lifted Inference}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Modus Ponens Needs a Match}
+\vspace{-0.10cm}
+\airkb{h}{n}{n}{n}{n}{h}{h}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.006,every node/.style={transform shape},
+  fc/.style={chip,font=\small,minimum height=0.55cm},
+  bd/.style={font=\small,inner sep=2pt}]
+  \node[flabi,anchor=south] at (-0.55,2.55) {facts};
+  \node[fc] (k1) at (-2.05,2.2) {$\Dep(\cF{1},\RUH)$};
+  \node[fc] (k2) at (0.95,2.2) {$\Low(\RUH)$};
+  \node[bd] (b1) at (-2.05,0.95) {$\Dep(\vv{f},\vv{a})$};
+  \node[bd] (an) at (-0.55,0.95) {$\land$};
+  \node[bd] (b2) at (0.95,0.95) {$\Low(\vv{a})$};
+  \node[bd,anchor=west] (hd) at ($(b2.east)+(0.12,0)$) {$\limplies \Del(\vv{f})$};
+  \begin{scope}[on background layer]
+    \node[chip,fit=(b1)(hd),inner sep=3pt] (rule) {};
+  \end{scope}
+  \node[flabi,anchor=north] at (rule.south) {the rule};
+  \draw[danger,thick,<->,>=Stealth] (k1) -- node[fill=white,inner sep=1pt,
+    font=\scriptsize\bfseries,text=danger] {$\neq$} (b1);
+  \draw[danger,thick,<->,>=Stealth] (k2) -- node[fill=white,inner sep=1pt,
+    font=\scriptsize\bfseries,text=danger] {$\neq$} (b2);
+  \node[chipy,font=\small,visible on=<2->] (th) at (0.25,-0.45)
+    {$\theta = \{\vv{f}/\cF{1},\ \vv{a}/\RUH\}$};
+  \node[chipg,font=\small,visible on=<2->] (g) at (0.25,-1.50)
+    {$\Dep(\cF{1},\RUH) \land \Low(\RUH) \limplies \Del(\cF{1})$};
+  \draw[farr,visible on=<2->] (th) -- node[flab,right=3pt] {apply} (g);
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=north,visible on=<2->]
+    at (g.south) {now the body matches the facts exactly};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1>{\begin{alertblock}{Plain modus ponens cannot apply}
+\small
+\begin{cardlist}
+\item Lecture 07c matched \textbf{symbol by symbol}.
+\item $\Dep(f,a) \neq \Dep(\cF{1},\RUH)$ as symbols.
+\end{cardlist}
+\end{alertblock}
+\begin{block}{Propositionalization}
+\small
+\begin{cardlist}
+\item Makes all 25 copies.
+\item Only one of them matches.
+\end{cardlist}
+\end{block}}
+\only<2->{\begin{exampleblock}{Read $\theta$ from the facts}
+\small
+\begin{cardlist}
+\item Read the substitution \textbf{from the facts}.
+\item $f$ must be $\cF{1}$; $a$ must be $\RUH$.
+\end{cardlist}
+\end{exampleblock}
+\begin{block}{Only one copy}
+\small
+\begin{cardlist}
+\item Only the useful copy, made from the facts.
+\item No grid of 25.
+\end{cardlist}
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us try modus ponens on our knowledge base. The facts say that flight one
+departs from Riyadh, and visibility at Riyadh is low. The rule says: if f
+departs from a, and visibility at a is low, then f is delayed. In Lecture 07c,
+modus ponens matched sentences symbol by symbol, and here the symbols are not
+the same: Departs f a is not Departs F one RUH. So plain modus ponens
+cannot be applied. Propositionalization would make all twenty-five copies, and one of
+them would match. But look at the facts. They tell us what f and a must be:
+f must be F one, and a must be RUH. Apply that substitution to the rule, and
+the body matches the facts exactly. We made one copy, the useful one, and no
+other.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Unification}
+\vspace{-0.10cm}
+\airkb{h}{n}{n}{n}{n}{h}{n}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.97,every node/.style={transform shape},
+  bx/.style={chip,font=\small,minimum width=1.25cm,minimum height=0.60cm},
+  rl/.style={font=\scriptsize\bfseries,text=primary!70,anchor=east,align=right},
+  res/.style={chip,font=\scriptsize,minimum width=1.25cm,minimum height=0.5cm}]
+  % the two sentences, one argument per column
+  \node[rl] at (-0.80,1.6) {$p$\\[-1pt]{\tiny a fact}};
+  \node[bx] (p0) at (0,1.6)   {$\Dep$};
+  \node[bx] (p1) at (1.55,1.6) {$\cF{1}$};
+  \node[bx] (p2) at (3.10,1.6) {$\RUH$};
+  \node[rl] at (-0.80,0.55) {$q$\\[-1pt]{\tiny in the rule}};
+  \node[bx] (q0) at (0,0.55)   {$\Dep$};
+  \node[bx] (q1) at (1.55,0.55) {$\vv{f}$};
+  \node[bx] (q2) at (3.10,0.55) {$\vv{a}$};
+  \node[flabi] at (0,2.15) {name};
+  \node[flabi] at (1.55,2.15) {argument 1};
+  \node[flabi] at (3.10,2.15) {argument 2};
+  % one column per step
+  \node[hot,fit=(p0)(q0),visible on=<2>] {};
+  \node[hot,fit=(p1)(q1),visible on=<3>] {};
+  \node[hot,fit=(p2)(q2),visible on=<4>] {};
+  \node[stp,visible on=<2->] at (0,-0.12) {1};
+  \node[stp,visible on=<3->] at (1.55,-0.12) {2};
+  \node[stp,visible on=<4->] at (3.10,-0.12) {3};
+  \node[res,chipg,visible on=<2->] (r0) at (0,-0.72) {same \yes};
+  \node[res,chipy,visible on=<3->] (r1) at (1.55,-0.72) {$\vv{f}/\cF{1}$};
+  \node[res,chipy,visible on=<4->] (r2) at (3.10,-0.72) {$\vv{a}/\RUH$};
+  % theta grows, then the check
+  \node[chipy,font=\small,anchor=west,visible on=<3>] at (-0.62,-1.62)
+    {$\theta = \{\vv{f}/\cF{1}\}$};
+  \node[chipy,font=\small,anchor=west,visible on=<4->] at (-0.62,-1.62)
+    {$\theta = \{\vv{f}/\cF{1},\ \vv{a}/\RUH\}$};
+  \node[chipg,font=\small,anchor=west,visible on=<5->] at (-0.62,-2.52)
+    {\stepb{4}\ $\textsc{Subst}(\theta, q) = \Dep(\cF{1},\RUH) = p$ \ \yes};
+\end{tikzpicture}
+
+\vspace{0.04cm}
+\varkey
+\end{column}
+\begin{column}{0.42\textwidth}
+\only<1>{\begin{block}{The question}
+\small
+\begin{cardlist}
+\item $q$ has two variables: $f$ and $a$.
+\item Which terms make $q$ equal to the fact $p$?
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{\stepb{1}\ Compare the names}
+\small
+\begin{cardlist}
+\item $\Dep$ and $\Dep$: same predicate \yes
+\item Different names \ $\to$ \ \textbf{fail} at once.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{\stepb{2}\ First argument}
+\small
+\begin{cardlist}
+\item $\cF{1}$: a constant. \ $f$: a variable.
+\item Bind the variable: $f$ becomes $\cF{1}$.
+\item We write $f/\cF{1}$.
+\end{cardlist}
+\end{block}}
+\only<4>{\begin{block}{\stepb{3}\ Second argument}
+\small
+\begin{cardlist}
+\item $\RUH$: a constant. \ $a$: a variable.
+\item Bind it: $a/\RUH$.
+\item Add it to the \textbf{same} $\theta$.
+\end{cardlist}
+\end{block}}
+\only<5->{\begin{block}{Definition: unification}
+\small
+\begin{cardlist}
+\item $\textsc{Unify}(p, q) = \theta$
+\item such that $\textsc{Subst}(\theta,p) = \textsc{Subst}(\theta,q)$.
+\end{cardlist}
+\end{block}
+\begin{alertblock}{When it fails}
+\small
+\begin{cardlist}
+\item Two different constants ($\cF{1}$, $\cF{2}$) can never be equal.
+\item Then $\textsc{Unify}$ returns \emph{fail}.
+\end{cardlist}
+\end{alertblock}}
+\end{column}
+\end{columns}
+
+\note{%
+What we just did by hand has a name: unification. Unify takes two atomic
+sentences, p and q, and returns a substitution theta that makes them
+identical. Here p is a fact and q is part of the rule. The variables, in
+red, can be replaced by any term. Step one: the names must be the same,
+Departs and Departs. Step two: compare F one with f. f is a variable, so we
+bind it: f becomes F one. Step three: compare a with RUH, so a becomes RUH, in
+the same theta. Step four
+checks: apply theta to q and we get the fact p exactly. If two different constants
+are compared, nothing can make them equal, and unify returns fail.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Every row computed by the unifier in the 2026-10-24 check script.
+\begin{frame}{Unification: Six Examples}
+\vspace{0.02cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.36}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+& $p$ & $q$ & $\theta = \textsc{Unify}(p,q)$ \\
+\midrule
+1 & $\Dep(\cF{1}, \vv{a})$ & $\Dep(\cF{1}, \RUH)$ & $\{\vv{a}/\RUH\}$ \\
+2 & $\Dep(\cF{1}, \vv{a})$ & $\Dep(\vv{f}, \RUH)$ & $\{\vv{f}/\cF{1},\ \vv{a}/\RUH\}$ \\
+3 & $\Dep(\vv{f}, \vv{a})$ & $\Dep(\Nxt(\cF{1}), \RUH)$ & $\{\vv{f}/\Nxt(\cF{1}),\ \vv{a}/\RUH\}$ \\
+\rowcolor{danger!10}
+4 & $\Dep(\cF{1}, \vv{a})$ & $\Dep(\cF{2}, \vv{a})$ & \emph{fail}: \ $\cF{1} \neq \cF{2}$ \\
+\rowcolor{danger!10}
+5 & $\Dep(\cF{1}, \vv{a})$ & $\Dep(\vv{a}, \RUH)$ & \emph{fail}: \ $\vv{a}$ would need two values \\
+\rowcolor{success!12}
+6 & $\Dep(\cF{1}, \vv{a})$ & $\Dep(\vv{a_2}, \RUH)$ & $\{\vv{a_2}/\cF{1},\ \vv{a}/\RUH\}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.16cm}
+\raggedright
+\varkey
+\vspace{0.06cm}
+\begin{exampleblock}{Rows 5 and 6: standardizing apart}
+\small
+\begin{cardlist}
+\item Two rules use the name $a$ by accident.
+\item Rename one rule's variables \textbf{before} unifying.
+\end{cardlist}
+\end{exampleblock}
+
+\note{%
+Six examples, and each one teaches one case. Row one: only a is a variable,
+and it becomes RUH. Row two: one variable on each side, and both get bound.
+Row three: a variable can take a compound term. f becomes next of F one. Row
+four fails, because two different constants, F one and F two, can never be
+made equal. Row five is the interesting failure. The first argument binds a
+to F one. The second argument then needs a to be RUH. One variable cannot
+have two values, so it fails. But the two sentences come from two different
+rules, and they used the name a by accident. Rename the variable in one of
+them, as in row six, and they unify. Renaming before unifying is called
+standardizing apart, and we always do it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Most General Unifier}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.130,every node/.style={transform shape}]
+  \node[chip,font=\small] (pq) at (0,2.35)
+    {$\textsc{Unify}(\Dep(\vv{f},\vv{a}),\ \Dep(\cF{1},\vv{b}))$};
+  \node[chipg,font=\small] (g) at (-0.9,1.05) {$\{\vv{f}/\cF{1},\ \vv{a}/\vv{b}\}$};
+  \node[chipy,font=\small] (s) at (-0.9,-0.55)
+    {$\{\vv{f}/\cF{1},\ \vv{a}/\RUH,\ \vv{b}/\RUH\}$};
+  \draw[farr] (pq.south -| g.north) -- (g.north);
+  \draw[farr,dashed] ($(pq.south)+(1.6,0)$) |- (s.east);
+  \draw[farr,warning!80!black] (g) -- node[flab,right=2pt] {add $b/\RUH$} (s);
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=east] at (g.west)
+    {most general};
+  \node[font=\tiny\bfseries,text=warning!55!black,anchor=north] at (s.south)
+    {also works, but chooses an airport};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Many unifiers}
+\small
+\begin{cardlist}
+\item Both make the two atoms the same.
+\item $a/b$: $a$ and $b$ are the \textbf{same} airport, not yet chosen.
+\item The second one \textbf{adds} a choice: $\RUH$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Definition: most general unifier}
+\small
+\begin{cardlist}
+\item Binds as \textbf{little} as possible.
+\item Every other unifier = it + more bindings.
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.04cm}
+{\scriptsize\color{primary!70} $\textsc{Unify}$ returns the MGU, unique up
+to the names of the variables.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Sometimes more than one substitution works. Unify Departs f a with Departs F
+one b. The green substitution binds f to F one and links a to b. The amber
+one does the same, and also chooses Riyadh for both a and b. Both make the
+two atoms identical. But the amber one binds a and b to Riyadh, although no
+fact requires it. A later step that needs Jeddah would then fail to unify. The
+green one is the most general unifier: it binds as little as possible, and
+every other unifier is the general one plus extra bindings. The unify
+algorithm always returns the most general unifier.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: GMP on the delay rule, one numbered step per overlay. The
+% example comes first; the general rule follows on its own slide.
+\begin{frame}{Generalized Modus Ponens: An Example}
+\vspace{-0.10cm}
+\airkb{h}{n}{n}{n}{n}{h}{h}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.90,every node/.style={transform shape},
+  fc/.style={chip,font=\small,minimum height=0.58cm},
+  pm/.style={chip,font=\small,minimum height=0.58cm,draw=primary!35},
+  sl/.style={font=\scriptsize,anchor=west,align=left}]
+  % what we have: two facts and one rule
+  \node[flabi,anchor=south] at (0,3.0) {two facts from the KB};
+  \node[fc] (k1) at (-1.65,2.55) {$\Dep(\cF{1},\RUH)$};
+  \node[fc] (k2) at (1.45,2.55) {$\Low(\RUH)$};
+  \node[pm] (b1) at (-1.65,1.45) {$\Dep(\vv{f},\vv{a})$};
+  \node[font=\small] at (-0.10,1.45) {$\land$};
+  \node[pm] (b2) at (1.45,1.45) {$\Low(\vv{a})$};
+  \node[font=\small,anchor=west] (im) at ($(b2.east)+(0.06,0)$) {$\limplies$};
+  \node[pm,anchor=west] (hd) at ($(im.east)+(0.04,0)$) {$\Del(\vv{f})$};
+  \node[flabi,anchor=north] at (0.6,1.05) {the rule};
+  % step 1 and step 2: one vertical link per premise
+  \draw[farr,thick,visible on=<2->] (k1) -- node[stp,fill=secondary] {1} (b1);
+  \draw[farr,thick,visible on=<3->] (k2) -- node[stp] {2} (b2);
+  % the step log, one line per step
+  \node[stp,visible on=<2->] (s1) at (-2.75,0.30) {1};
+  \node[sl,visible on=<2->] at ($(s1.east)+(0.05,0)$)
+    {unify fact 1\\with premise 1};
+  \node[chipy,font=\scriptsize,anchor=west,visible on=<2->] at (1.35,0.30)
+    {$\theta = \{\vv{f}/\cF{1},\ \vv{a}/\RUH\}$};
+  \node[stp,visible on=<3->] (s2) at (-2.75,-0.65) {2};
+  \node[sl,visible on=<3->] at ($(s2.east)+(0.05,0)$)
+    {same $\theta$ on premise 2:\\$\Low(\vv{a})$ is $\Low(\RUH)$};
+  \node[chipg,font=\scriptsize,anchor=west,visible on=<3->] at (1.35,-0.65)
+    {the second fact \yes};
+  \node[stp,visible on=<4->] (s3) at (-2.75,-1.60) {3};
+  \node[sl,visible on=<4->] at ($(s3.east)+(0.05,0)$)
+    {same $\theta$ on the head:\\$\Del(\vv{f})$ is};
+  \node[chipg,font=\small,anchor=west,visible on=<4->] (nw) at (1.35,-1.60)
+    {$\Del(\cF{1})$};
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=west,visible on=<4->]
+    at (nw.east) {\ new fact};
+\end{tikzpicture}
+
+\vspace{0.04cm}
+\varkey
+\end{column}
+\begin{column}{0.38\textwidth}
+\only<1>{\begin{block}{The goal}
+\small
+\begin{cardlist}
+\item Use the rule with these two facts.
+\item First: find $f$ and $a$.
+\item Then: conclude.
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{\stepb{1}\ First premise}
+\small
+\begin{cardlist}
+\item Unify fact 1 with premise 1.
+\item Both variables bound: $f/\cF{1}$, $a/\RUH$.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{\stepb{2}\ Second premise, same $\theta$}
+\small
+\begin{cardlist}
+\item $\Low(a)$ with $a/\RUH$ \ $\to$ \ $\Low(\RUH)$.
+\item That is fact 2 \yes
+\item \textbf{One} $\theta$ must fit every premise.
+\end{cardlist}
+\end{block}}
+\only<4->{\begin{exampleblock}{\stepb{3}\ Conclude}
+\small
+\begin{cardlist}
+\item Every premise matches a fact.
+\item So the head is true, with the same $\theta$.
+\item New fact: $\Del(\cF{1})$.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Generalized modus ponens is modus ponens plus unification. We have two facts
+and the delay rule. Step one: unify the first fact with the first premise.
+This binds both variables: f becomes F one, and a becomes RUH. Step two: check the
+second premise with the same theta. LowVis of a becomes LowVis of RUH, and
+that is the second fact. One theta must fit every premise. Step three: apply
+the same theta to the head, and we get a new fact: flight one is delayed.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Generalized Modus Ponens: The Rule}
+\vspace{-0.10cm}
+\airkb{h}{n}{n}{n}{n}{h}{h}
+\centering
+\begin{tikzpicture}[every node/.style={inner sep=1pt}]
+  \node[font=\normalsize] (top) at (0,0.42)
+    {$p_1',\ \ p_2',\ \ \dots,\ \ p_n',\ \ \ (p_1 \land p_2 \land \dots \land
+      p_n \limplies q)$};
+  \draw[primary,thick] (-4.3,0.10) -- (4.3,0.10);
+  \node[font=\normalsize] at (0,-0.24) {$\textsc{Subst}(\theta, q)$};
+  \node[font=\scriptsize,text=primary!70,anchor=west,align=left] at (4.5,0.10)
+    {where $\textsc{Subst}(\theta, p_i') = \textsc{Subst}(\theta, p_i)$\\for every $i$};
+\end{tikzpicture}\par
+\raggedright
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.04}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+\textbf{Symbol} & \textbf{Means} & \textbf{In our example} \\
+\midrule
+$p_1'$ & fact 1 & $\Dep(\cF{1},\RUH)$ \\
+$p_2'$ & fact 2 & $\Low(\RUH)$ \\
+$p_1$ & premise 1 & $\Dep(\vv{f},\vv{a})$ \\
+$p_2$ & premise 2 & $\Low(\vv{a})$ \\
+$q$ & the head & $\Del(\vv{f})$ \\
+$\theta$ & steps \stepb{1}\stepb{2} & $\{\vv{f}/\cF{1},\ \vv{a}/\RUH\}$ \\
+\rowcolor{success!12}
+$\textsc{Subst}(\theta,q)$ & step \stepb{3} & $\Del(\cF{1})$ \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{How to read it}
+\small
+\begin{cardlist}
+\item Above the line: what we \textbf{have}.
+\item Below the line: what we may \textbf{write}.
+\item Prime ($p_i'$) = a fact; no prime ($p_i$) = a premise.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Sound}
+\small
+\begin{cardlist}
+\item GMP = plain modus ponens on one true copy of a $\forall$ rule.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now the general rule, written the way the book writes it. Above the line are
+n facts, p one prime to p n prime, and one rule. Below the line is what we
+may conclude: the head q under theta. The condition says one theta must make
+every fact equal to its premise. The table reads every symbol off the
+example: the facts, the premises, the head, theta from steps one and two,
+and the conclusion from step three. It is sound because it is plain modus
+ponens applied to one copy of a rule that holds for all objects.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: forward chaining rounds, checked in the 2026-10-24 check script:
+% round 1 LowVis(RUH); round 2 Delayed(F1), Delayed(F3); round 3 nothing.
+\begin{frame}[fragile]{Forward Chaining on the Airport KB}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{kbconsole}
+\kbold{TELL~~Departs(F1,RUH), Departs(F2,JED)}\\
+\kbold{TELL~~Departs(F3,RUH), Storm(RUH)}\\
+\kbold{TELL~~Storm(a) $\Rightarrow$ LowVis(a)}\\
+\kbold{TELL~~Departs(f,a) $\land$ LowVis(a) $\Rightarrow$ Delayed(f)}\\[3pt]%
+\uncover<2->{\kbnote{round 1}}\\
+\uncover<2->{\kbinf~~LowVis(RUH)~~~~~~\kbnote{\{a/RUH\}}}\\[2pt]%
+\uncover<3->{\kbnote{round 2}}\\
+\uncover<3->{\kbinf~~Delayed(F1)~~~~~~\kbnote{\{f/F1, a/RUH\}}}\\
+\uncover<3->{\kbinf~~Delayed(F3)~~~~~~\kbnote{\{f/F3, a/RUH\}}}\\[2pt]%
+\uncover<4->{\kbnote{round 3: nothing new. Stop.}}\\[2pt]%
+\uncover<5->{\kbask~~~$\exists$x Delayed(x)?~~\kbnote{\{x/F1\}, \{x/F3\}}}\\
+\uncover<5->{\kbask~~~Delayed(F2)?~~~~~~~\kbnote{no: never derived}}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1>{\begin{block}{Forward chaining}
+\small
+\begin{cardlist}
+\item Apply \textbf{every} rule to every match, with GMP.
+\item Repeat, round after round.
+\item Stop when a round adds nothing new.
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{Round 1}
+\small
+\begin{cardlist}
+\item Only the storm rule applies.
+\item $\Sto(a)$ unifies with $\Sto(\RUH)$.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{Round 2}
+\small
+\begin{cardlist}
+\item $\Low(\RUH)$ is now known.
+\item The delay rule applies \textbf{twice}: $\cF{1}$ and $\cF{3}$.
+\end{cardlist}
+\end{block}}
+\only<4>{\begin{alertblock}{Round 3: a fixed point}
+\small
+\begin{cardlist}
+\item No rule gives anything new.
+\item Forward chaining stops.
+\end{cardlist}
+\end{alertblock}}
+\only<5->{\begin{exampleblock}{Answers are substitutions}
+\small
+\begin{cardlist}
+\item Delayed: $\cF{1}$ and $\cF{3}$.
+\item $\cF{2}$ departs from Jeddah: no storm, no delay.
+\end{cardlist}
+\end{exampleblock}
+\begin{block}{The same chain as Lecture 07c}
+\small
+\begin{cardlist}
+\item Storm $\to$ low visibility $\to$ delay.
+\item Now for \textbf{every} airport at once.
+\end{cardlist}
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Forward chaining applies generalized modus ponens again and again. In every
+round, it applies every rule to every match, and adds the new facts. It stops
+when a round adds nothing. Watch the black panel. The four grey lines are
+what the agent was told. Round one: only the storm rule applies, with a
+slash RUH, and the agent infers low visibility at Riyadh, in green. Round
+two: now the delay rule applies, and it applies twice, once for flight one
+and once for flight three. Round three adds nothing new. This is called a
+fixed point, and the search stops. Now the agent can answer. Which flight is
+delayed? Flight one and flight three. Is flight two delayed? It was never
+derived. This is exactly the chain of Lecture 07c, storm, low visibility,
+delay, but now for every airport and every flight at once.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: one goal expanded per overlay; theta grows on the right.
+\begin{frame}{Backward Chaining}
+\vspace{-0.10cm}
+\airkb{n}{n}{h}{h}{h}{h}{x}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape},
+  gl/.style={chip,font=\scriptsize,minimum height=0.52cm},
+  ok/.style={chipg,font=\scriptsize,minimum height=0.52cm},
+  bl/.style={font=\tiny\bfseries,text=primary!65,fill=white,inner sep=1pt}]
+  \node[gl,draw=secondary,thick] (g) at (0,2.6) {goal: $\Del(\cF{3})$\,?};
+  % step 1: the delay rule, two sub-goals
+  \coordinate (sp) at (0,1.80);
+  \node[gl,visible on=<2->] (s1) at (-1.6,1.15) {$\Dep(\cF{3},\vv{a})$};
+  \node[gl,visible on=<2-3>] (s2) at (1.6,1.15) {$\Low(\vv{a})$};
+  \node[gl,visible on=<4->] at (1.6,1.15) {$\Low(\RUH)$};
+  \draw[farr,visible on=<2->] (g) -- (sp) -- (s1);
+  \draw[farr,visible on=<2->] (sp) -- (s2);
+  \node[stp,visible on=<2->] at (0,2.05) {1};
+  \node[bl,anchor=west,visible on=<2->] at (0.25,2.05) {delay rule};
+  % step 2: a fact for the left goal
+  \node[ok,visible on=<3->] (f1) at (-1.6,-0.15) {fact $\Dep(\cF{3},\RUH)$ \yes};
+  \draw[farr,visible on=<3->] (s1) -- node[stp] {2} (f1);
+  % step 3 is the relabel of the right goal; step 4: the storm rule
+  \node[stp,visible on=<4->] at (0.45,1.15) {3};
+  \node[gl,visible on=<5->] (s4) at (1.6,-0.15) {$\Sto(\RUH)$};
+  \draw[farr,visible on=<5->] (s2) -- node[stp] {4} (s4);
+  \node[bl,anchor=west,visible on=<5->] at (1.85,0.50) {storm rule};
+  % step 5: a fact
+  \node[ok,visible on=<6->] (f2) at (1.6,-1.40) {fact $\Sto(\RUH)$ \yes};
+  \draw[farr,visible on=<6->] (s4) -- node[stp] {5} (f2);
+  % theta so far
+  \node[chipy,font=\scriptsize,visible on=<2>] at (-1.6,-1.40)
+    {$\theta = \{\vv{f}/\cF{3}\}$};
+  \node[chipy,font=\scriptsize,visible on=<3->] at (-1.6,-1.40)
+    {$\theta = \{\vv{f}/\cF{3},\ \vv{a}/\RUH\}$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1>{\begin{block}{Start from the question}
+\small
+\begin{cardlist}
+\item Question: is $\cF{3}$ delayed?
+\item Work \textbf{backwards}: which rule could conclude it?
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{\stepb{1}\ A rule whose head unifies}
+\small
+\begin{cardlist}
+\item $\Del(f)$ unifies with the goal: $f/\cF{3}$.
+\item The rule's body = \textbf{two new goals}.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{\stepb{2}\ Left goal: a fact}
+\small
+\begin{cardlist}
+\item $\Dep(\cF{3},a)$ unifies with a fact.
+\item $a/\RUH$. \ Proved \yes
+\end{cardlist}
+\end{block}}
+\only<4>{\begin{block}{\stepb{3}\ Carry $\theta$ to the right}
+\small
+\begin{cardlist}
+\item $a$ is now $\RUH$.
+\item Right goal becomes $\Low(\RUH)$.
+\end{cardlist}
+\end{block}}
+\only<5>{\begin{block}{\stepb{4}\ No fact? Use a rule}
+\small
+\begin{cardlist}
+\item No fact says $\Low(\RUH)$.
+\item The storm rule concludes it.
+\item New goal: $\Sto(\RUH)$.
+\end{cardlist}
+\end{block}}
+\only<6->{\begin{exampleblock}{\stepb{5}\ Every branch ends in a fact}
+\small
+\begin{cardlist}
+\item $\Sto(\RUH)$ is a fact \yes
+\item So $\Del(\cF{3})$ is proved.
+\end{cardlist}
+\end{exampleblock}
+\begin{block}{Where it is used}
+\small
+\begin{cardlist}
+\item Prolog works this way.
+\item Uses only rules whose head unifies with a goal.
+\end{cardlist}
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Backward chaining starts from the question. Is flight three delayed? Step
+one: the delay rule's head unifies with the goal, f becomes F three, and its
+body gives two new goals. Step two: the left goal unifies with a fact, and a
+becomes RUH. Step three: carry theta to the right goal, which becomes LowVis
+of RUH. Step four: no fact says that, but the storm rule concludes it, so
+storm at RUH is the new goal. Step five: it is a fact. Every branch ends in a
+fact, so the goal is proved. Prolog reasons this way.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{When Forward Chaining Never Stops}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{kbconsole}[title={\termdots\hfill{\scriptsize If $f$ is delayed, Next($f$) is delayed}}]
+\kbold{TELL~~Delayed(F1)}\\
+\kbold{TELL~~Delayed(f) $\Rightarrow$ Delayed(Next(f))}\\[3pt]%
+\kbinf~~Delayed(Next(F1))~~~~~~~~~~~~\kbnote{round 1}\\
+\kbinf~~Delayed(Next(Next(F1)))~~~~~~\kbnote{round 2}\\
+\kbinf~~Delayed(Next(Next(Next(F1))))~\kbnote{round 3}\\
+~~~~~~~~\ldots~~~~~~~~~~~~~~~~~~~~~~~~\kbnote{no fixed point}\\[3pt]%
+\kbask~~~Delayed(F2)?~~\kbnote{never answers "no"}
+\end{kbconsole}
+
+\vspace{0.06cm}
+\centering
+{\scriptsize\color{primary!70} Each round makes a \textbf{new term}, so every
+round adds a new fact.\par}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{exampleblock}{No functions: it always stops}
+\small
+\begin{cardlist}
+\item At most (predicates) $\times\ n^k$ facts.
+\item Complete on definite clauses.
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{block}{With functions: a yes is found}
+\small
+\begin{cardlist}
+\item If $\kb \entails \alpha$: a proof is found in \textbf{finite} time.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Semi-decidable}
+\small
+\begin{cardlist}
+\item If $\kb \not\entails \alpha$: the search may \textbf{never} stop.
+\item No algorithm can always say no.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Forward chaining always stopped on our airport knowledge base. That is not
+true in general, and here is why. Add one rule: if flight f is delayed, then the
+next flight, Next of f, is delayed. Round one gives: next of flight one is delayed. Round two gives:
+next of next of flight one is delayed. Every round builds a new term with the
+function Next, so every round adds a new fact, and there is no fixed point.
+Now ask: is flight two delayed? It is not entailed, and the agent never
+finds out. It keeps adding facts for ever. The cards state the exact
+result. Without functions, the number of facts is bounded, and forward
+chaining always stops. With functions, if the answer is yes, a proof is found
+in finite time. But if the answer is no, the search may never stop. This is
+called semi-decidable, and it was proved by Church and Turing in 1936 that
+no algorithm can do better for first-order logic.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Resolution in First-Order Logic}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% The L07c forecast, lifted. GMP derives nothing; the KB entails
+% LowVis(RUH) (checked on all models up to 3 objects in the 2026-10-24 check script).
+\begin{frame}{Generalized Modus Ponens Needs a Fact}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{Lecture 07c forecast, with $\forall$}
+\small $\Sto(\RUH) \lor \Rai(\RUH)$\\
+$\forall a\ \ \Sto(a) \limplies \Low(a)$\\
+$\forall a\ \ \Rai(a) \limplies \Low(a)$\\[2pt]%
+Is $\Low(\RUH)$ entailed? \textbf{Yes}, by cases: storm or rain, each
+lowers visibility.
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{GMP has no fact to use}
+\small
+\begin{cardlist}
+\item Needs a fact: $\Sto(\RUH)$ or $\Rai(\RUH)$.
+\item The KB only knows the $\lor$.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\begin{column}{0.49\textwidth}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l l c@{}}
+\toprule
+\textbf{Knowledge base} & \textbf{Rule} & \textbf{Complete?} \\
+\midrule
+\rowcolor{success!14}
+definite clauses & GMP & \yes \\
+\rowcolor{danger!10}
+general & GMP & \no \\
+\rowcolor{success!14}
+general & resolution & \yes \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{block}{Solution: resolution, as in Lecture 07c}
+\small
+\begin{cardlist}
+\item \textbf{Resolution} on \textbf{clauses}, now with unification.
+\item So first: CNF for first-order logic.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Generalized modus ponens has the same weakness as modus ponens in Lecture
+07c. Remember the forecast: a storm or rain is coming, and each one lowers
+visibility. Here it is, lifted to first-order logic. A storm or rain at Riyadh.
+For every airport, a storm lowers visibility. For every airport, rain lowers
+visibility. Is low visibility at Riyadh entailed? Yes: either way, visibility
+is low. But generalized modus ponens needs a fact to start, a storm at Riyadh
+or rain at Riyadh, and the knowledge base only knows the disjunction. So it
+derives nothing. The table is the same as in Lecture 07c. On definite clauses,
+generalized modus ponens is complete. On general sentences it is not. And
+the fix is the same as before: resolution on clauses, now with unification.
+So we start with conjunctive normal form.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{CNF for First-Order Logic: Six Steps}
+\vspace{0.02cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}c l l@{}}
+\toprule
+\textbf{Step} & \textbf{What it does} & \textbf{Rule} \\
+\midrule
+1 & remove $\liff$ and $\limplies$ & $\alpha \limplies \beta \equiv \neg\alpha \lor
+  \beta$ \quad (as in Lecture 07c) \\
+2 & move $\neg$ inwards & De Morgan, \ and \ $\neg\forall x\,P \equiv \exists
+  x\,\neg P$, \ $\neg\exists x\,P \equiv \forall x\,\neg P$ \\
+\rowcolor{warning!14}
+3 & standardize variables & a different variable name for every quantifier \\
+\rowcolor{warning!14}
+4 & \textbf{Skolemize} & replace each $\exists$ variable by a new function
+  or constant \\
+\rowcolor{warning!14}
+5 & drop $\forall$ & every variable left is read with $\forall$ \\
+6 & distribute $\lor$ over $\land$ & $\alpha \lor (\beta \land \gamma) \equiv
+  (\alpha \lor \beta) \land (\alpha \lor \gamma)$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.18cm}
+\raggedright
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{Steps 1, 2, 6}
+\small
+\begin{cardlist}
+\item Rewrite rules of Lecture 07c.
+\item Plus the two quantifier rules.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}{Steps 3, 4, 5: new, in amber}
+\small
+\begin{cardlist}
+\item They remove the quantifiers.
+\item Step 4 is the main new step.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Conjunctive normal form in first-order logic takes six steps. Three of them
+you already know from Lecture 07c. Step one removes if and only if and
+implication. Step two pushes negation inwards, with De Morgan, and now also
+with the two quantifier rules from Lecture 08a: not for all becomes there exists
+not, and not there exists becomes for all not. Step six distributes or over
+and. The three amber steps are new, and they remove the quantifiers. Step
+three gives every quantifier its own variable name. Step five drops the for
+all symbols, because every variable left is read with for all anyway. And
+step four, Skolemization, removes there exists. It is the main new step,
+so it gets its own slide.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Skolemization}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.152,every node/.style={transform shape},
+  ap/.style={wap,minimum size=0.85cm},
+  fl/.style={chipy,font=\scriptsize,minimum height=0.48cm}]
+  \node[font=\scriptsize\bfseries,text=primary] at (0,3.15)
+    {$\forall a\ \ \Sto(a) \limplies \exists f\ \Dep(f,a) \land \Del(f)$};
+  \node[flabi] at (-1.65,2.55) {a function: right};
+  \node[ap] (r1) at (-2.35,1.65) {RUH};
+  \node[ap] (j1) at (-2.35,0.30) {JED};
+  \node[fl] (fr) at (-0.85,1.65) {$F(\RUH)$};
+  \node[fl] (fj) at (-0.85,0.30) {$F(\JED)$};
+  \draw[farr] (r1) -- (fr); \draw[farr] (j1) -- (fj);
+  \node[font=\tiny,text=success!45!black,align=center] at (-1.60,-0.45)
+    {each airport has\\its \textbf{own} flight};
+  \node[flabi] at (1.75,2.55) {a constant: wrong};
+  \node[ap] (r2) at (1.15,1.65) {RUH};
+  \node[ap] (j2) at (1.15,0.30) {JED};
+  \node[chipr,font=\scriptsize] (c) at (2.65,0.98) {$C$};
+  \draw[farr,danger!70] (r2) -- (c); \draw[farr,danger!70] (j2) -- (c);
+  \node[font=\tiny,text=danger!80!black,align=center] at (1.90,-0.45)
+    {one flight that departs\\from \textbf{both} airports};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Definition: Skolemization}
+\small
+\begin{cardlist}
+\item Replace an $\exists$ variable \ldots
+\item \ldots\ by a new \textbf{function} of the $\forall$ variables around it.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{No $\forall$ around it}
+\small
+\begin{cardlist}
+\item Use a new \textbf{constant}.
+\item $\exists f\ \Del(f)$ \ $\to$ \ $\Del(C_1)$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Refutation still works}
+\small
+\begin{cardlist}
+\item Not equivalent.
+\item But satisfiable \textbf{exactly when} the original is.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Take the sentence at the top: for every airport with a storm, there exists a
+flight that departs from it and is delayed. How do we remove there exists?
+The flight depends on the airport. The delayed flight at Riyadh is not the
+delayed flight at Jeddah. So we replace f by a new function of a: F of a,
+read as the delayed flight of airport a. This is a Skolem function, on the
+left. If we used a single new constant C instead, on the right, we would
+claim one flight that departs from both airports, which is wrong. The rule
+is in the first card: a function of the for all variables that surround the
+there exists. If no for all surrounds it, a constant is enough. The result
+is not equivalent to the original, but it has a model exactly when the
+original has one, and for a proof by contradiction that is all we need.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated. Step 2 equivalent and Skolem clauses equisatisfiable on 33,032
+% small models (the 2026-10-24 check script).
+\begin{frame}{Converting a Sentence, Step by Step}
+\vspace{-0.02cm}
+{\small \emph{If every flight from airport $a$ is on time, there is no storm
+at $a$.}\par}
+\vspace{0.0cm}
+{\small $\forall a\ \ [\forall f\ \Dep(f,a) \limplies \neg\Del(f)] \limplies
+\neg\Sto(a)$\par}
+\vspace{0.08cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.30}
+\begin{tabular}{@{}l l@{}}
+\toprule
+\textbf{Step} & \textbf{Result} \quad {\scriptsize\color{secondary}(the changed part in colour)} \\
+\midrule
+\uncover<2->{1: remove $\limplies$} & \uncover<2->{$\forall a\ \
+  \textcolor{secondary}{\neg[\forall f\ \neg\Dep(f,a) \lor \neg\Del(f)] \lor
+  \neg\Sto(a)}$} \\
+\uncover<3->{2: move $\neg$ in} & \uncover<3->{$\forall a\ \
+  \textcolor{secondary}{[\exists f\ \Dep(f,a) \land \Del(f)]} \lor \neg\Sto(a)$} \\
+\uncover<4->{3: standardize} & \uncover<4->{nothing to rename: one variable
+  per quantifier} \\
+\uncover<5->{4: Skolemize} & \uncover<5->{$\forall a\ \ [\Dep(\textcolor{secondary}{F(a)},a)
+  \land \Del(\textcolor{secondary}{F(a)})] \lor \neg\Sto(a)$} \\
+\uncover<6->{5: drop $\forall$} & \uncover<6->{$[\Dep(F(a),a) \land \Del(F(a))]
+  \lor \neg\Sto(a)$} \\
+\uncover<7->{\textbf{6: distribute}} & \uncover<7->{$\textcolor{success!50!black}{
+  (\Dep(F(a),a) \lor \neg\Sto(a)) \land (\Del(F(a)) \lor \neg\Sto(a))}$} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.04cm}
+\raggedright
+\only<1-6>{\begin{block}{Colour shows the change}
+\small
+\begin{cardlist}
+\item Each step changes only the coloured part.
+\end{cardlist}
+\end{block}}
+\only<7->{\begin{exampleblock}{Result: two clauses}
+\small
+\begin{cardlist}
+\item A stormy airport has a flight $F(a)$ departing from it.
+\item That flight is delayed.
+\end{cardlist}
+\end{exampleblock}}
+
+\note{%
+Let us convert one sentence through all six steps. The sentence says: if
+every flight from airport a is on time, then there is no storm at a. Step
+one removes the outer implication and the inner one. Step two pushes the
+negation inwards. Watch it pass the for all: it becomes there exists, and
+the or inside becomes and. So now the sentence says: there is a flight from
+a that is delayed, or there is no storm at a. Step three has nothing to
+rename. Step four replaces the flight f by the Skolem function F of a. Step
+five drops the for all. Step six distributes the or over the and, and we get
+two clauses, in green. Read them: a stormy airport has a flight that departs
+from it, and that flight is delayed.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the example first, one step per overlay; the general rule last.
+\begin{frame}{The Resolution Rule with Unification}
+\vspace{-0.10cm}
+\forecastkb{h}{h}{n}
+\centering
+\uncover<5->{%
+\begin{tikzpicture}[every node/.style={inner sep=1pt}]
+  \node[font=\normalsize] (c1) at (-2.6,0.75)
+    {$\ell_1 \lor \dots \lor \textcolor{danger}{P}$};
+  \node[font=\normalsize] at (0,0.75) {,};
+  \node[font=\normalsize] (c2) at (2.6,0.75)
+    {$\textcolor{danger}{\neg Q} \lor m_1 \lor \dots$};
+  \draw[primary,thick] (-4.2,0.40) -- (4.2,0.40);
+  \node[font=\normalsize] (rs) at (0,0.02)
+    {$\textsc{Subst}(\theta,\ \ell_1 \lor \dots \lor m_1 \lor \dots)$};
+  \node[font=\scriptsize\bfseries,text=danger!80!black,anchor=west] at (4.35,0.40)
+    {where $\theta = \textsc{Unify}(P, Q)$};
+\end{tikzpicture}}\par
+\vspace{0.06cm}
+\raggedright
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80,every node/.style={transform shape},
+  lit/.style={font=\small,inner sep=1pt}]
+  \node[lit,anchor=east] (a1) at (-1.95,1.5) {$\Sto(\RUH)$};
+  \node[lit,anchor=west] (a2) at ($(a1.east)+(0.10,0)$) {$\lor\ \Rai(\RUH)$};
+  \node[lit,anchor=west] (b1) at (0.80,1.5) {$\neg\Sto(\vv{a})$};
+  \node[lit,anchor=west] (b2) at ($(b1.east)+(0.10,0)$) {$\lor\ \Low(\vv{a})$};
+  \begin{scope}[on background layer]
+    \node[chip,fit=(a1)(a2),inner sep=4pt] (ca) {};
+    \node[chip,fit=(b1)(b2),inner sep=4pt] (cb) {};
+  \end{scope}
+  \node[flabi,anchor=south] at (ca.north) {clause 1};
+  \node[flabi,anchor=south] at (cb.north) {clause 2};
+  % step 1: the pair with opposite signs
+  \node[hot,fit=(a1),visible on=<2>] {};
+  \node[hot,fit=(b1),visible on=<2>] {};
+  \node[stp,visible on=<2->] at (-0.55,0.62) {1};
+  \node[chipy,font=\scriptsize,anchor=west,visible on=<2->] at (-0.25,0.62)
+    {$\theta = \{\vv{a}/\RUH\}$};
+  % step 2: cancel them
+  \draw[danger,very thick,visible on=<3->] (a1.west) -- (a1.east);
+  \draw[danger,very thick,visible on=<3->] (b1.west) -- (b1.east);
+  \node[visible on=<3->,anchor=north west,font=\tiny\bfseries,text=danger!80!black]
+    at ($(ca.south west)+(0,-0.06)$) {\stepb{2}\ cancel};
+  % step 3: keep the rest, apply theta
+  \node[stp,visible on=<4->] at (-1.75,-0.45) {3};
+  \node[chipg,font=\small,visible on=<4->] (r) at (0.05,-0.45)
+    {$\Rai(\RUH) \lor \Low(\RUH)$};
+  \draw[farr,visible on=<4->] (ca.south) -- (r.north west);
+  \draw[farr,visible on=<4->] (cb.south) -- (r.north east);
+  \node[font=\tiny,text=primary!65,anchor=north,visible on=<4->] at (0.05,-0.82)
+    {$\Low(\vv{a})$ became $\Low(\RUH)$: $\theta$ is applied to the rest};
+\end{tikzpicture}
+
+\vspace{0.04cm}
+\varkey
+\end{column}
+\begin{column}{0.42\textwidth}
+\only<1>{\begin{block}{Two clauses}
+\small
+\begin{cardlist}
+\item Clause 1: storm or rain at Riyadh.
+\item Clause 2: the storm rule, for \textbf{every} airport $a$.
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{\stepb{1}\ Find an opposite pair}
+\small
+\begin{cardlist}
+\item $\Sto(\RUH)$ and $\neg\Sto(a)$: opposite signs.
+\item Do they unify? Yes: $a/\RUH$.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{\stepb{2}\ Cancel the pair}
+\small
+\begin{cardlist}
+\item Remove the two opposite literals.
+\item Same as Lecture 07c.
+\end{cardlist}
+\end{block}}
+\only<4>{\begin{block}{\stepb{3}\ Keep the rest, apply $\theta$}
+\small
+\begin{cardlist}
+\item Join what is left with $\lor$.
+\item Replace $a$ by $\RUH$ everywhere.
+\end{cardlist}
+\end{block}}
+\only<5->{\begin{block}{What is new}
+\small
+\begin{cardlist}
+\item $P$ and $Q$ need not be identical.
+\item They must \textbf{unify}.
+\item $\theta$ is applied to what remains.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}{What is the same}
+\small
+\begin{cardlist}
+\item Cancel one pair, keep the rest.
+\item Refutation, until the empty clause.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Resolution in first-order logic is the rule of Lecture 07c with one change.
+Two clauses: a storm or rain at Riyadh, and the storm rule as a clause. Step
+one: find a pair with opposite signs. Storm at RUH and not storm of a. They
+are not identical, but they unify with a slash RUH. Step two: cancel the
+pair. Step three: keep the rest, and apply theta to it, so low visibility of
+a becomes low visibility at RUH. The general rule, at the top, says exactly
+this: P and Q only need to unify, and theta is applied to what remains.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the lifted forecast, by refutation. Checked in the 2026-10-24 check script.
+\begin{frame}{Proving Low Visibility at Riyadh by Resolution}
+\vspace{-0.10cm}
+\forecastkb{h}{h}{h}
+{\small Clauses of the forecast, standardized apart. \ To prove
+$\Low(\RUH)$, assume $\neg\Low(\RUH)$.\par}
+\vspace{0.14cm}
+\centering
+\begin{tikzpicture}[scale=1.006,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\scriptsize\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick},
+  th/.style={font=\scriptsize\bfseries,text=primary!70}]
+  \node[giv] (c1) at (-5.35,2.0) {$\Sto(\RUH) \lor \Rai(\RUH)$};
+  \node[giv] (c2) at (-1.70,2.0) {$\neg\Sto(a) \lor \Low(a)$};
+  \node[giv] (c3) at (1.90,2.0) {$\neg\Rai(a_2) \lor \Low(a_2)$};
+  \node[neg] (c4) at (5.15,2.0) {$\neg\Low(\RUH)$};
+  \node[der,visible on=<2->] (r1) at (-3.0,0.75) {$\Rai(\RUH) \lor \Low(\RUH)$};
+  \node[der,visible on=<3->] (r2) at (0.2,-0.45) {$\Low(\RUH)$};
+  \node[emp,visible on=<4->] (r3) at (3.2,-1.55) {$\bot$};
+  \draw[farr,visible on=<2->] (c1) -- node[th,left] {$\{a/\RUH\}$} (r1);
+  \draw[farr,visible on=<2->] (c2) -- (r1);
+  \draw[farr,visible on=<3->] (r1) -- node[th,left] {$\{a_2/\RUH\}$} (r2);
+  \draw[farr,visible on=<3->] (c3) -- (r2);
+  \draw[farr,visible on=<4->] (r2) -- node[th,left] {$\{\}$} (r3);
+  \draw[farr,danger,visible on=<4->] (c4) -- (r3);
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\only<1>{\begin{block}{Start: the clauses and the negated goal}
+\small
+\begin{cardlist}
+\item Two rules as clauses, variables renamed apart.
+\item Amber: assume visibility is \textbf{not} low.
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{Resolve on $\Sto$, with $\{a/\RUH\}$}
+\small
+\begin{cardlist}
+\item Result: rain at Riyadh, or low visibility at Riyadh.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{Resolve on $\Rai$, with $\{a_2/\RUH\}$}
+\small
+\begin{cardlist}
+\item $\Low(\RUH) \lor \Low(\RUH)$
+\item $=$ simply $\Low(\RUH)$.
+\end{cardlist}
+\end{block}}
+\only<4->{\begin{exampleblock}{The empty clause: $\kb \entails \Low(\RUH)$}
+\small
+\begin{cardlist}
+\item GMP derived nothing here.
+\item Resolution: three steps, as in Lecture 07c.
+\end{cardlist}
+\end{exampleblock}}
+
+\note{%
+Now we return to the forecast, where generalized modus ponens derived
+nothing.
+First, the two rules become clauses, and we rename the variable of the
+second one to a two, to keep them apart. To prove low visibility at Riyadh,
+we assume the opposite, in amber. Step one: resolve storm at RUH with not storm
+of a. They unify with a slash RUH, they cancel, and we get: rain at Riyadh or
+low visibility at Riyadh. Step two: resolve rain at RUH with not rain of a two.
+They unify with a two slash RUH, and we get low visibility at Riyadh, twice,
+which is simply once. Step three: resolve it with the assumption, and nothing
+remains. The empty clause. The proof has the same three steps as the
+forecast in Lecture 07c. The only new work is the substitution on each
+arrow.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Witness proof, checked in the 2026-10-24 check script: f = F(RUH).
+% Animated: one resolution step per overlay, then follow f.
+\begin{frame}{Resolution Finds a Witness}
+\vspace{-0.10cm}
+\begin{kbstripbox}
+\kblab{KB}~~\kbh{$\forall$a Storm(a) $\Rightarrow$ $\exists$f Departs(f,a) $\land$ Delayed(f)}~~~~\kbh{Storm(RUH)}\\
+\kblab{as clauses}~~\kbn{Departs(F(a),a) $\lor$ $\lnot$Storm(a)}~~~~\kbh{Delayed(F(a)) $\lor$ $\lnot$Storm(a)}~~~~\kbh{Storm(RUH)}
+\end{kbstripbox}
+{\small Question: \emph{is some flight delayed?} \ $\exists f\ \Del(f)$. \
+Assume the opposite: $\forall f\ \neg\Del(f)$, the clause $\neg\Del(\vv{f})$.\par}
+\vspace{0.14cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.076,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick},
+  th/.style={font=\scriptsize\bfseries,text=primary!70}]
+  \node[giv] (c1) at (-1.6,2.0) {$\Del(F(\vv{a})) \lor \neg\Sto(\vv{a})$};
+  \node[neg] (c2) at (1.9,2.0) {$\neg\Del(\vv{f})$};
+  \node[giv] (c3) at (2.1,0.55) {$\Sto(\RUH)$};
+  \node[der,visible on=<2->] (r1) at (-0.6,0.55) {$\neg\Sto(\vv{a})$};
+  \node[emp,visible on=<3->] (r2) at (0.8,-0.85) {$\bot$};
+  \draw[farr,visible on=<2->] (c1) -- node[th,left] {\stepb{1}\ $\{\vv{f}/F(\vv{a})\}$} (r1);
+  \draw[farr,visible on=<2->] (c2) -- (r1);
+  \draw[farr,visible on=<3->] (r1) -- node[th,left] {\stepb{2}\ $\{\vv{a}/\RUH\}$} (r2);
+  \draw[farr,visible on=<3->] (c3) -- (r2);
+  \node[chipg,font=\small,visible on=<4->] at (0.25,-1.85)
+    {\stepb{3}\ $\vv{f} \;\to\; F(\vv{a}) \;\to\; F(\RUH)$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1>{\begin{block}{Three clauses}
+\small
+\begin{cardlist}
+\item Blue: the KB. A stormy airport has a delayed flight $F(a)$; a storm at Riyadh.
+\item Amber: the opposite of the question.
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{\stepb{1}\ Resolve on $\Del$}
+\small
+\begin{cardlist}
+\item $\Del(F(a))$ and $\neg\Del(f)$ unify: $f/F(a)$.
+\item Left over: $\neg\Sto(a)$.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{\stepb{2}\ Resolve on $\Sto$}
+\small
+\begin{cardlist}
+\item $\neg\Sto(a)$ and the fact $\Sto(\RUH)$ unify: $a/\RUH$.
+\item Nothing left: empty clause. \textbf{Yes}.
+\end{cardlist}
+\end{block}}
+\only<4->{\begin{block}{\stepb{3}\ Trace the bindings of $f$}
+\small
+\begin{cardlist}
+\item $f$ became $F(a)$.
+\item Then $a$ became $\RUH$.
+\item So $f = F(\RUH)$.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}{The answer is a witness}
+\small
+\begin{cardlist}
+\item \emph{The delayed flight of Riyadh.}
+\item The proof says yes, and \textbf{which} one.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Resolution can also say which flight. Use the clause from the conversion slide:
+a stormy airport has a delayed flight, F of a. Is some flight delayed? Assume
+the opposite: no flight is delayed, the clause not delayed of f. Step one:
+delayed of F of a unifies with delayed of f, with f slash F of a, and leaves
+not storm of a. Step two: that unifies with the fact storm at RUH, with a
+slash RUH, and nothing remains. So the answer is yes. Step three: follow the
+variable f through the substitutions. It became F of a, and a became RUH.
+So the witness is F of RUH: the delayed flight of Riyadh.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What Resolution Guarantees}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.509,every node/.style={transform shape},
+  node distance=0.42cm,
+  st/.style={chip,font=\scriptsize,text width=4.2cm,minimum height=0.85cm}]
+  \node[st,chipg] (a) {\textbf{Sound}\\every resolvent is entailed};
+  \node[st,chipg,below=of a] (b) {\textbf{Refutation-complete}\\if $\kb
+    \entails \alpha$, the empty clause is reached};
+  \node[st,chipy,below=of b] (c) {\textbf{Semi-decidable}\\if $\kb \not\entails
+    \alpha$, it may run for ever};
+  \node[flabi,anchor=south] at (a.north) {resolution in first-order logic};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Where the results come from}
+\small
+\begin{cardlist}
+\item Completeness of resolution: J.~A. Robinson (1965).
+\item The limit: Church and Turing (1936).
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{In practice}
+\small
+\begin{cardlist}
+\item Theorem provers use resolution.
+\item Strategies choose which pair to resolve next.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Three guarantees, and you should know all three. Resolution is sound: it
+never derives a clause that is not entailed. It is refutation-complete: if
+the knowledge base entails alpha, adding not alpha and resolving will reach
+the empty clause in a finite number of steps. This was shown by Alan
+Robinson in 1965. But it is only semi-decidable, in amber: if alpha is not
+entailed, the search may go on for ever, and Church and Turing showed in
+1936 that no method can avoid this for first-order logic. In practice,
+automated theorem provers use resolution together with strategies that
+decide which pair of clauses to try next, because the order makes a very
+large difference in time.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Propositional vs First-Order Logic}
+\vspace{0.04cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}l l l@{}}
+\toprule
+ & \textbf{Propositional logic} & \textbf{First-order logic} \\
+\midrule
+The world holds & facts & objects and relations \\
+A model is & one row of \tT\ and \tF & a domain and an interpretation \\
+Check every model & possible, $2^n$ rows & \cellcolor{danger!10}impossible: no limit \\
+Definite clauses & modus ponens & GMP $=$ MP $+$ unification \\
+General sentences & resolution & resolution $+$ unification \\
+Always answers & \cellcolor{success!14}yes: decidable &
+  \cellcolor{warning!18}only ``yes'': semi-decidable \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.18cm}
+\raggedright
+\begin{exampleblock}{The one change in every inference rule}
+\small
+\begin{cardlist}
+\item Lecture 07c: ``the same symbol?''
+\item Now: ``do they \textbf{unify}?''
+\end{cardlist}
+\end{exampleblock}
+
+\note{%
+Here is the whole lecture in one table. The world of propositional logic
+holds facts. The world of first-order logic holds objects and relations. A
+model was one row of a truth table, and now it is a domain with an
+interpretation. Checking every model was possible, at a cost of two to the n
+rows, and now it is impossible, because the domain has no limit. The
+inference rules are the same rules, with one change: modus ponens becomes
+generalized modus ponens, and resolution becomes resolution with
+unification. And the bottom row shows the cost of the richer language. Propositional
+logic always answers yes or no. First-order logic can always confirm a yes,
+but it may never return a no.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Practice}
+%=====================================================================
+
+% The registration KB of the review sheet
+% assessments/mid2/review_notes/SE444_FOLInference_Practice_Exercises.tex.
+% Every answer below is computed in review_notes/tmp/fol_exercises_data.py.
+\providecommand{\cn}[1]{\mathrm{#1}}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 1: Unify, or Fail}
+\vspace{0.02cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+& $p$ & $q$ & \only<2->{$\textsc{Unify}(p,q)$} \\
+\midrule
+(a) & $\p{Takes}(\cn{Sara},c)$ & $\p{Takes}(s,\cn{SE444})$ & \only<2->{$\sub{s/\cn{Sara},\ c/\cn{SE444}}$} \\
+(b) & $\p{Takes}(x,\p{Prereq}(\cn{SE444}))$ & $\p{Takes}(\cn{Sara},y)$ & \only<2->{$\sub{x/\cn{Sara},\ y/\p{Prereq}(\cn{SE444})}$} \\
+(c) & $\p{Takes}(x,\p{Prereq}(\cn{SE444}))$ & $\p{Takes}(\cn{Lina},\cn{SE322})$ & \only<2->{\emph{fail}: a function term is not a constant} \\
+(d) & $\p{Knows}(s,s)$ & $\p{Knows}(\cn{Sara},\cn{Logic})$ & \only<2->{\emph{fail}: $s$ would need two values} \\
+(e) & $\p{Knows}(s,t)$ & $\p{Knows}(\cn{Sara},s_2)$ & \only<2->{$\sub{s/\cn{Sara},\ t/s_2}$} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.16cm}
+\raggedright
+\only<1>{\begin{block}{The registration office}
+\small
+\begin{cardlist}
+\item $\p{Takes}(s,c)$: student $s$ takes course $c$.
+\item $\p{Knows}(s,t)$: student $s$ knows topic $t$.
+\item $\p{Prereq}(c)$ is a function.
+\item Give $\theta$, or say why it fails.
+\end{cardlist}
+\end{block}}
+\only<2->{\begin{exampleblock}{Row (c)}
+\small
+\begin{cardlist}
+\item In the office, $\p{Prereq}(\cn{SE444})$ \emph{is} SE322.
+\item But unification compares \textbf{symbols} only.
+\item It never computes the function.
+\end{cardlist}
+\end{exampleblock}}
+
+\note{%
+Time to practise, on a new knowledge base: course registration at Alfaisal.
+Students take courses, and a student knows the topics their course covers.
+Prerequisite is a function. Give the most general unifier of each pair, or
+say why it fails. [pause] Row a binds s to Sara and c to SE444. Row b: a
+variable may take a compound term, so y becomes the prerequisite of SE444.
+Row c fails, and many students expect it to succeed. In the office, the
+prerequisite of SE444 is SE322. But unification only compares symbols. It
+never computes the function. Row d fails, because s would need to be Sara
+and logic at the same time. And row e works, after the variables were
+standardized apart.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{Practice 2: Forward Chaining on the Registration KB}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{kbconsole}[fontupper=\ttfamily\tiny\color{termfg}]
+\kbold{TELL~~Takes(Sara,SE444), Takes(Omar,SE444)}\\
+\kbold{TELL~~Takes(Lina,SE322)}\\
+\kbold{TELL~~Covers(SE444,Logic), Covers(SE322,SQL)}\\
+\kbold{TELL~~R1: Takes(s,c) $\land$ Covers(c,t) $\Rightarrow$ Knows(s,t)}\\
+\kbold{TELL~~R2: Knows(s,Logic) $\Rightarrow$ Eligible(s)}\\[3pt]%
+\uncover<2->{\kbnote{round 1, R1}}\\
+\uncover<2->{\kbinf~~Knows(Sara,Logic)~~\kbnote{\{s/Sara,c/SE444,t/Logic\}}}\\
+\uncover<2->{\kbinf~~Knows(Omar,Logic)~~\kbnote{\{s/Omar,c/SE444,t/Logic\}}}\\
+\uncover<2->{\kbinf~~Knows(Lina,SQL)~~~~\kbnote{\{s/Lina,c/SE322,t/SQL\}}}\\[2pt]%
+\uncover<3->{\kbnote{round 2, R2}}\\
+\uncover<3->{\kbinf~~Eligible(Sara)~~~~~\kbnote{\{s/Sara\}}}\\
+\uncover<3->{\kbinf~~Eligible(Omar)~~~~~\kbnote{\{s/Omar\}}}\\[2pt]%
+\uncover<4->{\kbnote{round 3: nothing new. Stop.}}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.38\textwidth}
+\only<1>{\begin{block}{Your turn}
+\small
+\begin{cardlist}
+\item Run forward chaining.
+\item Write each round, and the $\theta$ of each new fact.
+\item Who is eligible for the AI club?
+\end{cardlist}
+\end{block}}
+\only<2>{\begin{block}{Round 1}
+\small
+\begin{cardlist}
+\item R1 applies three times.
+\item One $\theta$ per student.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{Round 2}
+\small
+\begin{cardlist}
+\item R2 applies to Sara and Omar.
+\item Lina knows SQL, not logic.
+\end{cardlist}
+\end{block}}
+\only<4->{\begin{exampleblock}{Answer: Sara and Omar}
+\small
+\begin{cardlist}
+\item Fixed point after round 3.
+\item $\p{Eligible}(\cn{Lina})$ never derived $\to$ \textbf{not entailed}.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Second practice: forward chaining. Five facts and two rules. A student knows
+what their course covers, and a student who knows logic is eligible for the
+AI club. Run it yourself, round by round, before the answer appears.
+[pause] Round one: rule one applies three times, once for each student, and
+each new fact has its own substitution. Round two: rule two applies to Sara
+and Omar. Lina knows SQL, not logic, so it does not apply to her. Round
+three adds nothing, so we stop. Who is eligible? Sara and Omar. And Lina is
+not, because forward chaining is complete for definite clauses: what it
+never derives is not entailed.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3: Resolution by Cases}
+\vspace{-0.02cm}
+{\small Nora takes SE444 \textbf{or} SE322; nobody knows which. Both courses
+cover Python. \ Is $\p{Knows}(\cn{Nora},\cn{Python})$ entailed?\par}
+\vspace{0.10cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,font=\scriptsize,inner sep=3pt,anchor=west},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick},
+  th/.style={font=\tiny\bfseries,text=primary!70,anchor=west}]
+  \node[neg] (n) at (0,5) {$\neg\p{Knows}(\cn{Nora},\cn{Python})$};
+  \node[der,visible on=<2->] (a) at (0,4) {$\neg\p{Takes}(\cn{Nora},c)\lor\neg\p{Covers}(c,\cn{Python})$};
+  \node[der,visible on=<3->] (b) at (0,3) {$\neg\p{Takes}(\cn{Nora},\cn{SE444})$};
+  \node[der,visible on=<4->] (e) at (0,2) {$\p{Takes}(\cn{Nora},\cn{SE322})$};
+  \node[der,visible on=<5->] (f) at (0,1) {$\neg\p{Covers}(\cn{SE322},\cn{Python})$};
+  \node[emp,visible on=<6->] (z) at (0,0) {$\bot$};
+  \draw[farr,visible on=<2->] ([xshift=5mm]n.south west) -- ([xshift=5mm]a.north west);
+  \draw[farr,visible on=<3->] ([xshift=5mm]a.south west) -- ([xshift=5mm]b.north west);
+  \draw[farr,visible on=<4->] ([xshift=5mm]b.south west) -- ([xshift=5mm]e.north west);
+  \draw[farr,visible on=<5->] ([xshift=5mm]e.south west) -- ([xshift=5mm]f.north west);
+  \draw[farr,visible on=<6->] ([xshift=5mm]f.south west) -- ([xshift=5mm]z.north west);
+  \node[th,visible on=<2->] at (0.7,4.5) {with R1, $\sub{s/\cn{Nora},t/\cn{Python}}$};
+  \node[th,visible on=<3->] at (0.7,3.5) {with $\p{Covers}(\cn{SE444},\cn{Python})$, $\sub{c/\cn{SE444}}$};
+  \node[th,visible on=<4->] at (0.7,2.5) {with the \textbf{or} fact};
+  \node[th,visible on=<5->] at (0.7,1.5) {with a renamed copy of line 2, $\sub{c_2/\cn{SE322}}$};
+  \node[th,visible on=<6->] at (0.7,0.5) {with $\p{Covers}(\cn{SE322},\cn{Python})$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\only<1>{\begin{alertblock}{GMP has no fact to use}
+\small
+\begin{cardlist}
+\item Needs a fact $\p{Takes}(\cn{Nora},\ldots)$.
+\item The KB only knows the \textbf{or}.
+\end{cardlist}
+\end{alertblock}
+\begin{block}{Your turn}
+\small
+\begin{cardlist}
+\item Assume the opposite (amber).
+\item Resolve until the empty clause.
+\item Write $\theta$ on every step.
+\end{cardlist}
+\end{block}}
+\only<2-5>{\begin{block}{One pair, one $\theta$, per step}
+\small
+\begin{cardlist}
+\item Read the label beside each new line:
+\item which clause it used, and the substitution.
+\end{cardlist}
+\end{block}}
+\only<6->{\begin{exampleblock}{Yes, it is entailed}
+\small
+\begin{cardlist}
+\item Five steps.
+\item Line 2 is used \textbf{twice}, renamed the second time.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Last practice: the same proof by cases as the forecast, on the
+registration knowledge base. Nora
+takes SE444 or SE322, and nobody knows which. Both courses cover Python.
+Does Nora know Python? Yes, by cases. But generalized modus ponens derives nothing,
+because the knowledge base only knows the or. So resolve. Assume she does
+not know Python, and try it yourself. [pause] Step one, with rule one: not
+takes or not covers. Step two, with SE444 covers Python: she does not take
+SE444. Step three, with the or fact: she takes SE322. Step four uses line
+two again, with its variable renamed: SE322 does not cover Python. And step
+five resolves it with the fact that SE322 covers Python. The empty clause. The review sheet has
+this proof with every clause numbered.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Inference in First-Order Logic}
+
+\vspace{0.12cm}
+\begin{block}{Three key ideas}
+\small
+\begin{cardlist}
+\item \textbf{Unification}: find the one $\theta$ that makes two atoms the
+      same, instead of making every copy.
+\item \textbf{GMP and forward chaining} on definite clauses; the answer is a
+      substitution.
+\item \textbf{Resolution}: CNF with Skolem functions, cancel one pair under
+      $\theta$, until the empty clause.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{alertblock}{The limit: semi-decidability}
+\small
+\begin{cardlist}
+\item If the answer is no, the search may never stop.
+\item This is \textbf{semi-decidable}.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Next: Lecture 09, planning}
+\small
+\begin{cardlist}
+\item The agent will \textbf{act}.
+\item Actions use these same predicates: $\p{At}(\p{plane}, \RUH)$.
+\end{cardlist}
+\end{exampleblock}
+
+\note{%
+Here are the three key ideas. First: unification finds the one
+substitution that makes two atoms the same, so we never need to make every
+copy of a rule. Second: generalized modus ponens and forward chaining answer
+questions on definite clauses, and the answer is a substitution, which names
+the objects. Third, and write this one from memory: for a general knowledge
+base, convert to clauses with Skolem functions, then resolve, cancelling one
+pair under a substitution, until the empty clause. Then the red card: when
+the answer is no, the search may never stop. And the green card looks
+forward. In Lecture 09 the agent will plan actions, and it will describe the
+world with the same kind of predicates, such as at, plane, Riyadh.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 09} --- Automated planning.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~11\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

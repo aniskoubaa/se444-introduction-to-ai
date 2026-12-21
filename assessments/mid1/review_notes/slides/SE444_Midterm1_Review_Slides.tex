@@ -1,0 +1,1752 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Midterm 1 Review Session -- presentation deck
+%
+% Source of truth: ../SE444_Midterm1_Review.tex (the printed review notes).
+% Every definition, trace, number and worked answer on these slides is taken
+% from that document. If a value changes there, change it here too.
+%
+% Teaching plan for the session:
+%   Each Part opens with the concepts students must be able to state, then
+%   shows a PRACTICE slide (question only), then a REASONING slide (the method
+%   before the numbers), then the WORKED ANSWER, then what earns full credit.
+%   Students attempt the practice slide in class before the answer is shown.
+%
+% Coverage: L01 Introduction, L02 Agents/PEAS, L03a Uninformed Search,
+%           L03b Informed Search and A*, L04a Local Search.
+%           Genetic algorithms and game theory are NOT examinable here.
+% =====================================================================
+
+\input{../../../../common/preamble}
+\input{../../../../common/commands}
+
+% The shared preamble's \graphicspath is written for lectures/LXX_topic/.
+% This deck sits four levels down, so point at common/ from here.
+\graphicspath{{../../../../common/}{./}}
+
+\usepackage{tabularx}
+
+% Part separators, matching L01--L03 rather than the repeated table of contents.
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+% Semantic emphasis, mirroring \Key / \Result / \Caution in the review notes.
+\setbeamertemplate{enumerate items}[default]
+
+\newcommand{\Key}[1]{\textcolor{secondary}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{success!65!black}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{danger}{\textbf{#1}}}
+
+% A standing banner for "attempt this before the next slide".
+\newcommand{\trybanner}{%
+\begin{center}
+\colorbox{warning!30}{\parbox{0.9\linewidth}{\centering\small
+\textbf{Attempt this now.} The worked answer is on the following slides.}}
+\end{center}}
+
+\title[Midterm 1 Review]{Midterm 1 Review Session}
+\subtitle{Concepts, Practice Questions, and Systematic Solutions}
+
+\begin{document}
+
+%=====================================================================
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Coverage: Introduction to AI; Agents and PEAS; Uninformed Search;}\\
+\small\textit{Informed Search and A*; Local Search}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What This Session Covers --- and What It Does Not}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Examinable in Midterm 1}
+\begin{enumerate}
+\item Introduction to AI \hfill {\scriptsize(L01)}
+\item Agents, PEAS, utility \hfill {\scriptsize(L02)}
+\item Uninformed search \hfill {\scriptsize(L03a)}
+\item Informed search and A* \hfill {\scriptsize(L03b)}
+\item Local search \hfill {\scriptsize(L04a)}
+\end{enumerate}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Outside this review}
+Genetic algorithms and game theory.
+\end{alertblock}
+
+\begin{exampleblock}{How to use the session}
+Attempt each practice question \emph{before} the worked answer appears.
+The exercises use new scenarios and values. They practise general skills;
+they do not predict exam questions.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\centering\small
+\Caution{The slides remain the full reference.} These notes summarise them.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How to Write an Exam Answer}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Structure}
+\begin{itemize}
+\item Answer under the label: \textbf{Question (a)}, \textbf{(b)}, \ldots
+\item Short sentences, tables, formulas, labelled diagrams.
+\item A long paragraph is usually unnecessary.
+\end{itemize}
+\end{block}
+
+\begin{exampleblock}{For a calculation}
+Write the formula $\rightarrow$ substitute the values $\rightarrow$ state the result.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{For a decision}
+State your answer, then give the reason. Define every symbol you introduce.
+\end{block}
+
+\begin{alertblock}{Marks are lost here}
+A correct formula \emph{without} the requested explanation may not earn all
+the marks. For MCQ and MSQ, enter the answer letters exactly as instructed.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\centering\small
+The ``what to include for full credit'' notes describe a complete answer.
+\Caution{In the exam, follow the exact question and marking instructions.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Session Roadmap}
+\tableofcontents
+\end{frame}
+
+
+%=====================================================================
+\section{Introduction to AI}
+%=====================================================================
+
+\begin{frame}{Four Views of AI}
+
+AI studies systems that perform tasks requiring reasoning, learning,
+perception, and decision making. \Key{Begin with the task and a measurable
+definition of success.}
+
+\vspace{0.15cm}
+\small
+\begin{tabularx}{\linewidth}{@{}p{38mm}X@{}}\toprule
+\textbf{View} & \textbf{Main question}\\\midrule
+Thinking humanly & Does the thinking \emph{process} match human thinking?\\
+Acting humanly & Does observable \emph{behaviour} resemble human behaviour?\\
+Thinking rationally & Does reasoning follow valid \emph{inference rules}?\\
+Acting rationally & Does the action maximize \emph{expected performance}
+given available information?\\\bottomrule
+\end{tabularx}
+
+\vspace{0.2cm}
+\begin{alertblock}{The Turing test}
+It examines human-like conversational behaviour. Passing it does \emph{not}
+establish correctness, safety, or ability in every task.
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Distinctions the Exam Will Test}
+\small
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Scope}
+\textbf{Narrow AI} targets limited tasks. \textbf{AGI} means broad general
+capability. \Caution{Success in one application does not establish AGI.}
+\end{block}
+
+\begin{block}{Containment}
+Deep learning $\subset$ machine learning $\subset$ AI.
+Search and rule-based reasoning are AI \emph{without} learning from data.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Three learning paradigms}
+\begin{itemize}
+\item \textbf{Supervised:} labelled input--output examples.
+\item \textbf{Unsupervised:} structure, no target labels.
+\item \textbf{Reinforcement:} actions learned through interaction and rewards.
+\end{itemize}
+\end{block}
+
+\begin{exampleblock}{Where AI comes from}
+Mathematics, computer science, psychology, neuroscience, philosophy,
+economics, control. Progress depends on representations, methods, data,
+and computing.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\centering\small
+\Caution{Limited data and unsupported assumptions can still cause failure.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Systematic Engineering Method}
+
+\begin{enumerate}
+\item \Key{Define the decision} and its desired outcome.
+\item \Key{Identify} inputs, possible actions, and relevant state.
+\item \Key{Define measurable performance.}
+\item \Key{Choose a method} that fits the task and the resources.
+\item \Key{Evaluate} cases that reflect the real task, its errors, and new
+types of input.
+\end{enumerate}
+
+\vspace{0.25cm}
+\begin{exampleblock}{Why this matters for marks}
+Almost every open question in this course is a request to apply these five
+steps to a new scenario. Name the step you are performing and the answer
+organises itself.
+\end{exampleblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 1 --- Learning Paradigm and Evidence}
+
+\begin{block}{Scenario}
+A system predicts pump failures using records labelled ``failed'' or
+``did not fail.''
+\end{block}
+
+\begin{enumerate}[(a)]
+\item Identify the learning paradigm.
+\item Does one successful demonstration establish reliability?
+\end{enumerate}
+
+\vspace{0.3cm}
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 1 --- Reasoning, Then the Answer}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Reasoning to follow}
+\begin{itemize}
+\item \textbf{(a)} Inspect the training information. Are target labels
+supplied, is only structure sought, or are actions learned from rewards?
+Match that evidence to a paradigm.
+\item \textbf{(b)} Distinguish a single successful case from
+\emph{representative} evaluation.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Worked answer}
+\textbf{(a)} \Result{Supervised learning}, because the training records
+include target labels.
+
+\textbf{(b)} \Result{No.} Evaluate new records reflecting real operating
+conditions, missed failures, false alarms, and different conditions.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\begin{alertblock}{For full credit}
+\textbf{(a)} Name the learning type \emph{and} identify the evidence in the
+training data. \textbf{(b)} State your conclusion \emph{and} explain what
+further evaluation is needed.
+\end{alertblock}
+
+\end{frame}
+
+
+%=====================================================================
+\section{Agents, PEAS, and Utility Functions}
+%=====================================================================
+
+\begin{frame}{Vocabulary and Rationality}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{The four words}
+An agent receives \textbf{percepts} through sensors and acts through
+\textbf{actuators}. A \textbf{percept sequence} is its observation history.
+The \textbf{agent function} maps percept sequences to actions; the
+\textbf{agent program} implements that function on an architecture.
+\end{block}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Rational agent}
+Selects the action \emph{expected} to maximize its performance measure, using
+available knowledge and percept history.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\begin{alertblock}{Three things rationality is not}
+It is not omniscience. It does not guarantee a good outcome. And it does not
+forbid information gathering: \Key{gathering useful information can be
+rational even without an immediate reward.}
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS Defines the Task, Not the Algorithm}
+
+\small
+\begin{tabularx}{\linewidth}{@{}p{42mm}X@{}}\toprule
+\textbf{Component} & \textbf{What belongs here}\\\midrule
+\textbf{P}: Performance & Measurable outcomes defining success.\\
+\textbf{E}: Environment & External objects and conditions.\\
+\textbf{A}: Actuators & Mechanisms changing the environment or producing output.\\
+\textbf{S}: Sensors & Sources of observations used to choose actions.\\\bottomrule
+\end{tabularx}
+
+\vspace{0.3cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Quick classification}
+A camera is a \textbf{sensor}. A motor is an \textbf{actuator}. A room is
+part of the \textbf{environment}. A damage count is a \textbf{performance}
+metric.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Common error}
+\Caution{An algorithm is a method, not a PEAS component.} Do not list A* or
+hill climbing anywhere in a PEAS table.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Seven Environment Properties}
+
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}p{52mm}X@{}}\toprule
+\textbf{Property} & \textbf{Question to ask}\\\midrule
+Fully / partially observable & Can observations reveal all relevant
+current-state information?\\
+Deterministic / stochastic & Does state and action determine the next state,
+or is there uncertainty?\\
+Episodic / sequential & Are decisions independent, or do they affect later
+decisions?\\
+Static / dynamic & Does the world change while the agent decides?\\
+Discrete / continuous & Are quantities distinct values or continuous values?\\
+Single / multi-agent & Do other agents affect the task?\\
+Known / unknown & Does the agent know the transition and observation rules?\\\bottomrule
+\end{tabularx}
+
+\vspace{0.25cm}
+\normalsize
+\begin{alertblock}{The distinction that is most often lost}
+\Key{Knownness means knowing the rules; observability means being able to
+observe the state.} They are different properties. A fully observable
+environment need not be known.
+\end{alertblock}
+
+\small
+\textbf{Semidynamic:} the world stays unchanged while the agent decides, but
+the \emph{score} changes with time. \Caution{State your assumptions if the
+scenario leaves a property unspecified.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Agent Designs and State Representations}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{Five designs, each fixing the last one's failure}
+\begin{itemize}
+\item \textbf{Simple reflex:} condition--action rules on the current percept.
+\item \textbf{Model-based reflex:} internal state and a model retain
+unobserved information.
+\item \textbf{Goal-based:} considers actions that reach a goal, often by
+search.
+\item \textbf{Utility-based:} compares desirability, trade-offs, expected
+outcomes.
+\item \textbf{Learning:} improves from experience.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Learning agent components}
+Performance element, learning element, critic, problem generator.
+\Key{Learning can improve any of the other designs.}
+\end{exampleblock}
+
+\begin{block}{Three representations}
+\begin{itemize}
+\item \textbf{Atomic:} single labels, no internal variables shown.
+\item \textbf{Factored:} variables and values.
+\item \textbf{Structured:} objects and relationships.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How to Write a Utility Function --- Six Steps}
+
+\begin{enumerate}
+\item Identify desirable and undesirable outcomes.
+\item Define measurable variables, including units or ranges.
+\item \Key{State the direction:} maximize utility, or minimize cost/penalty.
+\item Choose signs that reward good outcomes and penalize harmful ones.
+\item Explain positive weights, scale terms to suitable ranges, and state hard
+constraints.
+\item \Key{Test the expression} with one variable changing and all others fixed.
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{There is no single right answer}
+\Key{Different utility functions can be correct if justified.}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Penalty $\ne$ prohibition}
+\Caution{A finite penalty discourages an outcome; it does not forbid it.}
+A hard requirement needs a \emph{constraint}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 2 --- Greenhouse Controller}
+
+\begin{block}{Scenario}
+A controller chooses watering actions. Each day:
+\begin{itemize}
+\item $H$ = hours when soil moisture is in its target range, $0\le H\le 24$
+\item $W$ = water used, in litres
+\item $F$ = overflow incidents
+\end{itemize}
+The controller reads soil sensors and opens valves.
+\end{block}
+
+\begin{enumerate}[(a)]
+\item Write and justify a utility rewarding moisture control and penalizing
+water use and overflow. \emph{Different functions can be correct.}
+\item Name an environment item, a sensor, and an actuator; explain the
+sensor's role.
+\end{enumerate}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 2 --- Reasoning to Follow}
+
+\begin{block}{For question (a)}
+List which variables should \emph{increase} and which should \emph{decrease}.
+Choose a maximized score, assign signs, define positive weights, and test each
+variable separately. Then decide: is overflow \emph{discouraged} or
+\emph{forbidden}? Use a constraint if it is forbidden.
+\end{block}
+
+\begin{block}{For question (b)}
+Separate three things: the external world, incoming observations, outgoing
+actions. Select one item for each requested PEAS component, then explain how
+the observation helps the agent decide.
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 2 (a) --- Worked Answer}
+
+\textbf{Step 1 --- choose directions.} Increase $H$. Decrease $W$ and $F$.
+
+\textbf{Step 2 --- combine terms.}
+\[
+U_1 \;=\; a\frac{H}{24} \;-\; b\frac{W}{W_0} \;-\; cF,
+\qquad a,b,c>0,\quad W_0>0 .
+\]
+\small
+$W_0$ is a reference water volume in litres. The ratios put quantities on
+reference scales; the weights express priorities. Positive $a$ rewards
+moisture control; positive $b,c$ penalize water use and overflow.
+
+\normalsize
+\textbf{Step 3 --- test it.} Increasing $H$ increases utility. Increasing $W$
+or $F$ decreases it, with other terms fixed.
+
+\vspace{0.15cm}
+\begin{exampleblock}{Other valid formulations}
+$U_2=\alpha H-\beta W-\gamma F$ with positive weights accounting for units; or
+maximize $H/24-bW/W_0$ \textbf{subject to} $F=0$ when overflow is forbidden.
+\Key{A constraint is stricter than a finite penalty.} Explain your choice.
+\end{exampleblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 2 (b) --- Worked Answer and Full Credit}
+
+\begin{exampleblock}{Question (b)}
+Soil and plants belong to the \textbf{environment}. A soil-moisture
+\textbf{sensor} provides the information used for watering decisions. A
+controlled valve is an \textbf{actuator}: it changes water flow.
+\end{exampleblock}
+
+\begin{block}{For full credit}
+\textbf{(a)} Give a formula, state that it is maximized, define every new
+symbol and weight, and explain each reward and penalty.\\
+\textbf{(b)} Name each requested PEAS item \emph{and} explain the sensor's role.
+\end{block}
+
+\begin{alertblock}{Common errors on utility questions}
+\Caution{Undefined symbols. Wrong penalty sign. No stated direction.
+Unexplained weights. Omitting a required outcome.}
+\end{alertblock}
+
+\end{frame}
+
+
+%=====================================================================
+\section{Uninformed Search}
+%=====================================================================
+
+\begin{frame}{Problem Formulation, States, and Nodes}
+\small
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Five components}
+Initial state, actions, transition model, goal test, action costs.
+A \textbf{solution} is a path to a goal; its \textbf{cost} sums edge costs.
+\end{block}
+
+\begin{alertblock}{State $\ne$ node}
+A \textbf{state} describes a situation. A \textbf{node} also records a path,
+parent, depth, and accumulated cost. \Caution{Different nodes may represent
+the same state.}
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Frontier and reached set}
+The \textbf{frontier} holds nodes waiting to be processed. A \textbf{reached
+set} records discovered states. Graph search manages repeats; tree search can
+reach the same state through multiple paths.
+\end{block}
+
+\begin{alertblock}{Where traces go wrong}
+Updating a frontier entry differs from reopening an expanded state.
+\Caution{Goal detection \emph{on generation} can return a costly solution too
+early in UCS or A*.} Test the goal on removal.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Six Strategies: What Each One Selects}
+\small
+
+\scriptsize
+\begin{tabularx}{\linewidth}{@{}p{20mm}p{31mm}X@{}}\toprule
+\textbf{Method} & \textbf{Selects} & \textbf{Properties and assumptions}\\\midrule
+BFS & FIFO; shallowest & Complete with finite branching factor and
+finite-depth goal. Least-cost optimal with \emph{equal} positive step costs.\\
+DFS & LIFO; deepest & Small tree-search memory; may follow an infinite branch;
+generally not optimal.\\
+DLS & DFS with limit $\ell$ & Can miss deeper goals. \emph{Cutoff} = the limit
+stopped the search; \emph{failure} = no solution in the searched possibilities.\\
+IDS & DLS at $0,1,2,\ldots$ & Complete under finite branching with a
+finite-depth goal; optimal for equal positive step costs.\\
+UCS & Minimum $g$ & Complete and least-cost optimal under standard duplicate
+handling and costs bounded below by $\varepsilon>0$.\\
+Bidirectional & Both endpoints & Needs reverse search and intersection checks;
+two BFS searches can reduce depth to roughly $d/2$.\\\bottomrule
+\end{tabularx}
+
+\begin{block}{Two definitions to write precisely}
+\textbf{Completeness:} finds a solution when one exists, \emph{under stated
+assumptions}. \textbf{Optimality:} returns a minimum-cost solution.
+\end{block}
+
+A finite graph with repeat detection can make graph DFS complete, even though
+unrestricted tree DFS need not be.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Time and Space}
+
+\small
+$b$ branching factor \quad $d$ shallowest goal depth \quad $m$ maximum depth
+\quad $\ell$ depth limit \quad $C^*$ optimal cost \quad $\varepsilon$ positive
+lower bound on step costs
+
+\vspace{0.2cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+\textbf{Method} & \textbf{Time} & \textbf{Space}\\\midrule
+BFS & $O(b^d)$ & $O(b^d)$\\
+DFS & $O(b^m)$ & $O(bm)$\\
+DLS & $O(b^\ell)$ & $O(b\ell)$\\
+IDS & $O(b^d)$ & $O(bd)$\\
+UCS & \multicolumn{2}{l}{$O(b^{1+\lfloor C^*/\varepsilon\rfloor})$ both}\\
+Bidir.\ BFS & $O(b^{d/2})$ & $O(b^{d/2})$\\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{Reading the table}
+These follow the lecture's \emph{tree-search} model. BFS stores a whole level;
+DFS stores a path and its untried siblings. A graph-search reached set adds
+memory proportional to recorded states.
+\end{block}
+
+\begin{alertblock}{Two cautions}
+\Caution{Big-O gives growth, not an exact stored-entry count.} The
+bidirectional bounds assume a suitable reverse search and efficient
+intersection checks.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3 --- Step 1: Draw the Graph Before Calculating}
+
+\small
+Start $R$, goal $Z$. \Caution{Only these directed edges exist:}
+$R\!\to\!P{:}3$, $R\!\to\!Q{:}2$, $P\!\to\!V{:}2$, $P\!\to\!Z{:}9$,
+$Q\!\to\!P{:}2$, $Q\!\to\!V{:}6$, $V\!\to\!Z{:}3$.
+
+\vspace{0.1cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape},
+  >=Stealth, font=\small]
+\node[startnode,label=left:{\scriptsize start}] (R) at (0,0) {$R$};
+\node[statenode] (P) at (2.9,1.0) {$P$};
+\node[statenode] (Q) at (2.9,-1.0) {$Q$};
+\node[statenode] (V) at (5.8,0) {$V$};
+\node[goalnode,label=right:{\scriptsize goal}] (Z) at (8.7,0) {$Z$};
+\draw[edgearrow] (R) -- node[costlabel,above] {3} (P);
+\draw[edgearrow] (R) -- node[costlabel,below] {2} (Q);
+\draw[edgearrow] (Q) -- node[costlabel,left] {2} (P);
+\draw[edgearrow] (P) -- node[costlabel,above] {2} (V);
+\draw[edgearrow] (Q) -- node[costlabel,below] {6} (V);
+\draw[edgearrow] (V) -- node[costlabel,above] {3} (Z);
+\draw[edgearrow] (P) to[bend left=30] node[costlabel,above] {9} (Z);
+\end{tikzpicture}
+\end{center}
+
+\vspace{-0.1cm}
+\small
+\textbf{Read the picture.} $R$ has successors $P$ and $Q$. The arrow
+$Q\!\to\!P$ permits travel from $Q$ to $P$, \emph{not} the reverse. There is
+both a direct edge $P\!\to\!Z$ and a route $P\!\to\!V\!\to\!Z$; their costs
+differ. \Caution{The positions of the circles carry no meaning} --- they do
+not represent costs or processing order.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3 --- The Question and the Rules}
+\small
+
+\begin{alertblock}{Rules for this trace}
+Test the goal \textbf{on removal}. Generate successors \textbf{alphabetically}.
+BFS keeps \textbf{first} paths. UCS keeps \textbf{cheapest} frontier paths,
+breaks cost ties alphabetically, and \textbf{never expands a state twice}.
+\end{alertblock}
+
+\begin{enumerate}[(a)]
+\item Record BFS removal order, path, and cost.
+\item Record UCS removal order, frontier improvements, path, and cost.
+\item Explain the difference between the two returned solutions.
+\end{enumerate}
+
+\begin{block}{Method}
+\textbf{Step 2 --- trace.} Make a frontier table: remove one entry, test the
+goal, generate successors, apply duplicate rules, record parent changes.\\
+\textbf{Step 3 --- check.} Follow the final parents to the path, add its edge
+costs, then explain the difference.
+\end{block}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3 (a) --- BFS Trace}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tabular}{@{}ll@{}}\toprule
+\textbf{Removed} & \textbf{Frontier afterwards}\\\midrule
+$R$ & $[P,Q]$\\
+$P$ & $[Q,V,Z]$\\
+$Q$ & $[V,Z]$; successors already discovered\\
+$V$ & $[Z]$; goal already discovered\\
+$Z$ & stop\\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Result}
+Order $R,P,Q,V,Z$\\[2pt]
+Path \Result{$R\to P\to Z$}\\[2pt]
+Cost \Result{$3+9=12$}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.2cm}
+\begin{block}{Why BFS returns this}
+BFS keeps the \emph{first} path it finds to each state. $Z$ is discovered from
+$P$ at depth 2, so the cheaper three-edge route is never adopted.
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3 (b) --- UCS Trace}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering\small
+\begin{tabular}{@{}ll@{}}\toprule
+\textbf{Removed} & \textbf{Frontier afterwards}\\\midrule
+$R(0)$ & $Q(2),P(3)$\\
+$Q(2)$ & $P(3),V(8)$; proposed $P(4)$ is worse\\
+$P(3)$ & $V(5),Z(12)$; \Key{improve $V:8\to5$}\\
+$V(5)$ & $Z(8)$; \Key{improve $Z:12\to8$}\\
+$Z(8)$ & stop\\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Result}
+Order $R,Q,P,V,Z$\\[2pt]
+Path \Result{$R\to P\to V\to Z$}\\[2pt]
+Cost \Result{$3+2+3=8$}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{alertblock}{Question (c) --- the difference}
+\Key{BFS prefers fewer edges; UCS prefers smaller total cost.} With unequal
+costs, a longer path can be cheaper.
+\end{alertblock}
+
+\small
+\textbf{For full credit.} (a) BFS removal order, path, and cost calculation.
+(b) UCS order, \emph{each} cheaper-path update, final path, and cost.
+(c) Explain using depth \emph{and} total cost.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 4 --- Memory Reasoning}
+\footnotesize
+
+\begin{block}{Scenario}
+A tree has $b=4$, $d=6$, $m=10$.
+\textbf{(a)} Give BFS and DFS space expressions. \textbf{(b)} Explain their
+growth. \textbf{(c)} Suggest a search method with small memory \emph{and}
+shallowest-solution guarantees when costs are equal.
+\end{block}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Worked answer}
+\textbf{(a)} BFS $O(4^6)$; tree DFS $O(4\cdot 10)$. \Caution{These are bounds,
+not exact memory counts.}
+
+\textbf{(b)} For fixed $b>1$, BFS's $b^d$ grows \emph{exponentially} in $d$;
+DFS's $bm$ grows \emph{linearly} in $m$.
+
+\textbf{(c)} \Result{IDS.} It uses $O(bd)$ memory and keeps completeness and
+optimality under finite branching and equal positive step costs. Plain DFS has
+weaker guarantees.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{For full credit}
+\textbf{(a)} Give the general space bounds, \emph{then} substitute the values.\\
+\textbf{(b)} Explain what each algorithm stores and how memory grows.\\
+\textbf{(c)} Name a suitable method \emph{and} state the assumptions behind its
+guarantee.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+
+%=====================================================================
+\section{Informed Search and A*}
+%=====================================================================
+
+\begin{frame}{Separate Cost, Estimate, and Priority}
+
+\[
+g(n)=\text{cost already paid},\qquad
+h(n)=\text{estimated remaining cost},\qquad
+f(n)=g(n)+h(n).
+\]
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{What each method selects}
+\begin{itemize}
+\item \textbf{UCS:} minimum $g$
+\item \textbf{Greedy best-first:} minimum $h$
+\item \textbf{A*:} minimum $g+h$
+\end{itemize}
+$h^*(n)$ is the \emph{actual} cheapest remaining cost, used to check estimates.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Two limiting cases}
+$h\equiv 0$ makes A* equivalent to UCS.
+
+\Caution{Overestimates can delay a cheap route until after an expensive goal
+has been accepted.}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\centering\small
+\Key{Keep $g$, $h$, $f$, depth, and path cost in separate columns when you trace.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Admissibility and Consistency}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Admissibility --- checked per \emph{state}}
+\[ h(n)\le h^*(n)\ \text{ at every state} \]
+Use $h(G)=0$ and the usual nonnegative convention.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Consistency --- checked per \emph{edge}}
+\[ h(u)\le c(u,v)+h(v)\ \text{ on every edge} \]
+With $h(G)=0$, \Key{consistency implies admissibility}.
+\Caution{The reverse need not hold.}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{alertblock}{Which guarantee applies to which search}
+Admissibility supports A* \textbf{tree-search} optimality under standard
+assumptions. For \textbf{graph search without reopening}, \emph{consistency}
+provides the standard guarantee. An inconsistent but admissible heuristic may
+require reopening expanded states.
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Four More Lecture Concepts}
+\footnotesize
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Relaxation}
+Remove constraints, solve the easier problem; its optimal cost can be a
+\emph{lower bound}. Straight-line distance and a suitable sliding-tile
+Manhattan distance are admissible estimates.
+\end{block}
+
+\begin{block}{Dominance}
+If admissible $h_2\ge h_1$ everywhere, $h_2$ is \emph{more informative} and
+generally reduces search --- though ties, implementation, and the cost of
+computing $h$ matter.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Effective branching factor $b^*$}
+\[ N+1 = 1+b^*+\cdots+(b^*)^d \]
+when $N$ \emph{excludes} the root. If your node count includes the root, use
+that count on the left. Smaller $b^*$ = less search effort under this measure.
+\end{block}
+
+\begin{block}{Memory-bounded methods}
+\textbf{IDA*} repeats depth-first searches with increasing $f$ thresholds.
+\textbf{RBFS} recurses on the best option while tracking alternatives.
+\textbf{SMA*} drops less promising nodes when memory is full.
+\Caution{A* itself can require exponential memory.}
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 5 --- A* and Greedy on the Same Graph}
+
+\small
+Use \textbf{Practice 3's graph and rules}, with
+$h(R)=6$, $h(P)=4$, $h(Q)=5$, $h(V)=3$, $h(Z)=0$.
+
+\vspace{-0.05cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape},
+  >=Stealth, font=\small]
+\node[startnode,label=below:{\scriptsize $h=6$}] (R) at (0,0) {$R$};
+\node[statenode,label=above:{\scriptsize $h=4$}] (P) at (2.9,1.0) {$P$};
+\node[statenode,label=below left:{\scriptsize $h=5$}] (Q) at (2.9,-1.0) {$Q$};
+\node[statenode,label=below:{\scriptsize $h=3$}] (V) at (5.8,0) {$V$};
+\node[goalnode,label=below:{\scriptsize $h=0$}] (Z) at (8.7,0) {$Z$};
+\draw[edgearrow] (R) -- node[costlabel,above] {3} (P);
+\draw[edgearrow] (R) -- node[costlabel,below] {2} (Q);
+\draw[edgearrow] (Q) -- node[costlabel,left] {2} (P);
+\draw[edgearrow] (P) -- node[costlabel,above] {2} (V);
+\draw[edgearrow] (Q) -- node[costlabel,below] {6} (V);
+\draw[edgearrow] (V) -- node[costlabel,above] {3} (Z);
+\draw[edgearrow] (P) to[bend left=30] node[costlabel,above] {9} (Z);
+\end{tikzpicture}
+\end{center}
+
+\vspace{-0.15cm}
+\begin{enumerate}[(a)]
+\item Trace A*: record each removed state's $(g,h,f)$ and every improved
+frontier entry.
+\item Give A*'s path and cost.
+\item Give Greedy's path and cost.
+\end{enumerate}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 5 --- Reasoning to Follow}
+\small
+
+\begin{block}{For question (a)}
+Create columns for state, parent, $g$, $h$, $f$. Start with $g=0$; select
+minimum $f$, apply the tie rule, and test the goal \emph{on removal}. For each
+successor, compute its proposed $g$ and update its parent and priority if
+cheaper.
+\end{block}
+
+\begin{block}{For question (b)}
+Follow the final parents from the goal back to the start, reverse the
+sequence, and sum the edge costs. \Key{Check the sum against the goal's final
+$g$.}
+\end{block}
+
+\begin{alertblock}{For question (c)}
+Restart with the same graph and choose by $h$ \emph{alone}. Keep the stated
+duplicate rules. \Caution{Do not reuse A*'s selection order} --- Greedy
+produces a separate path that must be costed separately.
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 5 --- Worked Answer}
+
+\centering\small
+\begin{tabular}{@{}lrrrl@{}}\toprule
+\textbf{Removed} & $g$ & $h$ & $f$ & \textbf{Important change}\\\midrule
+$R$ & 0 & 6 & 6 & create $P(3,4,7)$, $Q(2,5,7)$\\
+$P$ & 3 & 4 & 7 & create $V(5,3,8)$, $Z(12,0,12)$\\
+$Q$ & 2 & 5 & 7 & proposed $V$ cost 8 is worse than 5\\
+$V$ & 5 & 3 & 8 & \Key{improve $Z:12\to 8$}\\
+$Z$ & 8 & 0 & 8 & stop\\\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\raggedright\small
+$P$ precedes $Q$ by alphabetical tie-breaking.
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{(b) A*}
+\Result{$R\to P\to V\to Z$, cost 8.}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{(c) Greedy}
+Chooses $P$ ($4<5$), then $Z$ ($0<3$). \Result{$R\to P\to Z$, cost 12.}
+Selecting by $h$ ignores the expensive edge to the goal.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 6 --- Admissibility and Consistency}
+
+\small
+Goal $W$. \Caution{Only these directed edges exist:}
+$L\!\to\!M{:}4$, $L\!\to\!N{:}1$, $N\!\to\!M{:}2$, $M\!\to\!W{:}2$,
+$N\!\to\!W{:}7$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.9,every node/.style={transform shape},
+  >=Stealth, font=\small]
+\node[startnode] (L) at (0,0) {$L$};
+\node[statenode] (N) at (2.8,-1.1) {$N$};
+\node[statenode] (M) at (2.8,1.1) {$M$};
+\node[goalnode] (W) at (5.8,0) {$W$};
+\draw[edgearrow] (L) -- node[costlabel,above] {4} (M);
+\draw[edgearrow] (L) -- node[costlabel,below] {1} (N);
+\draw[edgearrow] (N) -- node[costlabel,left] {2} (M);
+\draw[edgearrow] (M) -- node[costlabel,above] {2} (W);
+\draw[edgearrow] (N) -- node[costlabel,below] {7} (W);
+\end{tikzpicture}
+\end{center}
+
+\vspace{-0.1cm}
+\begin{enumerate}[(a)]
+\item Find $h^*$ for $L,M,N,W$.
+\item Check $h_1=(5,0,4,0)$, in that state order, for \emph{both} properties.
+\item Check the admissibility of $h_2=(5,2,6,0)$.
+\end{enumerate}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 6 --- Reasoning to Follow}
+
+\begin{block}{(a) True remaining costs}
+Draw the directed graph first. Start with \textbf{zero at the goal} and work
+backwards, comparing all possible remaining routes to obtain the minimum at
+each state.
+\end{block}
+
+\begin{block}{(b) Two separate checks}
+Compare every $h_1(n)$ with $h^*(n)$ for admissibility. \emph{Separately},
+check $h_1(u)\le c(u,v)+h_1(v)$ for every edge.
+\Key{One violation disproves a property; establishing it requires all checks.}
+\end{block}
+
+\begin{alertblock}{(c) Compare, do not eyeball}
+Compare the new estimates with the same true costs. Identify an overestimating
+state if one exists. \Caution{Do not judge from the size of the numbers alone.}
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 6 --- Worked Answer}
+
+\textbf{(a)} $h^*(W)=0$, \quad $h^*(M)=2$, \quad $h^*(N)=\min(7,\,2+2)=4$,
+\quad $h^*(L)=\min(4+2,\,1+4)=5$.
+
+\vspace{0.15cm}
+\begin{exampleblock}{(b) $h_1=(5,0,4,0)$}
+Every value is at most the true cost, so $h_1$ is \Result{admissible}.
+But consistency fails: $L\to M$ gives $5>4+0$, and $N\to M$ gives $4>2+0$.
+\Key{Admissibility alone did not establish consistency.}
+\end{exampleblock}
+
+\begin{alertblock}{(c) $h_2=(5,2,6,0)$}
+$h_2(N)=6>4=h^*(N)$, so $h_2$ is \Result{inadmissible}.
+The exact-cost heuristic $(5,2,4,0)$ is both admissible and consistent here.
+\end{alertblock}
+
+\small
+\textbf{For full credit.} (a) List all true remaining costs \emph{with} the
+route calculations. (b) Answer the two properties separately and include the
+comparisons or a violating edge. (c) Identify the overestimating state and give
+its numerical comparison.
+
+\end{frame}
+
+
+%=====================================================================
+\section{Local Search}
+%=====================================================================
+
+\begin{frame}{Four Formulation Questions}
+
+\begin{enumerate}
+\item \Key{State:} what complete candidate is stored?
+\item \Key{Objective:} how is its quality measured?
+\item \Key{Direction / target:} minimize or maximize; what is the desired value?
+\item \Key{Neighborhood:} what one-step changes generate other candidates?
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Path search vs.\ local search}
+For path search the \emph{action sequence} matters. Many local-search problems
+need only the \emph{final configuration}.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Memory is not free}
+Single-state local search keeps one candidate rather than a large frontier ---
+but \Caution{storing its variables still costs memory.}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\small
+Usually minimize cost, penalty, or energy $E$; maximize utility $U$. Defining
+$U=-E$ preserves the preference ordering while reversing the direction.
+\Key{Always state the direction.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Representation Changes the Problem}
+
+\begin{block}{Why the representation is a design decision}
+It changes the state-space size and decides which constraints are
+\emph{automatic} rather than penalised.
+\end{block}
+
+\begin{exampleblock}{$n$-queens, one queen per column}
+\begin{itemize}
+\item State: $n$ row variables (the column constraint is now automatic)
+\item State-space size: $n^n$
+\item Neighborhood: $n(n-1)$ one-queen row changes
+\item Objective: minimize \textbf{attacking pairs}; target value \textbf{zero}
+\end{itemize}
+\end{exampleblock}
+
+\centering\small
+\Key{Enforce hard requirements through the representation or constraints.
+Score preferences with the objective.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 7 --- Seating Formulation}
+
+\begin{block}{Scenario}
+Four speakers $A,B,C,D$ occupy four seats in a row, one speaker per seat.
+$A,B$ prefer \emph{adjacent} seats; $C,D$ prefer \emph{nonadjacent} seats.
+$p_X$ denotes speaker $X$'s seat position.
+\end{block}
+
+\begin{enumerate}[(a)]
+\item Define a state and give a valid example.
+\item Write an objective and its direction; define any new notation.
+\item Define a neighborhood operation that preserves validity.
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{alertblock}{Before you answer}
+\textbf{(a)} Verify your example includes each speaker and fills each seat
+exactly once. \textbf{(b)} Translate each preference into a measurable penalty,
+then test the objective on your example. \textbf{(c)} After the move, check
+\emph{both}: no duplicated speaker, no shared or empty seat.
+\end{alertblock}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 7 --- Worked Answer}
+
+\textbf{(a) State.} A \textbf{permutation} (an ordering with no repeated item)
+listing speakers from seat 1 to 4, for example \Result{$[C,A,B,D]$}. Each
+speaker appears once.
+
+\textbf{(b) Objective.} Minimize
+\[
+E=\mathbf{1}\!\left[\,|p_A-p_B|\ne 1\,\right]
+ +\mathbf{1}\!\left[\,|p_C-p_D|=1\,\right].
+\]
+\small
+$\mathbf{1}[\text{condition}]$ is 1 if true and 0 otherwise. This penalizes
+separated $A,B$ and adjacent $C,D$. The example above scores \Result{zero}.
+\emph{Alternative:} minimize
+$w_1\max(0,|p_A-p_B|-1)+w_2\mathbf{1}[|p_C-p_D|=1]$ with positive justified
+weights --- this gives a larger penalty for a larger separation.
+
+\normalsize
+\textbf{(c) Move.} \Result{Swap two speakers.} The permutation still contains
+every speaker exactly once. \Caution{Overwriting a seat without a swap could
+create duplicates.}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill Climbing and Landscape Vocabulary}
+
+\footnotesize
+Strict hill climbing accepts an \emph{improving} neighbor and stops when none
+exists. Improvement = lower penalty (minimization) or higher utility
+(maximization).
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Landscape features}
+\begin{itemize}
+\item \Key{Global optimum:} best anywhere in the state space.
+\item \Key{Strict local optimum:} better than every immediate neighbor,
+though a distant state may be better.
+\item \Key{Plateau:} a flat region where states have equal values.
+\item \Key{Shoulder:} a flat region from which improvement is reachable after
+sideways moves.
+\item \Key{Ridge:} available moves align poorly with a narrow improving
+direction.
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Variants}
+\textbf{Sideways moves} allow equal values --- limit them to prevent
+indefinite repetition. \textbf{Random restarts} begin from new candidates.
+\textbf{Stochastic} hill climbing chooses probabilistically among improvements;
+\textbf{first-choice} samples until it finds an improvement.
+\end{block}
+
+\begin{alertblock}{Two things to state}
+\Caution{Hill climbing generally has no global-optimum guarantee.}
+Greedy best-first is different: it keeps a \emph{frontier} of alternatives.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Exploration and Exploitation}
+\small
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Exploration}
+Searches \emph{different parts} of the state space: restart, occasionally
+accept a worse move, or try a substantially different candidate.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Exploitation}
+Improves a \emph{promising} candidate using nearby options.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{exampleblock}{Why a worse move can help}
+A temporary increase in penalty can move the search to a better part of the
+state space. Improving moves alone may remain in a locally good part.
+\Key{The balance depends on the landscape and the available evaluations.}
+\end{exampleblock}
+
+\begin{alertblock}{Counting effort honestly}
+An \emph{objective-function evaluation} calculates one candidate's score.
+\Caution{Comparing step counts alone can hide different numbers of
+evaluations.}
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 8 --- Read a Search Record}
+
+\small
+A program arranges equipment in a workshop, minimizing walking distance.
+Its record contains these actions:
+
+\begin{center}
+\begin{tabularx}{0.95\linewidth}{@{}p{14mm}X@{}}\toprule
+\textbf{Action} & \textbf{What the program does}\\\midrule
+1 & Tests small changes to its best layout and keeps a shorter-distance layout.\\
+2 & Creates a new random valid layout and tests it.\\
+3 & Tests small changes to that new layout and keeps an improvement.\\\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{enumerate}[(a)]
+\item Label each recorded action as exploration or exploitation, using
+evidence from the record.
+\item The program can test \textbf{12 more layouts}. Compare two plans:
+\emph{(i)} test all 12 near the current best layout, or \emph{(ii)} test 3 new
+starting layouts and use 9 tests near the most promising ones. Give one
+possible benefit and one possible limitation of each.
+\Caution{Do not assume either plan must win.}
+\end{enumerate}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 8 --- Worked Answer}
+\small
+
+\begin{exampleblock}{(a) Label the action, not the whole program}
+Action 1 is \Result{exploitation}: it improves the best layout through small
+changes.\\
+Action 2 is \Result{exploration}: it tests a different starting layout.\\
+Action 3 is \Result{exploitation}: it improves the new layout locally.\\
+\Key{Exploration and exploitation can occur at different times in one run.}
+\end{exampleblock}
+
+\begin{block}{(b) Both plans, both sides}
+\textbf{Plan (i), all 12 nearby:} more chances to improve the current good
+layout; but it tests only nearby candidates.\\
+\textbf{Plan (ii), 3 restarts + 9 local:} may reveal useful alternatives; but
+only 9 tests remain for nearby improvement, and the new starts may be poor.\\
+\Caution{The better choice depends on the layouts found and the cost of
+testing them.}
+\end{block}
+
+\small
+\textbf{For full credit.} (a) Three labels, each linked to its recorded action.
+(b) A benefit \emph{and} a limitation for each plan, referring to the test
+allocation, with no claim that one plan always succeeds.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Simulated Annealing}
+\small
+
+For minimization, $\Delta E=E_{\mathrm{new}}-E_{\mathrm{current}}$.
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{The acceptance rule}
+\Key{Accept every improving move.}\\[3pt]
+For a worse move, $\Delta E>0$ and
+\[ p=e^{-\Delta E/T},\qquad T>0. \]
+Draw $u\in[0,1)$; \Key{accept if $u<p$.}\\[3pt]
+\small Equal-valued moves have probability 1 under this standard rule.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{The role of $T$}
+\textbf{Higher $T$} makes a fixed worse move more likely $\Rightarrow$
+exploration.\\
+\textbf{Lower $T$} favors exploitation.\\
+Cooling too quickly may stop exploration early; too long at high temperature
+wastes evaluations.
+\end{block}
+
+\begin{alertblock}{State the assumption}
+\Caution{The theoretical global-optimum result requires suitably very slow
+cooling and a very long run} --- not merely a short run.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 9 --- Two Temperatures, One Move}
+
+\begin{block}{Scenario}
+A layout's penalty is \textbf{10}; a proposed neighbor's penalty is
+\textbf{13}. Use $u=0.40$.
+\end{block}
+
+\begin{enumerate}[(a)]
+\item Decide at $T=6$, using $e^{-0.5}\approx 0.61$.
+\item Decide at $T=1.5$, using $e^{-2}\approx 0.14$.
+\item Explain the temperature effect.
+\end{enumerate}
+
+\vspace{0.25cm}
+\begin{alertblock}{Method}
+Identify that the penalty is \emph{minimized}. Compute
+$\Delta E=E_{\mathrm{new}}-E_{\mathrm{current}}$. If it is positive, compute
+$p$ and compare the given draw $u$ with it. For (b), keep the same $\Delta E$
+and $u$; change \emph{only} the temperature.
+\end{alertblock}
+
+\trybanner
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 9 --- Worked Answer}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{(a) $T=6$}
+$\Delta E=13-10=3$\\[2pt]
+$p=e^{-3/6}\approx 0.61$\\[2pt]
+Since $0.40<0.61$: \Result{accept.}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{(b) $T=1.5$}
+$\Delta E=3$ (unchanged)\\[2pt]
+$p=e^{-3/1.5}\approx 0.14$\\[2pt]
+Since $0.40>0.14$: \Result{reject.}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\begin{block}{(c) The temperature effect}
+Higher temperature makes a temporary increase in penalty more likely, which
+can help the search escape a local optimum. Lower temperature favors keeping
+improvements. \Caution{The sign of $\Delta E$ must match a minimized penalty.}
+\end{block}
+
+\small
+\textbf{For full credit.} (a) and (b): write $\Delta E$, substitute into the
+probability formula, compare $u$ with $p$, and state accept or reject.
+(c) Connect temperature to exploration and exploitation.
+
+\end{frame}
+
+
+%=====================================================================
+\section{Independent Practice}
+%=====================================================================
+
+\begin{frame}{Independent Practice --- Try Before Reading the Answers}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{A --- Utility and PEAS}
+A library assistant selects book recommendations. In one week: $K$ = useful
+recommendations, $I$ = irrelevant recommendations, $D$ = average response delay
+in seconds.
+\begin{enumerate}[(a)]
+\item Define and justify a utility rewarding usefulness and penalizing
+irrelevance and delay.
+\item Name an input observation and an output action; explain their roles.
+\end{enumerate}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{B --- Local-search formulation}
+Six presentations occupy six time slots, exactly one per slot. Presentation
+$i$ prefers slot $r_i$; $p_i$ is its assigned slot.
+\begin{enumerate}[(a)]
+\item Define a complete state and a valid example.
+\item Write an objective penalizing distance from preferred slots.
+\item Define a move preserving the assignment requirements.
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Independent Practice --- C: Search and Heuristics}
+
+\small
+Start $J$, goal $O$. \Caution{Only these directed edges exist:}
+$J\!\to\!K{:}6$, $J\!\to\!L{:}2$, $L\!\to\!K{:}1$, $K\!\to\!O{:}2$,
+$L\!\to\!O{:}8$. \quad
+$h(J)=5$, $h(K)=2$, $h(L)=3$, $h(O)=0$.
+
+\vspace{0.05cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.76,every node/.style={transform shape},
+  >=Stealth, font=\small]
+\node[startnode,label=below:{\scriptsize $h=5$}] (J) at (0,0) {$J$};
+\node[statenode,label=above:{\scriptsize $h=2$}] (K) at (2.8,1.1) {$K$};
+\node[statenode,label=below left:{\scriptsize $h=3$}] (L) at (2.8,-1.1) {$L$};
+\node[goalnode,label=below:{\scriptsize $h=0$}] (O) at (5.8,0) {$O$};
+\draw[edgearrow] (J) -- node[costlabel,above] {6} (K);
+\draw[edgearrow] (J) -- node[costlabel,below] {2} (L);
+\draw[edgearrow] (L) -- node[costlabel,left] {1} (K);
+\draw[edgearrow] (K) -- node[costlabel,above] {2} (O);
+\draw[edgearrow] (L) -- node[costlabel,below] {8} (O);
+\end{tikzpicture}
+\end{center}
+
+\vspace{-0.1cm}
+\scriptsize
+\textbf{Rules:} generate alphabetically; test the goal on removal; BFS keeps
+first paths; UCS/A* keep cheapest frontier paths; no reopening; ties
+alphabetically.
+
+\small
+\begin{enumerate}[(a)]
+\item Give BFS's path and cost; explain its choice.
+\item Give UCS's order, improvements, path, and cost.
+\item Give A*'s order and each removed state's $(g,h,f)$.
+\item Check admissibility and consistency, with calculations.
+\end{enumerate}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Independent Practice --- D: Short Reasoning}
+
+\begin{block}{Answer each with a reason, not only a label}
+\begin{enumerate}[(a)]
+\item A minimized objective is 4 at the current state \emph{and} every
+neighbor. Why can strict hill climbing stop? Name the landscape feature.
+\item A layout search selects random candidates from the same small
+neighborhood every time. Does the word ``random'' alone establish that the
+search explores different parts of the state space? Explain.
+\item Two runs each test 20 candidates. One tests nearby changes to one
+starting layout; the other uses four different starting layouts. Is the number
+of tests alone enough to tell which run found the better solution? Explain.
+\item Must a fully observable environment be known? Explain.
+\end{enumerate}
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Independent Practice --- E: Objective Questions}
+\small
+
+\begin{block}{(a) MCQ --- one answer}
+A route search must minimize unequal positive travel costs, without a
+heuristic. Which method provides the suitable standard guarantee?
+Explain your choice.\\[2pt]
+\textbf{A} BFS \quad \textbf{B} UCS \quad \textbf{C} DFS \quad
+\textbf{D} Greedy using edge count
+\end{block}
+
+\begin{block}{(b) MSQ --- select all true statements}
+\begin{enumerate}[A]
+\item A consistent heuristic with zero goal value is admissible.
+\item Every admissible heuristic is consistent.
+\item A* with zero heuristic behaves like UCS.
+\item Greedy always returns a cheapest path when its heuristic is admissible.
+\end{enumerate}
+\vspace{-0.1cm}
+Justify each selection or rejection.
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Answers --- A: Utility and PEAS}
+
+\begin{exampleblock}{A (a)}
+Maximize \Result{$U=aK-bI-cD$}, with positive justified weights. Useful
+recommendations raise the score; irrelevant recommendations and delay reduce
+it. Explain the delay weight's units. \Key{Different valid formulations are
+accepted.} If comparing weeks with different recommendation volumes,
+normalizing by the number of rated recommendations may be useful.
+\end{exampleblock}
+
+\begin{exampleblock}{A (b)}
+User ratings or requests are \textbf{observations}. Displaying recommendations
+is an \textbf{action}. Ratings indicate usefulness; the display changes what
+the user sees.
+\end{exampleblock}
+
+\begin{block}{For full credit}
+(a) A formula, defined weights, the word \emph{maximize}, and a justification
+of the signs and units. (b) Name an observation and an action \emph{and}
+explain their roles.
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Answers --- B: Local-Search Formulation}
+\footnotesize
+
+\begin{exampleblock}{B (a) State}
+A \textbf{permutation} of presentation IDs in slot order, such as
+\Result{$[2,5,1,6,3,4]$}.
+\end{exampleblock}
+
+\begin{exampleblock}{B (b) Objective}
+Minimize
+\[ E=\sum_{i=1}^{6} \left| p_i - r_i \right| . \]
+Each term adds a penalty for distance from a preferred slot. Find $p_i$ from
+the candidate slot order.
+\end{exampleblock}
+
+\begin{exampleblock}{B (c) Move}
+\Result{Swap two presentations.} Each still appears once and each slot remains
+occupied once.
+\end{exampleblock}
+
+\textbf{For full credit.} A complete state and a valid example; a minimized
+objective with defined symbols; the swap \emph{and} why each presentation and
+slot still appears exactly once.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Answers --- C: BFS, UCS, A*}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{C (a) BFS}
+Removes $J,K,L,O$ and returns \Result{$J\to K\to O$, cost 8.}
+\Caution{It keeps first paths even though later paths are cheaper.}
+\end{block}
+
+\begin{exampleblock}{C (b) UCS}
+Removes $J(0),L(2),K(3),O(5)$.
+$L$ improves $K:6\to 3$ and creates $O(10)$; $K$ improves $O:10\to 5$.
+Path \Result{$J\to L\to K\to O$, cost 5.}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{C (c) A*}
+Removes $J(0,5,5)$, $L(2,3,5)$, $K(3,2,5)$, $O(5,0,5)$.
+$K$ initially has $(6,2,8)$ and improves after $L$; the goal improves after
+$K$.
+\end{exampleblock}
+
+\begin{block}{C (d) Heuristic check}
+True costs: $h^*(O)=0$, $h^*(K)=2$, $h^*(L)=\min(8,1+2)=3$,
+$h^*(J)=\min(6+2,2+3)=5$. The estimates match, so they are
+\Result{admissible}.\\
+Consistency holds: $5\le 6+2$, $5\le 2+3$, $3\le 1+2$, $2\le 2+0$,
+$3\le 8+0$.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Answers --- D: Short Reasoning}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{D (a)}
+Equal neighbors offer no \emph{strict} improvement, so the search stops on a
+\Result{plateau}. \Caution{It is not a strict local optimum} --- the neighbors
+are not strictly worse.
+\end{block}
+
+\begin{block}{D (b)}
+\Result{No.} Random selection inside one small neighborhood does not by itself
+establish broad exploration. Check how different the candidates are and
+whether the search reaches other parts of the state space.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{D (c)}
+\Result{No.} Equal test counts describe \emph{effort}, not the \emph{quality}
+found. Compare the best objective values. Different starts can help, but may
+also spend tests on poor candidates.
+\end{block}
+
+\begin{block}{D (d)}
+\Result{No.} Observability concerns \emph{seeing the state}; knownness
+concerns \emph{knowing the rules}. The full state can be visible while action
+effects remain unknown.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Answers --- E: MCQ and MSQ}
+\small
+
+\begin{exampleblock}{E (a) --- answer \Result{B}}
+\textbf{UCS} accounts for accumulated cost. BFS prefers depth; DFS follows a
+branch; Greedy's estimate alone gives no cheapest-path guarantee.
+\end{exampleblock}
+
+\begin{exampleblock}{E (b) --- answers \Result{A and C}}
+\textbf{A:} consistency implies admissibility under the stated goal condition.
+\textbf{C:} a zero heuristic gives $f=g$.\\
+\textbf{B} is disproved by Practice 6. \textbf{D} is false: Greedy ignores
+accumulated cost, so admissibility alone does not make it optimal.
+\end{exampleblock}
+
+\begin{alertblock}{Exam mechanics}
+(a) Enter \emph{one} answer letter. (b) Enter \emph{all} correct letters,
+following the exam instructions. \Caution{The explanations here are for
+learning} --- add reasoning in an exam only when the question asks for it.
+\end{alertblock}
+
+\end{frame}
+
+
+%=====================================================================
+\section*{Final Self-Check}
+%=====================================================================
+
+\begin{frame}{Final Self-Check Before the Exam}
+
+\begin{enumerate}
+\item Answer each labelled subquestion, and give a \emph{reason} rather than
+only a label.
+\item Define symbols, state minimize/maximize, and test utility signs and
+priorities.
+\item Check neighborhood validity, and follow the goal, duplicate, and tie
+rules exactly as stated.
+\item Keep $g$, $h$, $f$, depth, and path cost separate; verify the final
+parents and costs.
+\item Check \textbf{admissibility by states} and \textbf{consistency by
+edges}; state the assumptions behind every guarantee and complexity claim.
+\end{enumerate}
+
+\vspace{0.25cm}
+\begin{alertblock}{One last reminder}
+\Caution{These exercises practise general skills. They do not predict exam
+questions.} The lecture slides remain the full reference.
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\color{primary}\Huge\bfseries Questions?}\par
+\vspace{0.6cm}
+{\color{secondary}\rule{0.45\linewidth}{1.6pt}}\par
+\vspace{0.6cm}
+{\large Review notes: \texttt{SE444\_Midterm1\_Review.pdf}}\par
+\vspace{0.25cm}
+{\normalsize Prof.\ Anis Koubaa --- SE 444, Alfaisal University}
+\vfill
+\end{center}
+\end{frame}
+
+\end{document}

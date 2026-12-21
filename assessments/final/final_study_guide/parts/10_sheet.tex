@@ -1,0 +1,24 @@
+% ================================================================ ONE-PAGE SUMMARY
+\section{The last-day page}\label{sec:sheet}
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{50mm}@{}}\toprule
+Topic & Method, in order & Check before you move on\\\midrule
+\textbf{Planning} & Applicable: $\PRE\subseteq s$. \ $\Res=(s-\DEL)\cup\ADD$. Backward: relevant = adds a goal fact, deletes none; new goal $(g-\ADD)\cup\PRE$; plan read in reverse. Shortest plan: reason back from each goal fact to the action that adds it. & Missing fact = false. Is $h\le h^{*}$? One counter-example state proves ``not admissible''.\\
+\textbf{Joint table} & Sum the cells for a marginal. Divide by the condition. Normalise with $\alpha$. $P(a\lor b)=P(a)+P(b)-P(a\land b)$. & Table adds to 1; answers in $[0,1]$; independence needs $P(a\land b)=P(a)P(b)$.\\
+\textbf{Uncertainty vs vagueness} & Hidden fact $\Rightarrow$ probability. Fuzzy word $\Rightarrow$ degree of truth. & Could full sight answer it? Then it was uncertainty.\\
+\textbf{Bayes' rule} & Count 1\,000 cases, or $P(a\cond b)=P(b\cond a)P(a)/P(b)$, with $P(b)$ as a sum of two terms. Two clues: multiply likelihoods (state the conditional independence), then normalise. & Name prior, likelihood, posterior. Low base rate $\Rightarrow$ low posterior. After a miss, other cells have likelihood 1.\\
+\textbf{BN structure} & Numbers: $2^k$ per node with $k$ parents; joint $2^n-1$. One world: one entry per node, multiply. & $P(\neg x)=1-P(x)$ is not a new number.\\
+\textbf{d-separation} & List paths. Chain/fork: blocked if middle observed. Collider: open if it \emph{or a descendant} is observed. One blocked node blocks the path; all paths blocked $\Rightarrow$ d-separated. & Did you test every path? Did you look at the collider's descendants?\\
+\textbf{BN inference} & Keep query, evidence, ancestors. Name the hidden variables. Sum over hidden values, multiply one entry per node, normalise at the end. Reuse repeated sums (elimination). & Root prior multiplied in? Explaining away (usual case, each cause raises the effect): second cause found $\Rightarrow$ first cause down.\\
+\textbf{MDP} & $Q(s,a)=\sum P\,[R+\gamma V(s')]$, $V=\max_a Q$. Round $k$ uses round $k-1$ only. Self-loop: move $V$ to one side and solve. & End states 0. $\gamma$ multiplies $V(s')$, not $R$. Do not stop early: the policy can still flip.\\
+\textbf{Games} & Row player: compare down a column. Column player: along a row. Mark ties. Cell with both marks = pure NE. No pure NE: other player's $q$ makes you indifferent between the strategies you play with probability above 0. & Checked both players? Dominant = best against every choice. Largest total $\neq$ equilibrium.\\\bottomrule
+\end{tabularx}
+
+\normalsize
+\subsection*{The night before}
+\begin{itemize}
+\item Re-read this page and the seven Traps boxes. Do not start a new chapter.
+\item Redo \emph{one} worked example per chapter with the solution covered. If you can, explain each step aloud.
+\item In the exam: do the parts you are sure of first, write every step, and keep 10 minutes to check signs, sums to 1, and both players.
+\end{itemize}

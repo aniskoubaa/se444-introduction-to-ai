@@ -1,0 +1,714 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 11c (self-study): Inference in Bayesian Networks
+%
+% Not taught in class (decision 2026-11-29): students study it from this
+% deck and its short video. Essentials only.
+% Same recipe as L11a/L11b: Problem -> Idea -> Formula -> Run it -> Meaning,
+% every computation one step per click (\xstep), formulas in \fml boxes.
+%
+% Teaching story: two parts, each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 The inference problem: query, evidence, hidden and irrelevant
+%     variables on the rescue network. Inference by enumeration: sum the
+%     product of the tables over the hidden variables, then normalise. Run on
+%     P(Person | heat) = 0.18 / 0.34 = 0.529 (Fire hidden). Flowchart +
+%     pseudocode lit step by step.
+%   2 Variable elimination: in P(Person | heat, alarm) enumeration computes the
+%     Smoke sum four times, but it has only two values. Variable elimination
+%     pushes sums inward and stores each factor once: f1(F) = 0.857 / 0.113,
+%     f2(P) = 0.2475 / 0.1416, answer 0.304 (the alarm result of L11b,
+%     frame "Why the Alarm Matters After Heat Detection").
+% Wording follows the L11b direct-sentence rule (skill section 1.3a):
+% "heat is detected", "the probability of a person", "twelve probabilities".
+%     Flowchart + pseudocode; the cost (2^30 vs about 120 on a chain;
+%     order matters; NP-hard in general). Practice: P(Fire | alarm) = 0.655.
+% Legacy flow followed: ai_web_demos/lecture11-bayesian-networks/latex/
+% (enumeration, variable elimination), compressed.
+% Every number on a slide is checked by verify_l11c.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 13.3.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l11_shared}
+% student handout: SE444_L11c_probabilistic_inference_handout.tex inputs this
+% file with the beamer option handout (one page per frame, no animation steps).
+
+\title[Bayesian Networks III]{Inference in Bayesian Networks}
+\subtitle{Self-Study: Enumeration and Variable Elimination}
+
+% factor box and sum-tree styles
+\tikzset{
+  fbox/.style={draw=#1!70!black,fill=#1!18,thick,rounded corners=3pt,
+    font=\scriptsize,align=center,inner sep=3pt,minimum height=0.55cm},
+  tnode/.style={chip,font=\scriptsize\bfseries,minimum height=0.5cm},
+  tedge/.style={primary!55,thick},
+}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 11c (self-study) --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~13.3}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     1.425/secondary/\faTags/Name/{the query, the evidence and the hidden variables},
+     4.275/success/\faCalculator/Compute/{$P(\Per \cond \hea)$ by enumeration},
+     7.125/warning/\faRedo/Find/{the Smoke sums that enumeration computes twice},
+     9.975/danger/\faCompress/Run/{variable elimination, with heat and the alarm observed}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ self-check: compute $P(\Fir \cond \ala)$ on the practice slide};
+\end{tikzpicture}
+
+\note{%
+This is a self-study lecture. Here is what you will be able to do at the end.
+First, name the three kinds of variables in a question: the query, the
+evidence, and the hidden variables. Second, compute the probability of a
+person given heat by enumeration. Third, find the Smoke sums that
+enumeration computes twice. And fourth, compute the probability of a person
+given heat and the alarm by variable elimination, which computes each sum
+only once. To check yourself, the practice slide asks for the probability of
+a fire, given that the alarm rings.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Two Questions About Inference in the Rescue Network}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks III};
+  \mapbranch{-3.2,2.55}{secondary}{b1}{1. The inference problem}{Heat is detected. How do we compute $P(\Per \cond \hea)$ from 12 probabilities?}
+  \mapbranch{3.2,2.55}{success}{b2}{2. Variable elimination}{Enumeration computes each Smoke sum twice. Can we compute it once?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b2l.south);
+  \node[mmx] at (0,-2.05) {running example: the six-node rescue network of Lecture 11b};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {goal: after heat, show that the alarm lowers $P(\per)$ from 0.53 to 0.30, using the twelve probabilities};
+\end{tikzpicture}
+
+\note{%
+Two questions today. First: the rescue network describes six variables with
+twelve probabilities. After heat is detected, how does the robot compute the
+probability of a person from them? The method is called inference by
+enumeration. Second: enumeration computes the same Smoke sum twice. Can we
+compute each sum once and reuse it? That method is variable elimination. Our
+goal is a result you already know from Lecture 11b: after heat is detected,
+the alarm lowers the probability of a person from zero point five three to
+zero point three. Today we compute it.%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{The camera detects heat. How does the robot compute the probability of a person from the 12 network probabilities?}
+\section{The Inference Problem}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Query, Evidence, Hidden Variables}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape}]
+  \only<1| handout:0>{\rnet{bnv}{bnv}{bnv}{bnv}{bnv}{bnv}}%
+  \only<2| handout:0>{\rnet{bnv}{bnq}{bnv}{bnv}{bnv}{bnv}}%
+  \only<3| handout:0>{\rnet{bnv}{bnq}{bnv}{bnv}{bnobs}{bnv}}%
+  \only<4| handout:0>{\rnet{bng}{bnq}{bnv}{bnv}{bnobs}{bnv}}%
+  \only<5->{\rnet{bng}{bnq}{bnd}{bnd}{bnobs}{bnd}}%
+  \rnetedges
+  \node[font=\scriptsize\bfseries,text=secondary,anchor=south,visible on=<2->] at ([yshift=2pt]P.north) {query};
+  \node[font=\scriptsize\bfseries,text=warning!60!black,anchor=north,visible on=<3->] at ([yshift=-2pt]H.south) {evidence};
+  \node[font=\scriptsize\bfseries,text=success!40!black,anchor=south,visible on=<4->] at ([yshift=2pt]F.north) {hidden};
+  \node[font=\scriptsize\bfseries,text=primary!45,anchor=north,visible on=<5->] at ([yshift=-2pt]A.south) {irrelevant};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1| handout:0>{\begin{alertblock}{The heat question}
+\small
+\begin{cardlist}
+\item The camera detects heat.
+\item What is the probability of a person, from the twelve probabilities only?
+\end{cardlist}
+\end{alertblock}}%
+\only<2->{\begin{block}{Three kinds of variables}
+\small
+\begin{cardlist}
+\item \textbf{Query} $X = \Per$: what we ask about.
+\item<3-> \textbf{Evidence} $e = \hea$: what we observe.
+\item<4-> \textbf{Hidden} $Y = \Fir$: the other variables.
+\end{cardlist}
+\end{block}}
+\begin{exampleblock}<5->{Drop nodes that are not ancestors}
+\small Smoke, Alarm and Voice are not ancestors of Person or Heat. Drop them (Lecture 11b, voice query).
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the question of this lecture. The camera detects heat. What is
+the probability of a person, if the robot has only the twelve probabilities
+of the network? In Lecture 10 we read such answers from the full table. The
+robot no longer stores the full table.}%
+\only<2>{Every question has three kinds of variables. The first is the query:
+the variable we ask about. Here, Person, in blue.}%
+\only<3>{The second is the evidence: what we have observed. Here, the camera
+detects heat, in amber.}%
+\only<4>{The third kind is everything else: the hidden variables. We do not
+observe them and we do not ask about them. Here, Fire matters, because it is
+a parent of Heat.}%
+\only<5>{And Smoke, Alarm and Voice? In the voice query of Lecture 11b we kept
+only the query, the evidence and their ancestors. Smoke, Alarm and Voice are
+not ancestors of Person or Heat, so we drop them. In other words: only Fire
+stays hidden, so we must sum over fire and no fire.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Inference by Enumeration}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\begin{block}{How the full table answered}
+\small
+\begin{cardlist}
+\item Add the cells that match the evidence.
+\item Then normalise, so the answers sum to 1.
+\item<2-> Now each cell is a \textbf{product}: one table entry per node.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<4->{Enumeration in two steps}
+\small
+\begin{cardlist}
+\item Sum over the values of the hidden variables.
+\item In each term, multiply one entry per node.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}<3->{Formula: enumeration}
+\small
+\fml{$\displaystyle P(X \cond e) = \alpha \sum_{y} P(X, e, y)$\\[3pt]
+$\displaystyle P(x_1,\ldots,x_n) = \prod_{i} P\big(x_i \cond \Par(X_i)\big)$}
+$\alpha$: one over the sum, so the answers add to 1.
+\end{block}
+\begin{block}<4->{Formula: person and heat}
+\small
+\fml{$P(\per, \hea) = P(\per) \displaystyle\sum_{f} P(f)\,P(\hea \cond \per, f)$}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Remember how Lecture 10 answered a question from the full table. Keep
+the cells that agree with the evidence. Add them up. Then normalise: divide,
+so that the answers add up to one.}%
+\only<2>{We do exactly the same now. The only change: there is no full table to
+read a cell from. But the network gives every cell as a product of table
+entries, one entry per node.}%
+\only<3>{So here is the formula. The probability of the query given the evidence
+is alpha times the sum, over all values of the hidden variables, of the
+joint probability. And each joint probability is the product of one number
+per node, given its parents. Alpha is one over the total. It makes the
+answers add up to one.}%
+\only<4>{For the heat question: the probability of a person and heat equals P
+of person, times the sum over fire and no fire of P of fire times P of heat
+given person and fire. In other words: for fire and for no fire, multiply one
+entry per node, add the two products, and normalise at the end.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(p,h) = 0.2 (0.2 x 0.98 + 0.8 x 0.88) = 0.2 x 0.9 = 0.18
+% P(-p,h) = 0.8 (0.2 x 0.80 + 0.8 x 0.05) = 0.8 x 0.2 = 0.16; 0.18/0.34 = 0.529
+\begin{frame}{Run It: P(Person $|$ heat) by Enumeration}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.98,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,3.1) {probability that a person is present};
+  \beliefbar{2.3}{0.20}{prior}{secondary!65}
+  \begin{scope}[visible on=<5->]
+  \beliefbar{1.1}{0.53}{heat detected, by enumeration}{warning!85!black}
+  \node[chipg,font=\scriptsize] at (2.2,0.2) {\faCheckCircle\ same as the full table of Lecture 10a};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\xstep{1}{1}{Person present, sum over Fire:
+\fml{$P(\per, \hea) = 0.2 \times (0.2 \times 0.98 + 0.8 \times 0.88)$}
+\why{with a fire: 0.2 and 0.98; with no fire: 0.8 and 0.88.}}
+\xstep{2}{2}{Add inside the brackets, then multiply by $P(\per)$:
+\fml{$0.2 \times 0.9 = 0.18$}}
+\xstep{3}{3}{No person, the same sum over Fire:
+\fml{$P(\nper, \hea) = 0.8 \times (0.2 \times 0.80 + 0.8 \times 0.05) = 0.16$}}
+\xstep{4}{4}{Normalise:
+\fml{$P(\per \cond \hea) = \dfrac{0.18}{0.18 + 0.16} = 0.529$}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Let us run it. Step one, a person is present. We must sum over the
+hidden variable, Fire. With a fire: P of fire, zero point two, times P of
+heat given a person and a fire, zero point nine eight. Without a fire: zero
+point eight, times zero point eight eight. Multiply the sum by P of person,
+zero point two.}%
+\only<2>{Step two: add inside the brackets first. Zero point one nine six plus
+zero point seven zero four gives zero point nine. Times zero point two:
+zero point one eight.}%
+\only<3>{Step three: no person. The same sum over Fire, with the no person rows
+of the heat table. Zero point eight, times zero point two times zero point eight, plus
+zero point eight times zero point zero five. The answer: zero point one six.}%
+\only<4>{Step four: normalise. Zero point one eight over zero point three four.}%
+\only<5>{Zero point five two nine. Exactly the number Lecture 10a read from the
+full table. But this time the robot used only the network probabilities.
+In other words: enumeration computes P of person and heat, and P of no person
+and heat, from the network tables, then normalises, as the full table did.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Enumeration: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[fproc,minimum width=3.2cm,hlon=1] (n) at (0,3.3) {take the next value $x$\\of the query};
+  \node[fproc,minimum width=3.2cm,hlon=2] (y) at (0,2.05) {take each value $y$\\of the hidden variables};
+  \node[fproc,minimum width=3.2cm,hlon={3,4}] (m) at (0,0.8) {multiply one number per\\node; add to $Q(x)$};
+  \node[fdec] (d) at (0,-0.6) {more\\values?};
+  \node[fret,hlon=5] (r) at (0,-1.95) {return: normalise $Q$};
+  \draw[farr] (n) -- (y); \draw[farr] (y) -- (m); \draw[farr] (m) -- (d);
+  \draw[farr] (d) -- node[right,font=\scriptsize] {no} (r);
+  \draw[farr] (d.east) -- ++(0.55,0) |- node[pos=0.25,right,font=\scriptsize] {yes} (n.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\begin{pseudobox}{Pseudocode: Enumeration-Ask}
+\pln{0}{\kw{function} \textsc{Enumeration-Ask}($X$, $e$)}
+\pl{1}{1}{\kw{for each} value $x$ of $X$ \kw{do}}
+\pln{2}{$Q(x) \gets 0$}
+\pl{2}{2}{\kw{for each} value $y$ of the hidden variables \kw{do}}
+\pl{3,4}{3}{$Q(x) \gets Q(x) + \prod_i P(x_i \cond \Par(X_i))$}
+\pl{5}{1}{\kw{return} $Q / \sum_x Q(x)$ \hfill {\color{primary!50}normalise}}
+\end{pseudobox}
+
+\exline{%
+\only<1| handout:0>{Query Person: first $x = \per$, then $x = \nper$.}%
+\only<2| handout:0>{Hidden: Fire. Try $f$, then $\neg f$.}%
+\only<3| handout:0>{$\per$: $0.2 \times 0.2 \times 0.98 = 0.0392$ and $0.2 \times 0.8 \times 0.88 = 0.1408$.}%
+\only<4| handout:0>{$Q(\per) = 0.18$. \ Same loop: $Q(\nper) = 0.128 + 0.032 = 0.16$.}%
+\only<5>{$0.18 / 0.34 = 0.529$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is enumeration as an algorithm. Step one: take the next value of
+the query. For Person, first a person, then no person.}%
+\only<2>{Step two: for this value, take every combination of values of the
+hidden variables. Here there is one hidden variable, Fire, so two
+combinations: fire, and no fire.}%
+\only<3>{Step three: for each combination, multiply one number per node, given
+its parents. With a person and a fire: zero point two, times zero point two,
+times zero point nine eight, which is zero point zero three nine two. With a
+person and no fire: zero point one four zero eight.}%
+\only<4>{Add these products into Q of x. Q of person is zero point one eight.
+The loop then does the same for no person and gets zero point one six.}%
+\only<5>{Step five: when no value is left, normalise. Zero point one eight over
+zero point three four, zero point five two nine. In other words: loop over the
+values of Person, loop over the values of Fire, multiply one entry per node,
+and divide by the total at the end.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Heat is detected and the alarm rings. Enumeration computes each Smoke sum twice. Can we compute it once and reuse it?}
+\section{Variable Elimination}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% P(p,h,a) = P(p) sum_f P(f) P(h|p,f) sum_s P(s|f) P(a|s)
+% the Smoke sum depends on f only: 0.857 (fire), 0.113 (no fire).
+\begin{frame}{Which Sums Does Enumeration Compute Twice?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.1,every node/.style={transform shape}]
+  \foreach \x/\lab/\nm in {0/{person}/a,3.6/{no person}/b}{
+    \node[tnode,draw=danger!60] (r\nm) at (\x+1.1,2.3) {$P(\text{\lab})$};
+    \node[tnode] (f\nm) at (\x+0.2,1.1) {fire};
+    \node[tnode] (n\nm) at (\x+2.0,1.1) {no fire};
+    \draw[tedge] (r\nm) -- (f\nm); \draw[tedge] (r\nm) -- (n\nm);
+    \node[fbox=warning,visible on=<3->] (sf\nm) at (\x+0.2,-0.2) {$\sum_s$\\$0.857$};
+    \node[fbox=secondary,visible on=<3->] (sn\nm) at (\x+2.0,-0.2) {$\sum_s$\\$0.113$};
+    \node[fbox=primary,visible on=<2| handout:0>] at (\x+0.2,-0.2) {$\sum_s$\\?};
+    \node[fbox=primary,visible on=<2| handout:0>] at (\x+2.0,-0.2) {$\sum_s$\\?};
+    \draw[tedge,visible on=<2->] (f\nm) -- (\x+0.2,0.22);
+    \draw[tedge,visible on=<2->] (n\nm) -- (\x+2.0,0.22);}
+  \node[flabi,visible on=<2->] at (2.9,-1.05) {$\sum_s$ = $\sum_{s} P(s \cond f)\,P(\ala \cond s)$};
+  \node[chipr,font=\scriptsize,visible on=<4->] at (2.9,-1.65) {4 Smoke sums computed, only 2 different};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{alertblock}{Heat and alarm observed}
+\small Query: $P(\Per \cond \hea, \ala)$. Hidden variables: Fire and Smoke.
+\end{alertblock}
+\begin{block}<4->{Smoke sums computed twice}
+\small
+\begin{cardlist}
+\item The Smoke sum depends only on the value of Fire.
+\item Enumeration computes it again for each value of Person.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now a harder question: the alarm question of Lecture 11b. The camera
+detects heat and the alarm rings. What is the probability of a person? Now
+two variables are hidden: Fire and Smoke. Enumeration builds a tree. For a
+person, it tries fire and no fire. For no person, again fire and no fire.}%
+\only<2>{Under each fire branch, enumeration must also sum over Smoke: P of
+smoke given the fire value, times P of alarm given smoke. That is a small
+sum at each of the four leaves.}%
+\only<3>{Look at the values. With a fire, the Smoke sum is zero point eight
+five seven. Without a fire, zero point one one three. Look carefully: the
+same two numbers appear in the person tree and in the no person tree.}%
+\only<4>{So enumeration computes four Smoke sums, but there are only two
+different ones. The Smoke sum depends on Fire only, not on Person. Here only
+two extra sums are computed. In a big network the same sum can be computed
+millions of times. Can we compute each sum once and reuse it? [pause]}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Variable Elimination}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\xstep{1}{1}{Enumeration writes all the sums outside:
+\fml{$\displaystyle P(p, \hea, \ala) = \sum_f \sum_s P(p)\,P(f)\,P(\hea \cond p, f)\,P(s \cond f)\,P(\ala \cond s)$}}
+\xstep{2}{2}{Move each sum next to the factors that use it:
+\fml{$\displaystyle P(p)\sum_f P(f)\,P(\hea \cond p, f)\,\underbrace{\sum_s P(s \cond f)\,P(\ala \cond s)}_{f_1(F)}$}
+\why{$P(p)$ has no $f$ or $s$; only the last two factors have $s$.}}
+\xstep{3}{3}{Compute $f_1(F)$ \textbf{once}: one value for fire, one for no fire. Reuse both.}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}<4->{Two new terms}
+\small
+\begin{cardlist}
+\item A \textbf{factor}: a small table over some variables, like $f_1(F)$.
+\item \textbf{Eliminate} a variable: multiply its factors, then sum it out.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{Result}
+\small Same answer as enumeration, but each Smoke sum is computed once.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the idea. Enumeration writes the formula with all the sums on
+the outside. Sum over fire, sum over smoke, of five factors multiplied
+together.}%
+\only<2>{But look at which factors use which variable. P of person uses neither
+fire nor smoke, so it can move to the front. Only the last two factors use
+smoke. So the sum over smoke can move inside, next to them. This is the
+same rule as in arithmetic: two times three plus two times four is two
+times seven.}%
+\only<3>{The sum over smoke depends only on Fire. So we compute it once, for
+fire and for no fire, and store the two numbers in a small table. We call
+it f one of F.}%
+\only<4>{Two new terms. A factor is a small table of numbers over some
+variables, like f one of F. To eliminate a variable means: multiply the
+factors that contain it, then sum it out. The result is a new, smaller
+factor.}%
+\only<5>{This is variable elimination. It gives exactly the same answer as
+enumeration. In other words: compute each inner sum once, store it in a
+factor, and reuse it.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% f1(F) = 0.9 x 0.95 + 0.1 x 0.02 = 0.857 ; 0.1 x 0.95 + 0.9 x 0.02 = 0.113
+% f2(p) = 0.2 x 0.98 x 0.857 + 0.8 x 0.88 x 0.113 = 0.2475
+% f2(-p) = 0.2 x 0.80 x 0.857 + 0.8 x 0.05 x 0.113 = 0.1416
+% 0.2 x 0.2475 = 0.0495 ; 0.8 x 0.1416 = 0.1133 ; 0.0495 / 0.1628 = 0.304
+\begin{frame}{Run It: P(Person $|$ heat, alarm) by Variable Elimination}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \node[flabi] at (1.6,3.05) {factors, each computed once};
+  \node[fbox=warning,minimum width=3.2cm,visible on=<1->] at (1.6,2.35) {$f_1(F)$: \ fire $0.857$, \ no fire $0.113$};
+  \node[fbox=secondary,minimum width=3.2cm,visible on=<3->] at (1.6,1.35) {$f_2(P)$: \ person $0.2475$\\no person $0.1416$};
+  \node[fbox=success,minimum width=3.2cm,visible on=<4->] at (1.6,0.25) {person $0.0495$\\no person $0.1133$};
+  \draw[farr,visible on=<3->] (1.6,2.05) -- (1.6,1.75);
+  \draw[farr,visible on=<4->] (1.6,0.95) -- (1.6,0.65);
+  \node[chipg,font=\footnotesize,visible on=<5->] at (1.6,-0.65) {$P(\per \cond \hea, \ala) = 0.304$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.58\textwidth}
+\xstep{1}{1}{Eliminate Smoke:
+\fml{$f_1(f) = 0.9 \times 0.95 + 0.1 \times 0.02 = 0.857$\\$f_1(\neg f) = 0.1 \times 0.95 + 0.9 \times 0.02 = 0.113$}}
+\xstep{2}{2}{Eliminate Fire, for a person:
+\fml{$f_2(p) = 0.2 \times 0.98 \times 0.857 + 0.8 \times 0.88 \times 0.113$}
+\why{$P(f)\,P(\hea \cond p, f)\,f_1(f)$, summed over $f$.}}
+\xstep{3}{3}{So $f_2(p) = 0.2475$; \ for no person, $f_2(\neg p) = 0.1416$.}
+\xstep{4}{4}{Multiply by $P(\Per)$: \ $0.2 \times 0.2475 = 0.0495$, \ $0.8 \times 0.1416 = 0.1133$.}
+\xstep{5}{5}{Normalise:
+\fml{$\dfrac{0.0495}{0.0495 + 0.1133} = 0.304$}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Let us run it. The order: first Smoke, then Fire. Step one: eliminate
+Smoke. With a fire: smoke with zero point nine, and then the alarm with zero
+point nine five; or no smoke, and a false alarm with zero point zero two.
+Zero point eight five seven. Without a fire: zero point one one three. This
+is our first factor, f one, computed once.}%
+\only<2>{Step two: eliminate Fire. For a person, multiply P of fire, P of heat
+given a person and that fire value, and f one, then add over fire and no
+fire. Notice that we read f one from the table. We do not compute it again.}%
+\only<3>{Step three: for a person, zero point two four seven five. For no person,
+the same sum with the no person heat rows: zero point one four one six. That is
+the second factor, f two of Person.}%
+\only<4>{Step four: multiply by the prior of Person. Zero point two times zero
+point two four seven five, and zero point eight times zero point one four
+one six.}%
+\only<5>{Step five: normalise. Zero point three zero four. Lecture 11b showed
+this result: after heat is detected, the alarm lowers the probability of a
+person from zero point five three to zero point three. Now we have computed
+it from the twelve network probabilities, with each factor computed once.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Variable Elimination: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[fproc,minimum width=3.3cm,hlon=1] (a) at (0,3.3) {one factor per node,\\evidence fixed};
+  \node[fproc,minimum width=3.3cm,hlon=2] (b) at (0,2.1) {pick the next\\hidden variable $H$};
+  \node[fproc,minimum width=3.3cm,hlon=3] (c) at (0,0.95) {multiply the factors\\that contain $H$};
+  \node[fproc,minimum width=3.3cm,hlon=4] (d) at (0,-0.15) {sum out $H$: new factor};
+  \node[fdec] (q) at (0,-1.35) {hidden\\left?};
+  \node[fret,hlon=5] (r) at (0,-2.55) {multiply, normalise};
+  \draw[farr] (a) -- (b); \draw[farr] (b) -- (c); \draw[farr] (c) -- (d); \draw[farr] (d) -- (q);
+  \draw[farr] (q) -- node[right,font=\scriptsize] {no} (r);
+  \draw[farr] (q.east) -- ++(0.55,0) |- node[pos=0.25,right,font=\scriptsize] {yes} (b.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\begin{pseudobox}{Pseudocode: Elimination-Ask}
+\pln{0}{\kw{function} \textsc{Elimination-Ask}($X$, $e$)}
+\pl{1}{1}{$F \gets$ one factor per relevant node, with $e$ fixed}
+\pl{2}{1}{\kw{for each} hidden variable $H$, in an order \kw{do}}
+\pl{3}{2}{$g \gets$ product of the factors in $F$ that contain $H$}
+\pl{4}{2}{replace them in $F$ by $\sum_h g$}
+\pl{5}{1}{\kw{return} normalise(product of the factors in $F$)}
+\end{pseudobox}
+
+\exline{%
+\only<1| handout:0>{$P(F)$, $P(P)$, $P(s \cond F)$, $P(\ala \cond S)$, $P(\hea \cond P, F)$. Voice: not an ancestor.}%
+\only<2| handout:0>{Order: Smoke first, then Fire.}%
+\only<3| handout:0>{Smoke: multiply $P(S \cond F)$ and $P(\ala \cond S)$.}%
+\only<4| handout:0>{Sum out Smoke: $f_1(F) = 0.857, 0.113$. Then Fire: $f_2(P)$.}%
+\only<5>{$P(P) \times f_2(P)$, normalised: $0.304$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is variable elimination as an algorithm. Step one: make one factor
+per relevant node, and fix the evidence. For the alarm question: the tables
+of Fire, Person, Smoke, Alarm and Heat, with heat and alarm set to true.
+Voice is not an ancestor of the query or the evidence, so it is dropped.}%
+\only<2>{Step two: pick the next hidden variable, in some order. Here, Smoke
+first, then Fire.}%
+\only<3>{Step three: multiply all the factors that contain this variable. For
+Smoke: P of smoke given fire, and P of alarm given smoke.}%
+\only<4>{Step four: sum out Smoke. The result replaces those factors: f one of
+Fire. Then the loop goes back and eliminates Fire in the same way, which
+gives f two of Person.}%
+\only<5>{Step five: no hidden variable is left. Multiply P of Person by f two
+and normalise: zero point three zero four. In other words: for each hidden
+variable, multiply its factors and sum it out; at the end, multiply and
+normalise.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% chain of 30 hidden true/false nodes: 2^30 = 1,073,741,824 terms;
+% VE along the chain: 30 steps x 4 products = 120.
+\begin{frame}{Cost on a Chain: Enumeration vs Variable Elimination}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.2,2.2) {a chain of 30 hidden true/false nodes};
+  \node[font=\footnotesize\bfseries,anchor=east] at (1.2,1.4) {enumeration};
+  \fill[danger!55] (1.3,1.2) rectangle (5.4,1.6);
+  \node[font=\footnotesize,anchor=north] at (3.35,1.15) {$2^{30} \approx 1.07$ billion terms};
+  \begin{scope}[visible on=<2->]
+  \node[font=\footnotesize\bfseries,anchor=east] at (1.2,0.2) {elimination};
+  \fill[success!60!black] (1.3,0.0) rectangle (1.36,0.4);
+  \node[font=\footnotesize,anchor=west] at (1.45,0.2) {about $30 \times 4 = 120$ products};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}<3->{Elimination order}
+\small
+\begin{cardlist}
+\item A good order keeps each factor small.
+\item A bad order builds factors over many variables.
+\end{cardlist}
+\end{block}
+\begin{alertblock}<4->{Limit of exact inference}
+\small
+\begin{cardlist}
+\item For a general network, exact inference is NP-hard.
+\item Elimination is fast when at most one path joins two nodes.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{How many products does each method need? Take a chain of thirty hidden
+true or false nodes. Enumeration tries every combination of their values: two to the
+thirty, about one billion terms.}%
+\only<2>{Variable elimination removes the chain nodes one at a time. Each step multiplies a
+small factor of two by two numbers and sums one variable out: about four
+products. Thirty steps: about one hundred and twenty products instead of
+one billion.}%
+\only<3>{But the elimination order matters. A good order keeps every factor
+small. A bad order can create a factor over many variables, and that factor
+is again a big table.}%
+\only<4>{There is also a limit. For a general Bayesian network, exact inference
+is NP-hard: no known method is fast for every network. But when
+there is at most one path between any two nodes, a network called a
+polytree, variable elimination is fast. For very large networks, AI uses
+approximate methods, such as sampling.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(f, a) = 0.2 x 0.857 = 0.1714 ; P(-f, a) = 0.8 x 0.113 = 0.0904 ; 0.655
+\begin{frame}{Practice: P(Fire $|$ alarm) by Variable Elimination}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape}]
+  \only<1| handout:0>{\rnet{bnq}{bnv}{bnv}{bnobs}{bnv}{bnv}}%
+  \only<2->{\rnet{bnq}{bnd}{bng}{bnobs}{bnd}{bnd}}%
+  \rnetedges
+  \node[chipg,font=\scriptsize,visible on=<5->] at (1.7,-1.6) {$P(\fir) = 0.2 \to P(\fir \cond \ala) = 0.655$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Question: the alarm rings}
+\small Compute $P(\Fir \cond \ala)$ with variable elimination.
+\end{block}
+\xstep{2}{1}{Keep Fire, Smoke, Alarm. \ Drop Person, Heat, Voice: not ancestors of Fire or Alarm.}
+\xstep{3}{2}{Eliminate Smoke: \ $f_1(F) = 0.857, \ 0.113$.
+\why{the $f_1(F)$ of the alarm question: reuse it.}}
+\xstep{4}{3}{Multiply by $P(F)$: \ $0.2 \times 0.857 = 0.1714$, \ $0.8 \times 0.113 = 0.0904$.}
+\xstep{5}{4}{Normalise:
+\fml{$P(\fir \cond \ala) = \dfrac{0.1714}{0.1714 + 0.0904} = 0.655$}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Your turn. The alarm rings. What is the probability of a fire? Use
+variable elimination. Pause the video and try it before the next step.}%
+\only<2>{Step one: find the relevant nodes. The query is Fire, the evidence is
+the Alarm. Their ancestors are Fire and Smoke. Person, Heat and Voice are
+not ancestors, so we drop them. Only Smoke is hidden.}%
+\only<3>{Step two: eliminate Smoke. This is the factor f one that we already
+computed: zero point eight five seven with a fire, zero point one one three
+without. Because we stored f one, we do not compute it again.}%
+\only<4>{Step three: multiply by the prior of Fire. Zero point one seven one
+four, and zero point zero nine zero four.}%
+\only<5>{Step four: normalise. Zero point six five five. In other words: the alarm
+raises the probability of a fire from zero point two to about two in three. It
+is not certain, because the alarm sometimes rings without smoke.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Inference in Three Rules}
+\vspace{0.12cm}
+\begin{block}{Rules for inference}
+\small
+\begin{cardlist}
+\item \textbf{Enumeration}: $P(X \cond e) = \alpha \sum_y \prod_i P(x_i \cond \Par(X_i))$. Sum, multiply, normalise.
+\item \textbf{Repeated sums}: enumeration computes the same inner sum, like the Smoke sum, in many branches.
+\item \textbf{Variable elimination}: multiply, sum out, store the factor, reuse it. The order matters.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 12, from beliefs to decisions}
+\small Given the probability of a person in the room, which route should the robot take?
+\end{exampleblock}
+
+\note{%
+Three rules should stay with you. First, enumeration: to answer a query,
+sum over the hidden variables, multiply one entry per node, and normalise.
+Second, enumeration computes the same inner sums many times, such as the
+Smoke sum in each branch of the tree. Third, variable elimination computes
+each sum once: multiply the factors that contain a variable, sum it out,
+store the new factor, and reuse it. The order of elimination matters, and
+for a general network exact inference is NP-hard. Next lecture: the robot
+knows the probability of a person in the room. Now it must choose a route.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What We Computed in the Rescue Network}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks III};
+  \mapbranch{-3.2,2.55}{secondary}{b1}{1. The inference problem}{\yes\ Query, evidence, hidden\\\yes\ $P(\per \cond \hea) = 0.529$}
+  \mapbranch{3.2,2.55}{success}{b2}{2. Variable elimination}{\yes\ Each factor computed once\\\yes\ Heat and alarm observed:\\$P(\per \cond \hea, \ala) = 0.304$}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b2l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next, Lecture 12: from beliefs to decisions};
+\end{tikzpicture}
+
+\note{%
+Back at the map. The network describes six variables with twelve
+probabilities, and enumeration answers any query from them: name the query,
+the evidence and the hidden variables, then sum, multiply and normalise.
+After heat is detected, that gave zero point five two nine for the
+probability of a person. Enumeration computes the same Smoke sum twice, so
+variable elimination computes each factor once and reuses it. With heat and
+the alarm observed, that gave zero point three zero four, the result of
+Lecture 11b. Next lecture: from beliefs to decisions.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 12} --- From beliefs to decisions.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~13.3\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

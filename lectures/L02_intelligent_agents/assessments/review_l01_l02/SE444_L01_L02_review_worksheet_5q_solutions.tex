@@ -1,0 +1,417 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=2.2cm,bottom=2cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{needspace}
+\usepackage{verbatim}
+\usepackage{tikz}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 — Introduction to Artificial Intelligence}
+\rhead{\small\color{accent}L01--L02 Review Session — Instructor Copy}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---- solution + rubric blocks -----------------------------------------
+\definecolor{solbg}{HTML}{EEF4EC}
+\definecolor{solrule}{HTML}{7FA36F}
+\definecolor{rubbg}{HTML}{F6F1E7}
+\definecolor{rubrule}{HTML}{C2A662}
+
+\definecolor{thkbg}{HTML}{EAF0F7}
+\definecolor{thkrule}{HTML}{6E8FB5}
+
+\newenvironment{think}{%
+  \par\vspace{6pt}\noindent
+  \begin{tikzpicture}[baseline=(box.north)]
+    \node[draw=thkrule,fill=thkbg,line width=0.7pt,rounded corners=3pt,
+          inner sep=9pt,text width=\linewidth-22pt,align=left] (box) \bgroup
+      {\color{thkrule!60!black}\bfseries\footnotesize HOW TO THINK ABOUT IT}\par\vspace{3pt}%
+      \setlength{\parskip}{4pt}\small%
+}{%
+    \egroup;
+  \end{tikzpicture}\par\vspace{4pt}}
+
+\newlist{steps}{enumerate}{1}
+\setlist[steps]{label=\textbf{\color{thkrule!60!black}\arabic*.},leftmargin=1.6em,
+                topsep=2pt,itemsep=3pt,parsep=0pt}
+
+\newenvironment{solution}{%
+  \par\vspace{6pt}\noindent
+  \begin{tikzpicture}[baseline=(box.north)]
+    \node[draw=solrule,fill=solbg,line width=0.7pt,rounded corners=3pt,
+          inner sep=9pt,text width=\linewidth-22pt,align=left] (box) \bgroup
+      {\color{solrule!60!black}\bfseries\footnotesize MODEL ANSWER}\par\vspace{3pt}\setlength{\parskip}{5pt}%
+}{%
+    \egroup;
+  \end{tikzpicture}\par\vspace{4pt}}
+
+\newenvironment{rubric}{%
+  \par\vspace{2pt}\noindent
+  \begin{tikzpicture}[baseline=(box.north)]
+    \node[draw=rubrule,fill=rubbg,line width=0.7pt,rounded corners=3pt,
+          inner sep=9pt,text width=\linewidth-22pt,align=left] (box) \bgroup
+      {\color{rubrule!55!black}\bfseries\footnotesize GRADING RUBRIC}\par\vspace{3pt}\setlength{\parskip}{4pt}\small%
+}{%
+    \egroup;
+  \end{tikzpicture}\par\vspace{8pt}}
+
+\newcommand{\answerbox}[1]{}
+\newcommand{\teach}[1]{\par\vspace{2pt}{\small\color{accent}\textbf{Teaching note.}\ #1}\par\vspace{6pt}}
+
+\newcommand{\qhead}[4]{%
+  \Needspace{5\baselineskip}%
+  \vspace{6pt}%
+  {\color{accent}\large\bfseries Question #1.\ #2}\\[2pt]
+  {\small\color{black!60}\textbf{Type:} #3 \quad\textbullet\quad \textbf{Suggested time:} #4}
+  \par\vspace{2pt}\hrule height 0.6pt\vspace{6pt}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} L01--L02 Review Worksheet — Solutions}\\[4pt]
+  {\large Concepts, Critical Thinking, and Pseudocode}\\[4pt]
+  {\normalsize\bfseries\color{black!65} INSTRUCTOR COPY — model answers and grading rubrics}\\[6pt]
+  {\small SE 444 — Introduction to Artificial Intelligence \quad\textbullet\quad Alfaisal University}
+\end{center}
+
+\vspace{4pt}
+\noindent\begin{tikzpicture}
+  \draw[rule,fill=soft,rounded corners=3pt] (0,0) rectangle (\linewidth,1.55);
+  \node[anchor=north west,inner sep=9pt,text width=\linewidth-20pt,font=\small,align=left] at (0,1.55)
+    {\textbf{Session plan.} Five questions, 30 minutes of student work. Selected from the
+     \textit{SE 444 L01--L02 Review Question Bank} (Q2, Q16, Q23, Q25, Q31).
+     Require every answer to follow: \textit{claim $\rightarrow$ course concept $\rightarrow$
+     evidence from the scenario $\rightarrow$ assumption or limitation.} Award credit for the
+     justification, not for the label alone.};
+\end{tikzpicture}
+
+\vspace{8pt}
+
+% ------------------------------------------------------------------ Q1
+\qhead{1}{Percept or Internal State?}{Concept}{4 minutes}
+
+A delivery robot's camera currently reports:
+
+\hspace*{1.5em}\texttt{person\_detected = True, distance = 2.5 metres}
+
+Its memory contains:
+
+\hspace*{1.5em}\texttt{corridor\_B\_was\_blocked\_30\_seconds\_ago = True}
+
+Which item is a \textbf{percept}, and which item is part of the agent's \textbf{internal
+state}? Explain the distinction, and state what the agent would lose if the second item
+were deleted.
+
+\begin{think}
+\begin{steps}
+  \item \textbf{Name the task.} Two items, two labels. This is a classification question, so
+        the definitions decide it --- not intuition about which item ``feels'' more important.
+  \item \textbf{Recall the two definitions before looking at the items.} A percept is what
+        the sensors deliver \emph{on this step}. Internal state is what the agent stores or
+        derives so that information survives beyond the step on which it arrived.
+  \item \textbf{Test each item against the definition.} Ask of each: \emph{could a sensor
+        produce this reading right now?} The camera line, yes. The 30-second-old blockage,
+        no --- nothing senses the past.
+  \item \textbf{Answer the ``what is lost'' part by deletion.} Remove the item and ask what
+        the agent can no longer tell apart. Look for two situations with the same current
+        percept that need different actions.
+  \item \textbf{Write it in the required structure:} claim, then the course concept that
+        justifies it, then the evidence from this scenario, then the limitation.
+\end{steps}
+\end{think}
+\begin{solution}
+The camera report is a \textbf{percept}: it is information arriving through the sensors on
+the current step. The remembered blockage is \textbf{internal state}: it is stored or
+derived information that is no longer present in any current sensor reading.
+
+A percept describes what the agent can see \emph{now}; internal state describes what the
+agent believes about parts of the world it cannot currently see.
+
+If the remembered blockage were deleted, the agent would become a simple reflex agent over
+this variable. It could not distinguish two situations that look identical to the camera
+but differ in history, so it could re-enter corridor B repeatedly. Memory is what lets the
+percept history, rather than the current percept alone, influence the action.
+\end{solution}
+\begin{rubric}
+1 point: correct labelling of both items. \quad
+1 point: definition-based distinction (currently sensed vs stored/derived beyond the
+current percept). \quad
+2 points: consequence of deleting the state --- the agent cannot separate histories that
+share a current percept, so it may loop.
+\end{rubric}
+\teach{Common error: students call the remembered item a ``percept from 30 seconds ago''.
+Push back --- once it is stored, it is a belief, and beliefs can be stale (see Q18 in the
+full bank).}
+
+% ------------------------------------------------------------------ Q2
+\qhead{2}{Select the Simplest Sufficient Agent}{Concept / Application}{6 minutes}
+
+Consider three versions of the delivery task:
+
+\begin{enumerate}[label=\Alph*.,leftmargin=2em,itemsep=1pt]
+  \item The robot moves in one empty corridor. Whenever its front sensor reports an
+        obstacle, waiting is always the correct action.
+  \item The robot must remember which of two corridors was previously blocked.
+  \item The robot must choose a sequence of corridors that reaches a destination on a
+        campus map.
+\end{enumerate}
+
+For each version, select the \textbf{simplest justified design} from: simple reflex,
+model-based reflex, goal-based. For B and C, state precisely what the simpler design
+would fail to do.
+
+\begin{think}
+\begin{steps}
+  \item \textbf{Do not start from the designs --- start from the task.} For each version
+        ask one deciding question: \emph{does the correct action depend on anything beyond
+        the current percept?} If yes, \emph{does it depend on future steps?}
+  \item \textbf{Know what each design adds.} Simple reflex: current percept only.
+        Model-based: adds memory of what is no longer visible. Goal-based: adds a
+        destination and search over action sequences.
+  \item \textbf{Match the minimum.} Pick the first design in that list whose added feature
+        the task actually requires. Anything simpler breaks; anything more complex is
+        unjustified cost.
+  \item \textbf{Justify by failure, not by preference.} For B and C, describe what the
+        \emph{next-simpler} design cannot do. The reliable test for memory: can two
+        histories produce the same current percept but demand different actions?
+  \item \textbf{Sanity check.} If your answer is ``goal-based'' for all three, you have
+        stopped choosing and started defaulting.
+\end{steps}
+\end{think}
+\begin{solution}
+\textbf{A --- simple reflex.} The correct action depends on the current percept alone: if
+an obstacle is reported, wait. No history changes the right answer, so no memory is
+justified.
+
+\textbf{B --- model-based reflex.} The agent must retain information that is not present
+in the current percept. A simple reflex agent maps the current percept to an action, so it
+cannot distinguish two histories with identical current readings --- exactly the case here,
+where both corridors currently look clear but only one was blocked before.
+
+\textbf{C --- goal-based.} The agent must reason over \emph{sequences} of future actions to
+reach a destination. A model-based reflex agent remembers the past but still selects each
+action by rule; it has no representation of a destination and does not search for a route,
+so it cannot systematically produce a multi-step path.
+\end{solution}
+\begin{rubric}
+1 point per correct design (3 points). \quad
+1 point: what a simple reflex agent fails to do in B (cannot separate histories sharing a
+percept). \quad
+1 point: what a model-based reflex agent fails to do in C (no goal representation, no
+search over action sequences).
+\end{rubric}
+\teach{The transferable rule is: \emph{choose the least complex design the task environment
+does not break}. Memory is added when hidden information changes the correct action;
+planning is added when the correct action depends on future steps.}
+
+% ------------------------------------------------------------------ Q3
+\qhead{3}{The Powerful Planner}{Critical Thinking}{5 minutes}
+
+The delivery robot's camera detects a child, but the child is omitted from the state
+passed to the planner. The planner computes the mathematically optimal route and causes
+a dangerous near miss. A team member proposes:
+
+\hspace*{1.5em}\textit{``The solution is to replace the planner with a more powerful algorithm.''}
+
+Evaluate the claim. Classify the primary failure (syntax, runtime, logic,
+representation, model, or algorithmic limitation) and defend your classification.
+
+\begin{think}
+\begin{steps}
+  \item \textbf{Redraw the pipeline before judging.} Perceive $\rightarrow$ represent
+        $\rightarrow$ decide $\rightarrow$ act. Every failure lives at one of these stages.
+  \item \textbf{Trace the child through it.} Detected by the camera (perceive: fine),
+        missing from the state (represent: \emph{lost here}), route computed (decide:
+        working correctly on what it received).
+  \item \textbf{Apply the recovery test.} Ask: \emph{if I made the failing-stage component
+        stronger, would the problem go away?} A better planner still never sees the child ---
+        so the planner is not the failing stage.
+  \item \textbf{Name the category} from the list, and say why the neighbouring categories
+        are wrong (it is not a logic error: no condition is inverted; not an algorithmic
+        limitation: the algorithm is expressive enough).
+  \item \textbf{Locate the fix at the failing stage,} and state how you would test it.
+\end{steps}
+\end{think}
+\begin{solution}
+The claim is wrong. The primary failure is a \textbf{representation problem}: information
+that was successfully perceived was discarded before it reached the planner.
+
+The planner is not malfunctioning. Given the state it received --- a state with no child in
+it --- the route it produced really was optimal. A more powerful algorithm would solve the
+same incomplete problem faster or more optimally, and would still produce an unsafe route,
+because no algorithm can reason about information it never receives.
+
+The fix belongs upstream, in the perception-to-state pipeline: ensure detected pedestrians
+are propagated into the state used for decisions, and test that propagation explicitly.
+\end{solution}
+\begin{rubric}
+2 points: classifies the failure as a representation problem (not a logic error, not an
+algorithmic limitation). \quad
+2 points: defends it by arguing that a stronger planner optimises the same incomplete
+problem and cannot recover discarded information. \\
+Award at most 1 point for naming the right category with no defence.
+\end{rubric}
+\teach{This is the single most useful idea in L02 for later lectures: search and planning
+quality is bounded by the state representation. Connect it forward to L03.}
+
+% ------------------------------------------------------------------ Q4
+\qhead{4}{Partial Observability and Reflex Agents}{Critical Thinking}{5 minutes}
+
+Evaluate the statement:
+
+\hspace*{1.5em}\textit{``A simple reflex agent can never operate rationally in a partially
+observable environment.''}
+
+Give either a counterexample or the additional condition needed to make the claim
+accurate. Be precise about \emph{which} hidden information matters.
+
+\begin{think}
+\begin{steps}
+  \item \textbf{Read the quantifier first.} The claim says \emph{never}. A universal claim
+        is refuted by a single counterexample --- so your first move is to try to build one,
+        not to argue in general terms.
+  \item \textbf{Construct the counterexample deliberately.} You need an environment that is
+        partially observable, yet where the correct action is fixed by the current percept.
+        Hide something irrelevant: the rest of the campus is unobserved; the stopping rule
+        does not care.
+  \item \textbf{If the counterexample holds, repair the claim} instead of just rejecting it.
+        Turn ``never'' into a conditional: \emph{when} is internal state genuinely required?
+  \item \textbf{State the trigger precisely.} It is not partial observability itself. It is
+        that the \emph{hidden} information changes which action is correct --- equivalently,
+        two histories share a current percept but need different actions.
+  \item \textbf{Close the loop.} Show your repaired claim still explains why memory was
+        needed in the corridor-B case.
+\end{steps}
+\end{think}
+\begin{solution}
+The statement is too strong as written.
+
+A simple reflex agent is sufficient whenever the correct action depends only on the current
+percept --- even in a partially observable environment, provided the \emph{hidden} part of
+the state does not change which action is correct. Counterexample: a robot in a corridor
+whose only rule is ``if an obstacle is within 0.5\,m, stop''. The rest of the campus is
+unobserved, but that hidden information does not affect the correct action here.
+
+The accurate version of the claim is conditional: \emph{internal state is required when the
+hidden information affects which action is correct}, that is, when two percept histories
+producing the same current percept demand different actions. Partial observability alone is
+not the trigger; the relevance of what is hidden is.
+\end{solution}
+\begin{rubric}
+2 points: rejects the absolute claim. \quad
+2 points: states the precise repair --- state is needed only when the hidden information
+affects the correct action. \quad
+1 point: supports it with a valid counterexample or with the identical-percept /
+different-required-action formulation.
+\end{rubric}
+\teach{Ask for a show of hands before revealing the answer; most students defend the strong
+claim. The correction sharpens the definition of partial observability more than any
+lecture slide does.}
+
+% ------------------------------------------------------------------ Q5
+\qhead{5}{Write the Agent in Pseudocode}{Pseudocode}{10 minutes}
+
+Write, \textbf{in pseudocode}, the decision logic of a model-based reflex agent for the
+delivery robot. The agent keeps one state variable, \texttt{blocked\_count}, and on every
+step receives the percept \texttt{(obstacle, battery\_level, delivered)}. It must:
+
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item stop after delivery;
+  \item return to the charger when battery is below 20\%;
+  \item choose another route after detecting an obstacle on \emph{two consecutive} steps;
+  \item wait after detecting an obstacle once;
+  \item move otherwise.
+\end{itemize}
+
+Start from the state update below, then write the decision rules. Afterwards, name
+(i)~the internal state and (ii)~one important fact about the world that this state still
+does \textbf{not} represent.
+
+\vspace{2pt}
+\noindent\begin{tikzpicture}
+  \draw[rule,fill=soft,rounded corners=3pt] (0,0) rectangle (\linewidth,2.1);
+  \node[anchor=north west,font=\small\ttfamily,align=left,inner sep=8pt] at (0.15,2.05)
+    {procedure ACT(obstacle, battery\_level, delivered)\\
+     \hspace*{1em}if obstacle then blocked\_count $\leftarrow$ blocked\_count + 1\\
+     \hspace*{1em}else blocked\_count $\leftarrow$ 0\\
+     \hspace*{1em}\textit{-- write your decision rules below --}};
+\end{tikzpicture}
+
+\begin{think}
+\begin{steps}
+  \item \textbf{Turn each bullet into a condition--action rule} before writing any code:
+        delivered $\rightarrow$ STOP; battery $<$ 20 $\rightarrow$ charger; two consecutive
+        obstacles $\rightarrow$ reroute; obstacle $\rightarrow$ WAIT; otherwise MOVE.
+  \item \textbf{Ask which conditions can hold at the same time.} Delivered \emph{and}
+        blocked. Low battery \emph{and} blocked. Because they overlap, order is part of the
+        answer, not a detail --- termination and safety go first.
+  \item \textbf{Decide where the state update belongs.} \texttt{blocked\_count} must be
+        updated \emph{before} the rules read it, or the ``two consecutive'' rule fires one
+        step late.
+  \item \textbf{Check the reset.} A counter that only increments is not memory of
+        \emph{consecutive} steps. A clear percept must set it back to zero.
+  \item \textbf{Dry-run before you commit.} Trace three steps by hand, including two
+        obstacles in a row, and confirm the action changes on the second one.
+  \item \textbf{Only then answer the reflection parts:} what is stored, and what about the
+        world is still invisible to this agent.
+\end{steps}
+\end{think}
+\begin{solution}
+\textbf{Pseudocode.} The rules must be ordered, because more than one condition can hold at
+once. Delivery and low battery dominate obstacle handling.
+
+\vspace{2pt}
+{\ttfamily\small
+procedure ACT(obstacle, battery\_level, delivered)\\
+\hspace*{1.2em}if obstacle then blocked\_count $\leftarrow$ blocked\_count + 1\\
+\hspace*{1.2em}else blocked\_count $\leftarrow$ 0\\[3pt]
+\hspace*{1.2em}if delivered then return STOP\\
+\hspace*{1.2em}if battery\_level $<$ 20 then return RETURN\_TO\_CHARGER\\
+\hspace*{1.2em}if blocked\_count $\geq$ 2 then return CHOOSE\_ALTERNATIVE\_ROUTE\\
+\hspace*{1.2em}if obstacle then return WAIT\\
+\hspace*{1.2em}return MOVE
+}
+
+\vspace{4pt}
+\textbf{(i) Internal state:} \texttt{blocked\_count}, the number of consecutive steps on
+which an obstacle was detected. It is the only thing the agent carries between steps, and
+it is what makes this a model-based rather than a simple reflex agent.
+
+\textbf{(ii) Not represented:} the agent has no location, no destination, no map or route
+connectivity, no distance to the charger, no model of pedestrian motion, and no knowledge of
+whether the alternative route is any better. It can react to being blocked, but it cannot
+plan --- and \texttt{RETURN\_TO\_CHARGER} may not even be reachable at 19\% battery.
+\end{solution}
+\begin{rubric}
+8 points: correct decision logic \emph{in the right priority order}
+(delivered $\rightarrow$ battery $\rightarrow$ two consecutive obstacles $\rightarrow$ single
+obstacle $\rightarrow$ move). Deduct 2 if the state update is placed after the decisions;
+deduct 2 if \texttt{blocked\_count} is never reset. \quad
+2 points: internal state correctly identified. \quad
+2 points: one substantive missing world fact.
+\end{rubric}
+\teach{Trace the sequence \texttt{(F,70,F)}, \texttt{(T,69,F)}, \texttt{(T,68,F)},
+\texttt{(F,18,F)}, \texttt{(F,17,T)} on the board: MOVE, WAIT,
+CHOOSE\_ALTERNATIVE\_ROUTE, RETURN\_TO\_CHARGER, STOP. Steps 2 and 3 have the same percept
+and different actions --- that is the whole argument for internal state, made concrete.}
+
+\vfill
+{\footnotesize\color{black!55} Instructor copy. Source: \textit{SE 444 --- L01 and L02 Review Question Bank} (Questions 2, 16, 23, 25, and 31). Do not distribute before the session.}
+
+\end{document}

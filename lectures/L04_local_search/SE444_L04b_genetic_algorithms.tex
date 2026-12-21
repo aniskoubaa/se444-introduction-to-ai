@@ -1,0 +1,1862 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 04b: Genetic Algorithms
+%
+% Teaching story:
+%   L04a ended on one limit: every method held ONE state, so two good boards
+%   could never be combined -> hold a POPULATION -> borrow four words from
+%   biology and define them precisely -> encode a state as a chromosome ->
+%   turn cost into fitness, because selection multiplies scores -> the three
+%   operators, one at a time: selection (who reproduces), crossover (how two
+%   become one), mutation (how a lost value comes back) -> run the loop on
+%   4-queens and watch a solution appear -> measure it on 8-queens, nine
+%   parameter settings, 37.5% to 97.5% -> then the honest part: crossover
+%   pays only when the parts are independent, and 8-queens' parts are not ->
+%   compare all four methods of Lecture 04 on one axis.
+%
+% This deck is part b of Lecture 04. Part a (hill climbing, simulated
+% annealing) is SE444_L04a_local_search.tex in the same directory, and the
+% two share tmp/ and images/. The 8-queens representation, the objective
+% function h, and the state-space landscape curve are all carried over from
+% part a and are recapped, not re-derived, on the first content slide.
+%
+% EVERY NUMBER ON EVERY SLIDE COMES FROM tmp/queens_data.py (8-queens) or
+% tmp/queens4_data.py (the 4-queens trace). Do not edit a count, a percentage
+% or a board by hand -- change the script and re-run it:
+%     cd tmp && python3 queens_data.py > report.txt
+%     cd tmp && python3 queens4_data.py > report4.txt
+% In particular the nine-setting parameter table is report.txt section 8 in
+% full, not a selection: the bad settings are the point of that slide.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 4.1.4
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Genetic Algorithms]{Local Search and Optimization}
+\subtitle{Genetic Algorithms}
+
+% ---------------------------------------------------------------------
+% Chessboard machinery, identical to L04a so a board drawn there and a board
+% drawn here are the same picture. Cell (column c, row r), c = 1..8 left to
+% right and r = 1..8 top to bottom, sits at (c-0.5, 8.5-r).
+% ---------------------------------------------------------------------
+\tikzset{
+  cell/.style={font=\tiny,text=primary!65},
+  qq/.style={font=\large,text=primary},
+  qhot/.style={font=\large,text=danger},
+  boardlabel/.style={font=\tiny,text=primary!55},
+}
+
+\newcommand{\board}[2][0.52]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[white] (0,0) rectangle (8,8);
+  \foreach \c in {0,...,7}{\foreach \r in {0,...,7}{
+     \pgfmathtruncatemacro{\sh}{mod(\c+\r,2)}
+     \ifnum\sh=1\relax \fill[secondary!14] (\c,\r) rectangle ++(1,1);\fi}}
+  \draw[primary!30] (0,0) grid (8,8);
+  \draw[primary,thick] (0,0) rectangle (8,8);
+  #2
+\end{tikzpicture}%
+}
+
+\newcommand{\qn}[2]{\node[qq] at ({#1-0.5},{8.5-#2}) {\faChessQueen};}
+\newcommand{\qnhot}[2]{%
+  \fill[danger!22] ({#1-1},{8-#2}) rectangle ++(1,1);
+  \node[qhot] at ({#1-0.5},{8.5-#2}) {\faChessQueen};}
+
+% ---------------------------------------------------------------------
+% 4x4 board, for the generation trace. The board BODIES are generated:
+%     cd tmp && python3 queens4_data.py --boards
+% The generated file must stay under tmp/ -- the Makefile globs
+% lectures/*/*.tex and would try to build a sibling .tex as its own deck.
+% ---------------------------------------------------------------------
+\newcommand{\boardiv}[2][1.15]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[white] (0,0) rectangle (4,4);
+  \foreach \c in {0,...,3}{\foreach \r in {0,...,3}{
+     \pgfmathtruncatemacro{\sh}{mod(\c+\r,2)}
+     \ifnum\sh=1\relax \fill[secondary!14] (\c,\r) rectangle ++(1,1);\fi}}
+  \draw[primary!30] (0,0) grid (4,4);
+  \draw[primary,thick] (0,0) rectangle (4,4);
+  #2
+\end{tikzpicture}%
+}
+\input{tmp/boards_4queens}
+
+% ---------------------------------------------------------------------
+% A chromosome drawn as gene boxes. \genes[box size]{value/code,...}
+% code: a = parent A (indigo), b = parent B (amber), m = mutated (red),
+%       n = neutral.  This is the workhorse macro of the deck: every
+% operator slide is the same eight boxes with different fills.
+% ---------------------------------------------------------------------
+\newcommand{\genes}[2][0.34]{%
+\begin{tikzpicture}[baseline=(g1.base)]
+  \foreach \v/\k [count=\i] in {#2}{
+    \def\gcol{white}%
+    \ifnum\pdfstrcmp{\k}{a}=0 \def\gcol{secondary!28}\fi
+    \ifnum\pdfstrcmp{\k}{b}=0 \def\gcol{warning!45}\fi
+    \ifnum\pdfstrcmp{\k}{m}=0 \def\gcol{danger!45}\fi
+    \node[draw=primary!60,fill=\gcol,minimum size=#1 cm,inner sep=0pt,
+          font=\scriptsize] (g\i) at ({(\i-1)*#1},0) {\v};}
+\end{tikzpicture}}
+
+% ---------------------------------------------------------------------
+% Plots. Every plotted value is a number already printed by
+% tmp/queens_data.py (section named at each plot).
+% ---------------------------------------------------------------------
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18,
+  lsaxis/.style={font=\tiny,tick label style={font=\tiny},
+    label style={font=\tiny},axis lines=left,axis line style={primary!50},
+    tick style={primary!50},every axis plot/.append style={thick}}}
+
+% ---------------------------------------------------------------------
+% The state-space landscape from L04a. ONE curve, reused, so that a student
+% who saw part a reads the recap slide as the same ground. Points ON it:
+%   shoulder (2.0,1.78)-(3.3,1.80)   global max (4.6,3.60)
+%   valley (6.4,0.85)   local max (8.4,2.62)   plateau (10.7,1.92)-(12.2,1.92)
+% ---------------------------------------------------------------------
+\newcommand{\lscurve}[1][secondary]{%
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(0,1.00)(1.0,1.45)(2.0,1.78)};
+  \draw[#1,very thick] (2.0,1.78) -- (3.3,1.80);
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(3.3,1.80)(4.0,2.80)(4.6,3.60)(5.4,2.60)(6.4,0.85)};
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(6.4,0.85)(7.4,1.70)(8.4,2.62)(9.2,1.90)(9.9,1.25)};
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(9.9,1.25)(10.3,1.75)(10.7,1.92)};
+  \draw[#1,very thick] (10.7,1.92) -- (12.2,1.92);}
+\tikzset{
+  lsdot/.style={circle,fill=#1,inner sep=1.5pt},
+  lsdot/.default=danger,
+  lsnote/.style={font=\tiny,text=#1,align=center,inner sep=1pt},
+  lsnote/.default=primary,
+  lsmove/.style={->,>=Stealth,thick,#1},
+  lsmove/.default=danger,
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 04b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~4.1.4}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\vspace{-0.15cm}
+{\small Lecture 04a maintained \textbf{one current state}. This lecture
+maintains a \textbf{population of states}. This change makes it possible to
+combine information from two states.\par}
+\vspace{0.10cm}
+
+\hspace{0.30cm}
+\begin{tikzpicture}[
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.62cm,inner sep=0pt},
+  ttl/.style={font=\small\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\scriptsize,text=primary!80,anchor=north west,
+              align=left,text width=10.6cm},
+  gap/.style={font=\scriptsize\itshape,text=danger!85,anchor=west}]
+
+  \def\rowa{4.50}\def\rowb{3.00}\def\rowc{1.50}\def\rowd{0.00}
+
+  \draw[secondary!45,line width=1.8pt] (0,\rowa) -- (0,\rowd);
+
+  % --- 1
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.46,\rowa) {From one state to a population};
+  \node[bdy] at (0.46,{\rowa-0.20})
+    {Holding several states makes one new operation possible:
+     \textbf{combine two states to create a new state}.};
+  \node[gap] at (0.60,{\rowa-1.06})
+    {$\rightarrow$ first, each state needs a suitable representation:};
+
+  % --- 2
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.46,\rowb) {Encoding and fitness};
+  \node[bdy] at (0.46,{\rowb-0.20})
+    {A state becomes a \textbf{chromosome}, and the objective becomes a
+     \textbf{fitness} score that grows as the state improves.};
+  \node[gap] at (0.60,{\rowb-1.06})
+    {$\rightarrow$ then three operators act on those chromosomes:};
+
+  % --- 3
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.46,\rowc) {Selection, crossover, mutation};
+  \node[bdy] at (0.46,{\rowc-0.20})
+    {Selection chooses parents. Crossover combines them. Mutation can
+     restore a value that disappeared from the population.};
+  \node[gap] at (0.60,{\rowc-1.06})
+    {$\rightarrow$ run the loop, then evaluate its performance:};
+
+  % --- 4
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.46,\rowd) {Behaviour, parameters, and limits};
+  \node[bdy] at (0.46,{\rowd-0.20})
+    {The same algorithm solves 8-queens \textbf{37.5\,\%} or
+     \textbf{97.5\,\%} of the time, depending only on how it is tuned.};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+{\centering\small Part 5 compares all four methods using one common measure:
+\textbf{objective-function evaluations}.\par}
+
+\note{%
+Lecture 04a introduced methods that maintained one current state. This lecture
+introduces a method that maintains many states at the same time. This
+population makes a new operation possible: two states can be combined to
+create a third state. First, we need a representation that supports this
+operation. This representation is called a chromosome. We also need a score
+that increases as a state improves. This score is called fitness. We then
+study three operators. Selection chooses the parents. Crossover combines the
+parents. Mutation introduces new variation. After tracing the complete loop,
+we evaluate nine parameter settings. Success ranges from thirty-seven and a
+half per cent to ninety-seven and a half per cent. Finally, we compare all four
+methods from Lecture 04 using objective-function evaluations.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.06cm}
+\small
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{Explain} what a population makes possible that a single state
+cannot, and state the assumption this relies on.
+\item \textbf{Design} a chromosome encoding and a fitness function for a
+problem you have not seen before.
+\item \textbf{Apply} selection, crossover and mutation by hand, and compute
+roulette-wheel and tournament outcomes.
+\item \textbf{Choose} a crossover operator that is valid for a given encoding,
+including permutation encodings.
+\item \textbf{Predict} the effect of population size, mutation rate and
+selection pressure on the result.
+\item \textbf{Judge} whether a genetic algorithm is the right method for a
+stated problem and budget.
+\end{enumerate}
+
+\vspace{0.02cm}
+\begin{block}{Evidence of learning}
+\small Given two parents and a cut point, you can produce the child, its
+fitness, and say whether the child could have been reached by any method in
+Lecture 04a.
+\end{block}
+
+\note{%
+Six outcomes. Outcome two is the one that appears most often in examinations,
+and it is deliberately the same shape as the formulation outcome in part a: you
+are given a problem in words and you must produce an encoding and a scoring
+function. Outcome four is the one students most often get wrong, because the
+textbook crossover operator silently produces invalid states as soon as your
+encoding is a permutation, which is the case for the travelling salesperson
+problem and for scheduling. Outcome five is not asking you to memorise
+parameter values. It is asking you to predict a direction: if I raise the
+mutation rate, what happens, and why. Outcome six asks for a judgement. There
+is no best method; there is a best method for a stated problem and a stated
+budget.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{From One State to a Population}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Recap: Lecture 04a Results on 8-Queens}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+{\scriptsize Three methods, measured on 8-queens:\par}
+\vspace{0.06cm}
+{\centering\scriptsize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Method} & \textbf{Solved} & \textbf{Evals} \\
+\midrule
+Hill climbing      & 14.1\,\%  & 228 \\
++ sideways moves   & 94.4\,\%  & 1\,244 \\
++ random restarts  & 100\,\%   & 1\,723 \\
+Simulated annealing& 87.8\,\%  & 851 \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.14cm}
+\begin{block}{Same state and $h$ as Lecture 04a}
+\small A state is an array of 8 numbers, $s_i$ is the row of the queen in
+column $i$, and $h(s)$ counts attacking pairs. \textbf{Nothing about the
+problem changes today.}
+\end{block}
+\end{column}
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.46]
+  \lscurve
+  \node[lsdot] at (8.4,2.62) {};
+  \node[lsnote=danger] at (8.4,3.25) {current\\state};
+  \node[lsdot=success!70!black] at (4.6,3.60) {};
+  \node[lsnote=success!60!black] at (4.6,4.30) {goal};
+  \node[lsdot=primary!60] at (2.6,1.79) {};
+  \node[lsdot=primary!60] at (11.4,1.92) {};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\begin{alertblock}{One state at a time}
+\small At any moment the search was at \textbf{one point} on this curve.
+Restarts visited several points, but one after another, sharing nothing
+between them.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+A short recap, because this lecture builds directly on the last one. Three
+methods were measured on eight queens. Plain hill climbing solves it fourteen
+times in a hundred for two hundred and twenty-eight evaluations. Allowing
+sideways moves takes that to ninety-four per cent. Random restarts always
+finish. Simulated annealing reaches eighty-eight per cent and is the cheapest
+of the strong methods. Nothing about the problem itself changes today. A state
+is still the array of eight numbers giving the row of the queen in each column,
+and h still counts attacking pairs. What changes is how many states the
+algorithm holds. Look at the curve. Every method in part a sat at exactly one
+point on it at any moment. Random restarts did visit several points, but one
+after another, and nothing learned at one point was carried to the next. Each
+restart began from nothing.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Holding a Population of States}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\includegraphics[width=\linewidth]{one_vs_population}
+\par\vspace{0.04cm}
+{\scriptsize One state represents one region. A population can represent\\
+several regions at the same time.}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{exampleblock}{Genetic algorithm}
+\small Hold a \textbf{population} of states --- typically 100. Build new states
+by \textbf{combining two} existing ones, and keep the better ones.
+\end{exampleblock}
+
+\begin{block}{Assumption: useful parts stay useful}
+\small Useful parts from two parents should remain useful when combined.
+If the parts interact strongly, crossover may break those relationships and
+use evaluations without improving the population.
+\end{block}
+
+\vspace{0.06cm}
+{\centering\small In Part 4, we test this assumption on two 8-queens
+solutions.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the one operation that no method in the last lecture could perform. If
+two different boards are each good in a different region of the space, no
+method in part a could combine them, because none of them ever held two boards
+at the same time. Genetic algorithms make it possible in the simplest way
+imaginable: keep a hundred states instead of one, and define an operator that
+builds a new state out of two existing ones. Be clear about the assumption
+straight away, because it is the thing that decides whether this works at all.
+The assumption is that a useful part from one parent remains useful when it is
+combined with a part from another parent. When this assumption is reasonable,
+crossover can produce useful states efficiently. When the parts strongly
+constrain each other, crossover may break useful relationships. In Part 4, we
+test this assumption on 8-queens by combining parts of two solutions.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Evolutionary Algorithms: Family and Vocabulary}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Evolutionary algorithm family}
+\small A group of population-based methods that copy natural selection:
+\textbf{genetic algorithms} (this lecture), evolution strategies, genetic
+programming, evolutionary programming. They differ in what a chromosome is,
+not in the loop.
+\end{block}
+
+\begin{alertblock}{Metaheuristic: you supply the design}
+\small A \textbf{metaheuristic} is a general search strategy, not a finished
+algorithm. You supply the representation, the fitness function and the
+operators.
+\end{alertblock}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{Biology terms in search}
+\centering
+\scriptsize
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Biology} & \textbf{Search} \\
+\midrule
+Gene        & One component of a state \\
+Chromosome  & One complete state \\
+Individual  & One candidate solution \\
+Population  & A set of states held at once \\
+Generation  & One pass of the loop \\
+Fitness     & The objective, larger is better \\
+Parents     & The states chosen to combine \\
+Offspring   & A new state built from them \\
+\bottomrule
+\end{tabular}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+{\centering\small For 8-queens: a \textbf{gene} is one column's row, a
+\textbf{chromosome} is the array of eight, and the \textbf{population} is
+typically 100 or 200 of those arrays.\par}
+
+\note{%
+Some vocabulary before the algorithm, because the words are borrowed from
+biology and that is where students get lost. Evolutionary algorithms are a
+family of population-based methods that copy natural selection. Genetic
+algorithms are the member we study. Evolution strategies, genetic programming
+and evolutionary programming are the others; they differ mainly in what a
+chromosome is allowed to be. Genetic programming, for instance, evolves whole
+programs rather than arrays of numbers. All of them run the same loop. Now the
+dictionary. A gene is one component of a state. A chromosome is one complete
+state. An individual is one candidate solution, which is the same thing again.
+A population is the set of states held at the same time. A generation is one
+pass of the loop. Fitness is the objective function, written so that larger is
+better. Parents are the states chosen to be combined, and offspring is the new
+state built from them. For eight queens all of this is concrete: a gene is the
+row of one queen, a chromosome is the array of eight numbers you have been
+reading since part a, and the population is a hundred or two hundred such
+arrays. One last point. These are metaheuristics, not algorithms you can run as
+given. The representation, the fitness function and the operators are yours to
+design, and the quality of your design decides whether the method works.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{From Natural Selection to an Algorithm}
+
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[
+  bio/.style={draw=success!60!black,thick,rounded corners=2pt,
+              fill=success!12,align=center,font=\scriptsize,
+              text width=1.95cm,minimum height=0.95cm,inner sep=2pt},
+  alg/.style={draw=secondary,thick,rounded corners=2pt,fill=secondary!12,
+              align=center,font=\scriptsize,text width=1.95cm,
+              minimum height=0.95cm,inner sep=2pt},
+  lbl/.style={font=\scriptsize\bfseries,text=primary,anchor=east,
+              align=right,text width=1.2cm}]
+
+  \node[lbl] at (0.05,1.60) {In\\nature};
+  \node[lbl] at (0.05,0.00) {In the\\algorithm};
+
+  \foreach \t/\x in {{Individuals\\ vary}/1.20, {Some survive\\ and breed}/3.45,
+                     {Offspring mix\\ both parents}/5.70,
+                     {Rare copying\\ errors}/7.95, {The next\\ generation}/10.20}
+     \node[bio] at (\x,1.60) {\t};
+  \foreach \t/\x in {{A random\\ \textbf{population}}/1.20,
+                     {\textbf{Selection}\\ by fitness}/3.45,
+                     {\textbf{Crossover}}/5.70, {\textbf{Mutation}}/7.95,
+                     {Replace\\ and repeat}/10.20}
+     \node[alg] at (\x,0.00) {\t};
+
+  \foreach \x in {1.20,3.45,5.70,7.95,10.20}
+     \draw[->,>=Stealth,primary!55] (\x,1.10) -- (\x,0.50);
+  \foreach \x in {1.20,3.45,5.70,7.95}
+     \draw[->,>=Stealth,thick,secondary] (\x+1.00,0) -- (\x+1.25,0);
+\end{tikzpicture}
+
+\vspace{0.30cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Evolution motivates, experiments test}
+\small Natural evolution motivates the method, but it does not prove that the
+method works. We must evaluate whether the algorithm finds good states.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Our algorithm has a goal and a stop rule}
+\small Natural evolution has no predefined goal or stopping rule. Our
+algorithm has both. It stops at $\textit{fitness}=28$ or at a generation
+limit.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The algorithm is a direct transcription of four observations about natural
+selection, so it is worth laying them side by side once. In nature,
+individuals in a population vary. Some of them survive long enough to breed,
+and which ones is not random: it correlates with how well suited they are.
+Offspring carry a mixture of both parents. And copying is imperfect, so rare
+errors introduce variation that was not in either parent. Underneath each of
+those is the corresponding piece of the algorithm. A random population gives
+you the initial variation. Selection by fitness decides who breeds. Crossover
+is the mixing. Mutation is the copying error. Then you replace the old
+generation with the new one and repeat. Two points are important. First, the
+biological analogy motivates the algorithm. It does not prove that the
+algorithm works. We evaluate the method through experiments, as we did for
+hill climbing. Second, the analogy has a limit. Natural evolution has no
+predefined goal or stopping condition. Our algorithm stops when an individual
+reaches fitness twenty-eight or when it reaches the generation limit.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Encoding and Fitness}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Chromosome: One State, Written as Genes}
+
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\centering
+\board[0.36]{\qn{1}{2}\qn{2}{4}\qn{3}{7}\qn{4}{4}\qn{5}{8}\qn{6}{5}%
+             \qn{7}{5}\qn{8}{2}}\par
+\vspace{0.05cm}
+\genes[0.36]{2/n,4/n,7/n,4/n,8/n,5/n,5/n,2/n}\par
+{\scriptsize one gene per column: the row of its queen}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Chromosome for 8-queens}
+\small A \textbf{chromosome} is one complete state written as a fixed-length
+sequence of \textbf{genes}. Here: $[2,4,7,4,8,5,5,2]$ --- the same 8 numbers
+used since the start of Lecture 04a. No new representation is needed.
+\end{block}
+
+\begin{alertblock}{What crossover needs from the encoding}
+\small Crossover \textbf{cuts} a chromosome and \textbf{joins} the pieces. So
+gene $i$ of any two chromosomes must mean the same thing, and the length must
+be the same for every individual.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\centering\small Here gene 4 always means ``the row of the queen in column
+4''. That is what makes cutting safe.\par}
+
+\note{%
+The representation does not change from part a. A chromosome is the same array
+of eight numbers we have used since the first slide: the row of the queen in
+each column. The word chromosome just means one complete state written as a
+fixed-length sequence of genes. But notice what the encoding has to support,
+because this is the part students skip. Crossover cuts a chromosome at some
+position and joins the front of one to the back of another. For that to make
+any sense, two things must be true. Gene number four must mean the same thing
+in every individual, and every individual must have the same length. In eight
+queens both hold: gene four is always the row of the queen in column four. So
+cutting is safe. Keep that condition in mind, because there is a very common
+encoding, coming in two slides, where it quietly fails.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Standard Encodings}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Binary string}\par}
+\vspace{0.08cm}
+\genes[0.30]{1/n,0/n,1/n,1/n,0/n,0/n,1/n,0/n}\par
+\vspace{0.06cm}
+{\scriptsize Knapsack: gene $i$ is\\ ``item $i$ is in the bag''\par}
+\vspace{0.08cm}
+\begin{block}{Cut anywhere}
+\small Every cut point gives a valid child.
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Integer / value string}\par}
+\vspace{0.08cm}
+\genes[0.30]{2/n,4/n,7/n,4/n,8/n,5/n,5/n,2/n}\par
+\vspace{0.06cm}
+{\scriptsize 8-queens: gene $i$ is\\ the row of queen $i$\par}
+\vspace{0.08cm}
+\begin{block}{Cut anywhere}
+\small Repeats are allowed, so any child is a legal board.
+\end{block}
+\end{column}
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Permutation}\par}
+\vspace{0.08cm}
+\genes[0.30]{A/n,C/n,E/n,B/n,D/n}\par
+\vspace{0.06cm}
+{\scriptsize TSP: the cities, in\\ visiting order\par}
+\vspace{0.08cm}
+\begin{alertblock}{Cutting gives invalid tours}
+\small A child can visit a city twice and another never.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\centering\small The encoding is not a formatting choice. It decides
+\textbf{which crossover operators are legal}, and that is settled before any
+code is written.\par}
+
+\note{%
+Three encodings cover most of what you will meet. A binary string, where each
+gene is a yes-or-no decision. The knapsack problem is the standard example:
+gene i says whether item i goes in the bag. An integer or value string, where
+each gene is one value from a small set. Eight queens is exactly this: gene i
+is the row of queen i, from one to eight. And a permutation, where the
+chromosome is an ordering. The travelling salesperson problem is the standard
+example: the chromosome is the cities in visiting order. Now the point of the
+slide. For the first two, you can cut at any position and the child is always
+a legal state. Repeated values are fine. Two queens on row four is a bad board
+but it is a board. For a permutation, that is false. Cut A C E B D and A B C D E
+after position two and you get A C C D E, which visits C twice and never visits
+B. It is not a tour at all. So the encoding is not a formatting decision. It
+decides which crossover operators are even legal, and you settle it before you
+write a line of code.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Fitness: Turning Cost into a Score}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{block}{Fitness}
+\small \textbf{Fitness} is the objective function rewritten so that a better
+state gets a \textbf{larger} number.
+\[ \textit{fitness}(s) = 28 - h(s) \]
+\small It counts the pairs of queens that do \textbf{not} attack. A solution
+scores \textbf{28}.
+\end{block}
+
+\vspace{0.06cm}
+\begin{alertblock}{Why selection cannot use $h$}
+\small Selection picks parents with probability \textbf{proportional} to the
+score. Feed it $h$ and you breed from the \textbf{worst} boards --- the program
+runs, and the population silently gets worse.
+\end{alertblock}
+\end{column}
+\begin{column}{0.44\textwidth}
+\centering
+\board[0.30]{\qn{1}{2}\qn{2}{4}\qn{3}{7}\qn{4}{4}\qn{5}{8}\qn{6}{5}%
+             \qn{7}{5}\qn{8}{2}}\par
+\vspace{0.08cm}
+{\scriptsize $h = 4$ attacking pairs\par}
+\vspace{0.04cm}
+\begin{tikzpicture}[scale=0.85]
+  \draw[primary!35] (0,0) rectangle (5.0,0.44);
+  \fill[success!55] (0,0) rectangle (4.286,0.44);
+  \draw[primary,thick] (0,0) rectangle (5.0,0.44);
+  \node[font=\tiny,text=white] at (2.14,0.22) {fitness 24};
+  \node[font=\tiny,text=primary!70] at (4.65,0.22) {28};
+  \node[font=\tiny,text=primary!70,anchor=north] at (0,-0.05) {0};
+\end{tikzpicture}
+
+\vspace{0.14cm}
+\begin{exampleblock}{Fitness for any bounded cost}
+\small For a minimisation problem with cost $h$ bounded above by $H$, use
+$\textit{fitness} = H - h$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The representation stays the same, but the score changes, and the reason is
+mechanical rather than aesthetic. Fitness is the objective function rewritten
+so that better means larger. For eight queens we define fitness as twenty-eight
+minus the number of conflicts, which is the number of pairs of queens that do
+not attack each other. A solution scores twenty-eight. The board shown has four
+conflicts, so it scores twenty-four. Why bother, when h already measures
+quality perfectly well? Because of how selection works. Parents are chosen with
+probability proportional to their score, so the score has to get larger as the
+state gets better. The conflict count gets smaller. If you fed conflicts
+straight into a proportional selection rule, you would systematically breed
+from the worst boards on the board. This is a common bug and it is silent: the
+program runs, there is no error, and the population slowly gets worse instead
+of better. The general recipe is at the bottom right: if your cost h is bounded
+above by some H, use H minus h.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Designing a Fitness Function}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Weights must be nonnegative}
+\small Proportional selection divides each weight by the total weight.
+Negative values are invalid, and the total must be positive. Shift all values
+up, or use rank selection.
+\end{alertblock}
+
+\begin{block}{Fitness must separate individuals}
+\small If 90 of 100 individuals have the same fitness of 27, selection cannot
+distinguish among them. A nearly flat fitness function provides little
+selection pressure.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Fitness evaluation: the main cost}
+\small The loop evaluates fitness \textbf{once per individual per
+generation}: population 200 for 50 generations is \textbf{10\,000}
+evaluations. The other operations are usually less expensive.
+\end{alertblock}
+
+\begin{block}{Constraints: penalise or repair}
+\small \textbf{Penalise} --- subtract for each violation, and let bad states
+compete badly. \textbf{Repair} --- fix the child after crossover so that
+invalid states never enter the population.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+{\centering\small For 8-queens the constraint ``one queen per column'' is
+handled by the \textbf{encoding}, not by a penalty --- an array of 8 rows
+cannot violate it.\par}
+
+\note{%
+Four properties matter when you design a fitness function. All four appear in
+the assignment. First, proportional-selection weights must be nonnegative, and
+their total must be positive. If the natural objective can be negative, shift
+all values by a constant or use rank selection. Rank selection uses ordering
+rather than raw values. Second, the fitness function must distinguish between
+individuals. If ninety individuals have the same fitness of twenty-seven,
+selection has little information for choosing among them. A nearly flat
+fitness function is similar to the plateau studied in Part A. Third, fitness
+evaluation is often the main computational cost. A population of two hundred
+running for fifty generations requires about ten thousand evaluations.
+Selection and variation may add cost, but fitness evaluation often dominates.
+That is why part five compares methods by counting evaluations. Fourth,
+constraints. You can penalise, which means subtracting from the fitness for
+each violation and letting bad states compete badly, or you can repair, which
+means fixing the child after crossover so an invalid state never enters the
+population. And the best option, when it is available, is neither: choose an
+encoding in which the constraint cannot be expressed. Eight queens does exactly
+that. One queen per column is not enforced by a penalty; an array of eight rows
+simply cannot violate it.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Selection, Crossover, Mutation}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Three Operators}
+
+\vspace{0.05cm}
+{\centering\small Each operator answers one question, and each has one job in
+the search.\par}
+\vspace{0.12cm}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Operator} & \textbf{Question it answers} & \textbf{What it does}
+ & \textbf{Its job} \\
+\midrule
+Selection & Who becomes a parent?
+ & Samples the population by fitness & Applies \textbf{pressure} \\
+Crossover & How do two become one?
+ & Cuts two parents, joins the pieces & \textbf{Combines} what exists \\
+Mutation  & How does a lost value return?
+ & Changes one gene at random & Restores \textbf{diversity} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.35cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Crossover only moves existing values}
+\small If row 3 appears in gene 6 of \textbf{no} individual, no amount of
+crossover will ever put it there. Crossover can only move material that is
+already in the population.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Why mutation is necessary}
+\small It is the only operator that can introduce a value the population has
+lost. If the rate is zero and all individuals become similar, crossover
+cannot restore the missing value.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Three operators, and it helps to see what each one is for before we look at
+any of them in detail. Selection answers the question: who becomes a parent. It
+samples the population according to fitness, and its job in the search is to
+apply pressure towards good states. Crossover answers: how do two parents
+become one child. It cuts both parents and joins the pieces, and its job is to
+combine material that already exists. Mutation answers: how does a value that
+has disappeared come back. It changes one gene at random, and its job is to
+restore diversity. Now the sentence that explains why all three are needed.
+Crossover can only move material that is already in the population. If the
+value three appears in gene six of no individual anywhere in the population,
+then no sequence of crossovers, however long, will ever produce an individual
+with three in gene six. The value is no longer available to crossover.
+Mutation is therefore necessary because it can introduce a missing value. If
+the mutation rate is zero and all individuals become similar, crossover cannot
+restore the lost diversity.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Selection Mechanisms Compared}
+
+{\small Selection decides who reproduces. Too strong and the population
+becomes copies of one individual; too weak and fitness never rises.\par}
+\vspace{0.10cm}
+
+\begin{columns}[T]
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Roulette wheel}\par}
+\begin{tikzpicture}[scale=0.62]
+  % four fitnesses 5,4,3,2 out of 14 -> 128.6, 102.9, 77.1, 51.4 degrees
+  \fill[secondary!70] (0,0) -- (0:1.15) arc (0:129:1.15) -- cycle;
+  \fill[warning!75] (0,0) -- (129:1.15) arc (129:232:1.15) -- cycle;
+  \fill[accent!55] (0,0) -- (232:1.15) arc (232:309:1.15) -- cycle;
+  \fill[danger!45] (0,0) -- (309:1.15) arc (309:360:1.15) -- cycle;
+  \draw[primary,thick] (0,0) circle (1.15);
+  \node[font=\tiny,text=white] at (64:0.72) {36\%};
+  \node[font=\tiny,text=primary] at (180:0.72) {29\%};
+  \node[font=\tiny,text=primary] at (270:0.72) {21\%};
+  \node[font=\tiny,text=primary] at (334:0.78) {14\%};
+  \draw[->,>=Stealth,thick,primary] (1.75,0.55) -- (1.25,0.18);
+\end{tikzpicture}
+\par{\scriptsize Chance $\propto$ fitness}
+\begin{alertblock}{Risk: one board dominates}
+\small One individual with much higher fitness may be selected too often.
+After a few generations, most individuals may become similar to it.
+\end{alertblock}
+\end{column}
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Tournament}, $k=3$\par}
+\begin{tikzpicture}[scale=0.62,
+  ind/.style={draw=primary!50,fill=white,minimum size=0.46cm,inner sep=0pt,
+              font=\tiny},
+  pick/.style={ind,fill=secondary!30},
+  win/.style={ind,fill=success!70,text=white,font=\tiny\bfseries}]
+  \foreach \v/\x [count=\i from 0] in {5/0,2/1,4/2,3/3,1/4,4/5}
+    \node[ind] at (\x*0.55,1.25) {\v};
+  \node[pick] at (0,0.35) {5};
+  \node[pick] at (1.1,0.35) {4};
+  \node[pick] at (2.2,0.35) {1};
+  \foreach \x in {0,1.1,2.2}
+    \draw[primary!40,->,>=Stealth] (\x,1.0) -- (\x,0.6);
+  \node[win] at (1.1,-0.55) {5};
+  \draw[success!70!black,->,>=Stealth,thick] (0.1,0.12) -- (1.0,-0.32);
+\end{tikzpicture}
+\par{\scriptsize Draw $k$, keep the best}
+\begin{exampleblock}{Tournament: the default}
+\small Costs $k$ comparisons, needs no total, and $k$ tunes the pressure
+directly.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.32\textwidth}
+\centering
+{\scriptsize\textbf{Rank}\par}
+\begin{tikzpicture}[scale=0.62,
+  rk/.style={draw=primary!50,fill=secondary!18,minimum width=0.55cm,
+             minimum height=0.40cm,inner sep=0pt,font=\tiny}]
+  \foreach \f/\r [count=\i from 0] in {90/1,5/2,4/3,3/4}{
+    \node[rk] at (0,-\i*0.52) {\f};
+    \node[font=\tiny,text=primary!60] at (0.95,-\i*0.52) {$\rightarrow$};
+    \node[rk,fill=success!25] at (1.9,-\i*0.52) {\r};}
+  \node[font=\tiny,text=primary!60] at (0,0.48) {fitness};
+  \node[font=\tiny,text=primary!60] at (1.9,0.48) {rank};
+\end{tikzpicture}
+\par{\scriptsize Chance from position, not score}
+\begin{block}{When to use rank selection}
+\small When one fitness is much larger than the rest, or when fitness values
+are on an arbitrary scale.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Three ways to choose parents, and the choice matters more than students expect.
+Selection controls how strongly the algorithm prefers individuals with higher
+fitness. If the preference is too strong, most individuals may quickly become
+copies of the same board. Diversity then disappears, and crossover has little
+different material to combine. If the preference is too weak, average fitness
+may improve very slowly. Roulette
+wheel selection gives each individual a slice of a wheel proportional to its
+fitness, and spins. With our four boards scoring five, four, three and two, the
+slices are thirty-six, twenty-nine, twenty-one and fourteen per cent. It is
+intuitive, and it has a real weakness: an individual with much higher fitness
+receives a very large probability and may dominate the population. Tournament
+selection draws k individuals at random and keeps the best of the k. It costs k
+comparisons, it needs no total fitness, and k sets the selection pressure: k
+equal to two gives weak pressure, k equal to seven gives strong pressure. That is why it is
+the usual default and it is what our implementation uses. Rank selection sorts
+the population and assigns chances by position rather than by score, so an
+individual with fitness ninety among rivals scoring five, four and three gets
+the top rank but not ninety per cent of the wheel. Use it when one fitness is
+much larger than the rest, or when your fitness numbers are on an arbitrary
+scale.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Selection Pressure: Too Weak and Too Strong}
+
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[
+  zone/.style={rounded corners=3pt,minimum height=1.05cm,text width=3.3cm,
+               align=center,font=\scriptsize,inner sep=3pt}]
+  \draw[->,>=Stealth,line width=1.6pt,primary!60] (-0.2,0) -- (11.6,0);
+  \node[font=\scriptsize\bfseries,text=primary,anchor=north] at (5.7,-0.22)
+       {selection pressure};
+  \node[font=\scriptsize,text=primary!70,anchor=north east] at (1.9,-0.22)
+       {low ($k=2$)};
+  \node[font=\scriptsize,text=primary!70,anchor=north west] at (9.5,-0.22)
+       {high ($k=7$)};
+
+  \node[zone,fill=danger!15,draw=danger!55,thick] at (1.1,1.15)
+       {\textbf{Too weak}\\ fit and unfit breed alike;\\ average fitness
+        never rises};
+  \node[zone,fill=success!18,draw=success!60!black,thick] at (5.7,1.15)
+       {\textbf{Useful range}\\ good states spread, but\\ variety survives};
+  \node[zone,fill=danger!15,draw=danger!55,thick] at (10.3,1.15)
+       {\textbf{Too strong}\\ one individual is copied\\ everywhere:
+        \emph{premature}\\ \emph{convergence}};
+
+  \foreach \x in {1.1,5.7,10.3} \draw[primary!40] (\x,0.62) -- (\x,0.08);
+\end{tikzpicture}
+
+\vspace{0.16cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Premature convergence}
+\small The population becomes copies of one individual. Crossover of two
+identical parents returns that same individual, so only mutation can move
+anything. The search now changes one gene at a time.
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Exploitation and exploration}
+\small Pressure is \textbf{exploitation}; mutation and a large population are
+\textbf{exploration}. Simulated annealing controlled this trade-off with
+temperature. A genetic algorithm uses several parameters.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Selection pressure is controlled by a parameter. It has a failure mode at each
+extreme. In tournament selection, this parameter is $k$, the number of
+individuals sampled. With $k=2$, selection is weak: a fit individual and an
+unfit one have almost the same chance of becoming a parent, so the average
+fitness of the population never rises. Turn it up to seven and the fittest
+individual wins almost every tournament, so within a handful of generations
+every member of the population is a copy of it. That second failure has a name:
+premature convergence. And it is worth understanding exactly why it is fatal.
+Crossover between two identical parents produces that same individual again.
+So once the population has converged, crossover does nothing at all, and the
+only operator still capable of changing anything is mutation, which changes one
+gene at a time. In other words, the genetic algorithm now changes one gene per
+child and behaves like a slow hill climb. Notice this is the same trade-off you
+already met in part a. Selection pressure is exploitation. Mutation and a large
+population are exploration. In simulated annealing one parameter controlled
+it, the temperature. Here there are three: selection pressure, mutation rate, and
+population size, and they interact.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Crossover: Cut and Join}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}
+\begin{exampleblock}{One-point crossover at position 3}
+\scriptsize
+\begin{tabular}{@{}l@{\ \ }l@{\ \ }r@{}}
+A & \genes[0.32]{2/a,4/a,7/a,4/a,8/a,5/a,5/a,2/a} & fitness 24\\[0.05cm]
+B & \genes[0.32]{3/b,2/b,7/b,5/b,2/b,4/b,1/b,1/b} & fitness 23\\[0.05cm]
+child & \genes[0.32]{2/a,4/a,7/a,5/b,2/b,4/b,1/b,1/b} & fitness \textbf{22}
+\end{tabular}
+\end{exampleblock}
+
+\begin{alertblock}{The child is worse than both parents}
+\small That is normal, and it is why a \textbf{population} is kept. Selection
+keeps the good children; the bad ones simply never become parents.
+\end{alertblock}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{What crossover assumes}
+\small That genes 1--3 form a useful \textbf{block} which is worth keeping
+together, and that it is compatible with genes 4--8 of another individual.
+\end{block}
+
+\vspace{0.06cm}
+\centering
+\board[0.215]{\qn{1}{2}\qn{2}{4}\qn{3}{7}\qn{4}{5}\qn{5}{2}\qn{6}{4}%
+  \qn{7}{1}\qn{8}{1}\draw[danger,very thick,dashed] (3,-0.4) -- (3,8.4);}
+\par
+{\scriptsize the child: left of the line from A,\\ right of the line from B}
+\end{column}
+\end{columns}
+
+\note{%
+Crossover cuts two parents at the same position and joins the front of one to
+the back of the other. Read the numbers carefully, because they are the real
+ones from our implementation, not an idealised example. Parent A has fitness
+twenty-four. Parent B has fitness twenty-three. The child has fitness
+twenty-two. The child is worse than both of its parents. That is a completely
+normal outcome, not a failure of the method, and it is exactly why a population
+is kept rather than a single state. Hill climbing could never accept this move.
+A genetic algorithm does not have to reject it either: the child simply joins
+the population and then fails to be selected as a parent. Bad children are
+filtered by selection, not by refusing to create them. Now look at the right
+hand side, because it names the assumption crossover is making. It assumes that
+genes one to three of parent A form a block that is worth keeping together, and
+that this block is compatible with genes four to eight of parent B. When that
+is true, crossover changes several genes at once and can reach a good state that
+no single mutation could reach. When it is false, the child is worse, as here:
+fitness twenty-two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Crossover Operators}
+
+\vspace{0.08cm}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.15cm}@{\quad}c@{\quad}>{\raggedright\arraybackslash}p{4.9cm}@{}}
+\toprule
+\textbf{Operator} & \textbf{Child} & \textbf{Effect} \\
+\midrule
+\textbf{One-point}\newline{\tiny cut once}
+ & \genes[0.30]{2/a,4/a,7/a,5/b,2/b,4/b,1/b,1/b}
+ & Keeps neighbouring genes together. Genes far apart are often
+   separated. \\[0.22cm]
+\textbf{Two-point}\newline{\tiny cut twice}
+ & \genes[0.30]{2/a,4/a,7/b,5/b,2/b,5/a,5/a,2/a}
+ & Keeps a middle block. Removes the bias against splitting the two
+   ends. \\[0.22cm]
+\textbf{Uniform}\newline{\tiny per gene, flip a coin}
+ & \genes[0.30]{2/a,2/b,7/a,5/b,8/a,4/b,5/a,1/b}
+ & No position bias. Combines genes most freely, but can also break useful
+   blocks quickly. \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.28cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Related neighbouring genes: few cuts}
+\small If neighbouring genes belong together --- adjacent cities, consecutive
+time slots --- keep cuts few. One-point or two-point.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Independent genes: uniform crossover}
+\small If gene position carries no relationship --- independent yes/no
+choices --- uniform crossover explores more per child.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Three crossover operators, all valid for binary and integer encodings, and the
+difference between them is only where you allow the cuts. One-point crossover
+cuts once and joins. Its consequence is that genes which sit next to each other
+are almost always inherited together, while the first gene and the last gene
+are almost always separated. Two-point crossover cuts twice and takes the
+middle section from one parent and the two ends from the other. That removes
+the bias against the ends, and it lets a block in the middle of the chromosome
+survive intact. Uniform crossover goes to the opposite extreme: for each gene
+independently, flip a coin and take that gene from one parent or the other.
+There is no position bias. It mixes the most genes per child, and for the same
+reason it separates neighbouring genes most often. So how do you choose. Ask what
+adjacency means in your encoding. If genes that sit next to each other are
+genuinely related, adjacent cities on a route, consecutive time slots in a
+timetable, then keep the number of cuts small so those relationships survive.
+If gene position carries no relationship at all, for example a string of
+independent yes or no decisions, then uniform crossover explores more per
+child and there is nothing to protect.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Crossover for Permutations: Order Crossover}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+{\scriptsize\textbf{TSP: the chromosome is a permutation}\par}
+\vspace{0.10cm}
+\scriptsize
+\begin{tabular}{@{}l@{\ \ }l@{}}
+A & \genes[0.34]{C/a,A/a,E/b,B/b,D/b} \\[0.06cm]
+B & \genes[0.34]{A/b,B/b,C/b,D/b,E/b} \\[0.10cm]
+child & \genes[0.34]{C/a,A/a,C/b,D/b,E/b}
+\end{tabular}
+
+\vspace{0.14cm}
+\begin{alertblock}{The child visits C twice}
+\small Cut both after gene 2. The child visits \textbf{C} twice and
+\textbf{B} never. It is not a worse solution --- it is not a solution at all.
+\end{alertblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Order crossover (OX)}
+\small Copy a segment from parent A. Fill the remaining positions with the
+cities of parent B, \textbf{in B's order}, skipping any already present.
+\end{block}
+
+\vspace{0.06cm}
+{\scriptsize
+\begin{tabular}{@{}l@{\ \ }l@{}}
+keep A's genes 2--3 & \genes[0.30]{$\cdot$/n,A/a,E/a,$\cdot$/n,$\cdot$/n} \\[0.06cm]
+fill B, C, D in B's order & \genes[0.30]{B/b,A/a,E/a,C/b,D/b}
+\end{tabular}\par}
+
+\vspace{0.12cm}
+\begin{exampleblock}{Rule: keep every child valid}
+\small When an encoding has a validity constraint, the operator must preserve
+it. Repairing broken children afterwards is the fallback, not the design.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the case the third encoding warned about. In the travelling salesperson
+problem a chromosome is a permutation of the cities: the order in which they
+are visited. Take parent A, which is C A E B D, and parent B, which is A B C D
+E, and cut both after position two. The child gets C A from the first parent and
+C D E from the second, giving C A C D E. Look at what that is. It visits city C
+twice and city B not at all. It is not a worse tour. It is not a tour. Its
+length is undefined and its fitness cannot be computed. So one-point crossover
+is not merely a poor choice here; it is illegal. The standard repair is called
+order crossover. Copy a segment from the first parent and keep it in place.
+Here we keep genes two and three of A, which are A and E. Then walk through the
+second parent in its own order and fill the empty positions with whichever
+cities have not been used yet, which are B, C and D, giving B A E C D. The child inherits a
+block of A's route and the relative ordering of B's, and it is always a valid
+permutation. Take the general rule away from this slide, not just the operator.
+When your encoding carries a validity constraint, the operator has to preserve
+it by construction. Generating broken children and repairing them afterwards is
+a fallback you use when you cannot do better, not a design.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Mutation and Elitism}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Mutation: one gene, at random}
+\centering\scriptsize
+\genes[0.32]{2/a,4/a,7/a,5/b,2/b,3/m,1/b,1/b}\quad fitness 21\par
+\raggedright\small Column 6: row $4 \to 3$. Without mutation, a row that
+vanishes from the population never returns.
+\end{block}
+
+\begin{alertblock}{Mutation rate: too low or too high}
+\small If the rate is too low, the population may lose diversity and stop
+improving. If it is too high, random changes may destroy useful gene groups;
+the search then approaches a random walk.
+\end{alertblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{Elitism}
+\small Copy the best individuals into the next generation \textbf{unchanged}.
+\end{exampleblock}
+
+\vspace{0.05cm}
+\centering
+\begin{tikzpicture}[scale=0.85,
+  el/.style={draw=primary!55,minimum width=0.52cm,minimum height=0.38cm,
+             inner sep=0pt,font=\tiny},
+  best/.style={el,fill=success!65,text=white,font=\tiny\bfseries}]
+  \node[font=\tiny,text=primary!70,anchor=east] at (-0.15,0.55) {gen $t$};
+  \node[font=\tiny,text=primary!70,anchor=east] at (-0.15,-0.55) {gen $t{+}1$};
+  \node[best] (b1) at (0,0.55) {27};
+  \foreach \v/\i in {24/1,23/2,22/3,20/4}
+    \node[el] at (\i*0.58,0.55) {\v};
+  \node[best] (b2) at (0,-0.55) {27};
+  \foreach \v/\i in {25/1,24/2,22/3,21/4}
+    \node[el,fill=secondary!16] at (\i*0.58,-0.55) {\v};
+  \draw[->,>=Stealth,thick,success!70!black] (b1) -- (b2);
+  \node[font=\tiny,text=primary!60,anchor=west] at (2.65,0) {children};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{block}{Why elitism is needed}
+\small Without it, the best board found so far can be destroyed by crossover
+and lost. Best-so-far would not be monotone.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Mutation changes one gene to a random value. Here column six moves from row
+four to row three, and in this instance the fitness drops from twenty-two to
+twenty-one, which again is fine. The reason mutation has to be there was on the
+operators slide: once a value has disappeared from every member of the
+population, no crossover can bring it back, because crossover only moves
+existing material. The rate is a genuine design decision with a failure at each
+extreme. If it is too low, the population may lose diversity and stop
+improving. If it is too high, mutation may destroy useful gene groups as
+quickly as selection forms them. The search then approaches a random walk. We
+will measure both cases shortly. Elitism is the other half of this slide and it is a
+small implementation detail with a large effect. Copy the best individual, or
+the best two, into the next generation unchanged, without crossover and without
+mutation. Without elitism, the best board you have found so far can be picked
+as a parent, cut by crossover, and lost, and your best-so-far curve can go
+down. With elitism it never can.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{The Algorithm and Its Behaviour}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Genetic Algorithm}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+{\scriptsize\textsc{Genetic-Algorithm}(\textit{population}, \textit{fitness})}
+
+\vspace{-0.1cm}
+{\scriptsize
+\begin{algorithmic}[1]
+\REPEAT
+  \STATE \alert<1>{$new \leftarrow$ the \textbf{best} individuals of
+         \textit{population}}
+  \WHILE{$|new| < |\textit{population}|$}
+     \STATE \alert<2>{$x \leftarrow \textsc{Select}(\textit{population},
+            \textit{fitness})$}
+     \STATE \alert<2>{$y \leftarrow \textsc{Select}(\textit{population},
+            \textit{fitness})$}
+     \STATE \alert<3>{$child \leftarrow \textsc{Crossover}(x, y)$}
+     \IF{\alert<4>{random $< p_{\text{mut}}$}}
+        \STATE \alert<4>{$child \leftarrow \textsc{Mutate}(child)$}
+     \ENDIF
+     \STATE add $child$ to $new$
+  \ENDWHILE
+  \STATE $\textit{population} \leftarrow new$
+\UNTIL{some individual is fit enough, or time is up}
+\RETURN the best individual in \textit{population}
+\end{algorithmic}}
+\end{column}
+\begin{column}{0.41\textwidth}
+\only<1>{\begin{exampleblock}{Elitism, line 2}
+Delete this line and the best-so-far can go \textbf{down}.
+\end{exampleblock}}
+\only<2>{\begin{block}{Lines 4--5: two parents}
+This is the only line in Lecture 04 that reads \textbf{two} states at once.
+\end{block}}
+\only<3>{\begin{block}{Line 6: several genes change}
+The child can differ from either parent in several genes at once. Mutation
+changes one.
+\end{block}}
+\only<4>{\begin{alertblock}{$p_{\text{mut}}$ is not small here}
+Among the tested 8-queens settings, the best used
+$p_{\text{mut}}=0.8$. This means that 4 of every 5 children are mutated on
+average.
+\end{alertblock}}
+
+\vspace{0.12cm}
+\begin{block}{Cost per generation}
+\small One fitness evaluation \textbf{per individual}. Population 200 costs
+\textbf{200} evaluations per generation --- compare 56 for one hill-climbing
+step, 1 for one annealing step.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+The algorithm in full. The outer loop runs one generation at a time. Line two
+is elitism: the best individuals are copied straight into the new generation.
+Delete that line and your best-so-far can go down. Then, until the new
+generation is full, select two parents, and notice what line four and line five
+are doing, because it is the only place in the whole of lecture four where an
+algorithm reads two states at the same time. Everything else we have studied
+looks at one current state and its neighbours. Crossover on line six builds the
+child, and this is where the large step happens: a child can differ from both
+parents in several genes at once, where a mutation changes exactly one. Then
+with probability p mutation, mutate the child. Do not assume that probability is
+small. Among the settings tested for eight queens, the best mutation rate was
+zero point eight. This means that four children in five are mutated on average.
+Finally, replace the population and repeat until an individual is fit enough
+or the generation limit is reached. At the bottom
+right, the cost, because part five will compare methods by this number. A
+genetic algorithm evaluates fitness once per individual per generation, so a
+population of two hundred costs two hundred evaluations per generation. One
+hill-climbing step costs fifty-six. One annealing step costs one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Genetic Algorithm Trace on 4-Queens}
+
+\vspace{0.05cm}
+\centering
+\only<1-2>{%
+\begin{tabular}{@{}cccc@{}}
+\boardiv[0.52]{\gaPopA} & \boardiv[0.52]{\gaPopB} &
+\boardiv[0.52]{\gaPopC} & \boardiv[0.52]{\gaPopD} \\[0.05cm]
+\genes[0.26]{2/a,4/a,1/a,1/a} & \genes[0.26]{1/b,3/b,1/b,4/b} &
+\genes[0.26]{1/n,1/n,2/n,4/n} & \genes[0.26]{1/n,1/n,1/n,3/n} \\[0.04cm]
+{\scriptsize\textbf{fitness 5}} & {\scriptsize\textbf{fitness 4}} &
+{\scriptsize fitness 3} & {\scriptsize fitness 2}
+\end{tabular}}%
+\only<3>{%
+\begin{tabular}{@{}ccccc@{}}
+\boardiv[0.52]{\gaPopA} & \raisebox{0.92cm}{$\times$} &
+\boardiv[0.52]{\gaPopB} & \raisebox{0.92cm}{$\rightarrow$} &
+\boardiv[0.52]{\gaChild} \\[0.05cm]
+\genes[0.26]{2/a,4/a,1/a,1/a} & & \genes[0.26]{1/b,3/b,1/b,4/b} & &
+\genes[0.26]{2/a,4/a,1/b,4/b} \\[0.04cm]
+{\scriptsize fitness 5} & & {\scriptsize fitness 4} & &
+{\scriptsize\textbf{fitness 5}}
+\end{tabular}}%
+\only<4>{%
+\begin{tabular}{@{}ccc@{}}
+\boardiv[0.52]{\gaChild} & \raisebox{0.92cm}{$\rightarrow$} &
+\boardiv[0.52]{\gaMut} \\[0.05cm]
+\genes[0.26]{2/a,4/a,1/b,4/b} & {\scriptsize column 4: row $4\!\to\!3$} &
+\genes[0.26]{2/a,4/a,1/b,3/m} \\[0.04cm]
+{\scriptsize fitness 5} & & {\scriptsize\textbf{fitness 6}}
+\end{tabular}}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\only<1>{\begin{block}{Fitness, not conflicts}
+$6 - h$, so larger is better. None of the four is a solution.
+\end{block}}
+\only<2>{\begin{block}{Roulette shares}
+Total fitness 14, so the chances are 36\,\%, 29\,\%, 21\,\%, 14\,\%.
+\end{block}}
+\only<3>{\begin{block}{Cut after gene 2}
+The first two genes come from one parent, the last two from the other.
+\end{block}}
+\only<4>{\begin{exampleblock}{Solved: $[2,4,1,3]$}
+One gene changed at random, and the population now holds a solution.
+\end{exampleblock}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\only<1>{\begin{alertblock}{Why roulette selection here}
+Ranking is possible, even with 200 individuals. Roulette selection is used
+here because it makes the probability calculation visible in a small example.
+\end{alertblock}}
+\only<2>{\begin{alertblock}{The weakest keeps a 14\,\% chance}
+Selection is not sorting. A weak board may carry the one gene missing
+everywhere else.
+\end{alertblock}}
+\only<3>{\begin{alertblock}{The child equals the better parent}
+The child is not better than both parents. A population can retain several
+crossover results for later selection.
+\end{alertblock}}
+\only<4>{\begin{block}{Same solution as Lecture 04a}
+Hill climbing reached $[2,4,1,3]$ in Lecture 04a, and so did annealing. Three
+methods, one answer.
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+This trace shows one generation. The population contains four boards so every
+board fits on the slide. Each board is scored by fitness, which is six minus
+the conflict count,
+so larger is better. The four scores are five, four, three and two, and none of
+them is a solution. Total fitness is fourteen, so under roulette selection the
+chances are thirty-six, twenty-nine, twenty-one and fourteen per cent. Notice
+that the weakest board still has a fourteen per cent chance. Selection is not
+sorting. A weak board may carry the one gene that has disappeared from every
+other member. Now take the two fittest as parents and cut after the second
+gene. The first two genes come from one parent and the last two from the other,
+giving the child two, four, one, four, with fitness five. The child equals the
+better parent; it does not improve on both parents. Then mutation changes column
+four from row four to row three, and the fitness reaches six. The answer is two,
+four, one, three, which is the same board hill climbing found in part a and the
+same board annealing found. Three different methods, one answer.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Genetic Algorithm Loop on 8-Queens}
+
+\vspace{0.15cm}
+\centering
+\begin{tikzpicture}[node distance=0.42cm,
+  gabox/.style={draw=primary,thick,rounded corners=2pt,fill=secondary!12,
+                align=center,font=\scriptsize,minimum height=0.95cm,
+                text width=1.95cm,inner sep=2pt}]
+  \node[gabox] (p1) {Random\\population};
+  \node[gabox,right=of p1] (p2) {Evaluate\\fitness};
+  \node[gabox,right=of p2] (p3) {Select\\parents};
+  \node[gabox,right=of p3] (p4) {Crossover\\and mutate};
+  \node[gabox,right=of p4,fill=success!18] (p5) {New\\generation};
+  \foreach \a/\b in {p1/p2,p2/p3,p3/p4,p4/p5}
+      \draw[->,thick,primary] (\a) -- (\b);
+  \draw[->,thick,secondary] (p5.south) -- ++(0,-0.45)
+        -| node[pos=0.25,below,font=\tiny,text=secondary] {until fitness = 28
+        or the generation limit is reached} (p2.south);
+\end{tikzpicture}
+
+\vspace{0.35cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Measured on 8-queens}
+Population 200, mutation rate 0.8: solved \textbf{97.5\,\%} of 40 runs,
+9\,095 evaluations.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Same code, different parameters}
+Population 100 with mutation rate 0.15 solves \textbf{57.5\,\%}. Nothing
+changed but two numbers.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The loop as a picture. Start with a random population. Evaluate the fitness of
+every member. Select parents. Produce children by crossover and mutation. That
+set of children is the next generation, and the loop repeats until some member
+reaches fitness twenty-eight or the generation limit is reached. Now the
+measurement, and the two boxes are deliberately placed side by side. With a
+population of two hundred and a mutation rate of zero point eight, this solves
+eight queens ninety-seven and a half times in a hundred, spending about nine
+thousand evaluations. With a population of one hundred and a mutation rate of
+zero point one five, the same code solves it fifty-seven and a half times in a
+hundred. Nothing changed except two numbers that you, the engineer, chose. The
+next slide shows all nine settings we measured, because the spread is the point
+and I do not want to show you only the good one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Parameter Sensitivity: Population and Mutation Rate}
+
+\vspace{0.02cm}
+{\centering\small We tested nine settings with 40 runs each. Success ranges
+from 37.5\,\% to 97.5\,\%.\par}
+\vspace{0.10cm}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{Pop} & $p_{\text{mut}}$ & \textbf{Solved} & \textbf{Evals} \\
+\midrule
+50  & 0.15 & 37.5\,\% & 16\,855 \\
+50  & 0.50 & 80.0\,\% & \textbf{9\,129} \\
+50  & 0.80 & 67.5\,\% & 9\,866 \\
+\midrule
+100 & 0.15 & 57.5\,\% & 24\,255 \\
+100 & 0.50 & 70.0\,\% & 17\,960 \\
+100 & 0.80 & 92.5\,\% & \textbf{6\,645} \\
+\midrule
+200 & 0.15 & 72.5\,\% & 31\,020 \\
+200 & 0.50 & 87.5\,\% & 18\,415 \\
+200 & 0.80 & \textbf{97.5\,\%} & 9\,095 \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=6.4cm,height=4.2cm,xmin=0.05,xmax=0.90,
+  ymin=30,ymax=105,xlabel={mutation rate $p_{\text{mut}}$},
+  ylabel={solved (\%)},xtick={0.15,0.5,0.8},ytick={40,60,80,100},
+  legend style={font=\tiny,draw=primary!30,at={(0.02,0.98)},
+                anchor=north west,fill=white,row sep=-1pt},
+  legend cell align=left]
+  \addplot[primary!60,mark=*,mark size=1.6pt]
+      coordinates {(0.15,37.5)(0.5,80.0)(0.8,67.5)};
+  \addlegendentry{pop 50}
+  \addplot[secondary,mark=*,mark size=1.6pt]
+      coordinates {(0.15,57.5)(0.5,70.0)(0.8,92.5)};
+  \addlegendentry{pop 100}
+  \addplot[success!70!black,mark=*,mark size=1.8pt]
+      coordinates {(0.15,72.5)(0.5,87.5)(0.8,97.5)};
+  \addlegendentry{pop 200}
+\end{axis}
+\end{tikzpicture}
+
+\vspace{0.02cm}
+\begin{alertblock}{The parameters interact}
+\small At population 50, raising $p_{\text{mut}}$ from 0.5 to 0.8
+\textbf{lowers} success. At population 200 it raises success. Tune the two
+parameters together.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is every setting we measured, not a selection. Forty runs for each of nine
+combinations of population size and mutation rate. Read the success column
+first. It runs from thirty-seven and a half per cent to ninety-seven and a half
+per cent. Same algorithm, same problem, same code. The only difference is two
+numbers. Two patterns are worth naming. Reading down the columns, a larger
+population is better at every mutation rate, which you would expect: more
+individuals means more variety to work with. Reading across the rows is more
+interesting, and it is why the plot is there. At population two hundred,
+raising the mutation rate from zero point five to zero point eight improves
+the result. At population fifty, the same change reduces success from eighty
+per cent to sixty-seven and a half per cent. Therefore, the effect of mutation
+rate depends on population size. The parameters interact, so they should be
+tuned together. When comparing methods, also report how much tuning each
+method received.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{When Does Crossover Help? Two 8-Queens Solutions}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\centering
+{\scriptsize\textbf{Two real 8-queens solutions}, both $h = 0$\par}
+\vspace{0.06cm}
+\board[0.185]{\qn{1}{1}\qn{2}{6}\qn{3}{8}\qn{4}{3}\qn{5}{7}\qn{6}{4}%
+  \qn{7}{2}\qn{8}{5}\draw[danger,very thick,dashed] (4,-0.4) -- (4,8.4);}
+\hspace{0.15cm}
+\board[0.185]{\qn{1}{3}\qn{2}{6}\qn{3}{8}\qn{4}{1}\qn{5}{4}\qn{6}{7}%
+  \qn{7}{5}\qn{8}{2}\draw[danger,very thick,dashed] (4,-0.4) -- (4,8.4);}
+\par\vspace{0.06cm}
+{\scriptsize left half of A\ \ $+$\ \ right half of B\ \ $\rightarrow$\par}
+\vspace{0.04cm}
+\board[0.20]{\qn{1}{1}\qn{2}{6}\qn{3}{8}\qnhot{4}{3}\qnhot{5}{4}\qn{6}{7}%
+  \qn{7}{5}\qn{8}{2}\draw[danger,very thick,dashed] (4,-0.4) -- (4,8.4);}
+\par
+{\scriptsize $h = 1$ --- columns 4 and 5 attack}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{alertblock}{This split does not preserve solution quality}
+\small Joining halves from two \textbf{solutions} produces a child with a
+conflict. The left and right halves interact, so one-point crossover at this
+position can break useful relationships.
+\end{alertblock}
+
+\begin{block}{Crossover helps when useful parts are compatible}
+\small Examples may include feature subsets, groups of network parameters,
+daily parts of a timetable, or regions of a circuit layout. In such problems,
+a useful part may remain useful when combined with a new partner.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+This slide tests the crossover assumption introduced at the start of the
+lecture. On the left are two genuine solutions to eight queens, taken from the
+ninety-two that exist. Both have zero conflicts. They are as good as a board
+can be. Take the left half of the first and the right half of the second, which
+is exactly what one-point crossover at the midpoint does, and look at the
+child. It has one conflict: the queens in columns four and five attack each
+other. Thus, this one-point split does not preserve solution quality. The
+reason is structural. The positions of the left four queens constrain valid
+positions for the right four queens. The two parts interact. This result does
+not prove that every crossover operator must fail on 8-queens. It shows why a
+crossover operator must match the representation and the problem structure.
+Crossover is more useful when a useful part remains useful with a different
+partner. Possible examples include feature subsets, groups of network
+parameters, daily parts of a timetable, and regions of a circuit layout.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Comparing the Four Methods}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Comparison of Local Search Methods}
+
+\vspace{0.05cm}
+{\centering\small We compare computational effort using
+\textbf{objective-function evaluations}. A 56-neighbour step and a 200-member
+generation do not have the same cost.\par}
+\vspace{0.08cm}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\vspace{0.25cm}
+{\centering
+\scriptsize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Method} & \textbf{Solved} & \textbf{Evals} \\
+\midrule
+Hill climbing, one run          & 14.1\,\%  & 228 \\
++ sideways moves                & 94.4\,\%  & 1\,244 \\
++ random restarts               & 100\,\%   & 1\,723 \\
+Simulated annealing             & 87.8\,\%  & \textbf{851} \\
+Genetic alg., best of 9         & 97.5\,\%  & 9\,095 \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.20cm}
+{\centering\scriptsize Lecture 04a supplied the first four rows.\par}
+\end{column}
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=6.6cm,height=4.3cm,xmode=log,xmin=100,xmax=20000,
+  ymin=0,ymax=110,xlabel={evaluations per run (log scale)},
+  ylabel={solved (\%)},ytick={0,50,100},clip=false,
+  xtick={100,1000,10000},xticklabels={100,1\,000,10\,000}]
+  \fill[success!10] (axis cs:100,80) rectangle (axis cs:1500,110);
+  \node[font=\tiny,text=success!60!black,anchor=north west,align=left]
+       at (axis cs:105,108) {few evaluations,\\high success};
+  \addplot[only marks,mark=*,mark size=2pt,primary!60] coordinates {(228,14.1)};
+  \addplot[only marks,mark=*,mark size=2pt,secondary]
+      coordinates {(1244,94.4)(1723,100)};
+  \addplot[only marks,mark=*,mark size=2.4pt,success!70!black]
+      coordinates {(851,87.8)};
+  \addplot[only marks,mark=*,mark size=2pt,danger] coordinates {(9095,97.5)};
+  \node[font=\tiny,anchor=west] at (axis cs:260,14.1) {hill climbing};
+  \node[font=\tiny,anchor=north west] at (axis cs:1290,93) {sideways};
+  \node[font=\tiny,anchor=west] at (axis cs:1850,101) {restarts};
+  \node[font=\tiny,anchor=north,text=success!50!black] at (axis cs:851,85)
+       {\textbf{annealing}};
+  \node[font=\tiny,anchor=north,text=danger] at (axis cs:9095,95) {genetic};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{alertblock}{Genetic algorithm performance on 8-queens}
+It solves more runs than simulated annealing, but fewer than random restarts.
+It also uses about ten times as many evaluations as simulated annealing.
+\end{alertblock}
+
+\note{%
+Put all four methods in one table and count objective-function evaluations.
+This gives a common measure of computational effort. It does not measure every
+cost, such as implementation complexity or wall-clock time. One hill-climbing
+step costs fifty-six evaluations; one annealing step costs one; and one
+generation of two hundred costs two hundred. Counting only steps or generations
+would compare operations with different costs. The first four rows are from
+Part A. Plain hill climbing is cheap and
+usually fails. Sideways moves achieve ninety-four per cent for about five times
+the cost. Random restarts reach one hundred per cent for slightly more.
+Simulated annealing reaches eighty-eight per cent for eight hundred and
+fifty-one evaluations, which makes it the cheapest of the strong methods. The
+genetic algorithm reaches ninety-seven and a half per cent and spends about
+nine thousand evaluations, roughly ten times annealing. On this problem it has
+the highest evaluation cost relative to its success rate, and by now you know
+why: the positions of queens across the crossover point interact. Crossover is
+more useful when a part of one solution remains useful after it is combined
+with a part of another.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Choosing a Method}
+
+\vspace{0.05cm}
+{\centering\small There is no best method. There is a best method for a stated
+problem and a stated budget.\par}
+\vspace{0.05cm}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{5.3cm}l@{}}
+\toprule
+\textbf{If this is true of your problem} & \textbf{Start with} \\
+\midrule
+High reliability is required and evaluations are cheap
+  & Hill climbing with random restarts \\
+You have a fixed evaluation budget, one state is cheap to score
+  & Simulated annealing \\
+A good part of one solution stays good beside a different partner
+  & Genetic algorithm \\
+Scoring requires an expensive simulation or physical test
+  & None of these --- too many evaluations \\
+The landscape is smooth and has one optimum
+  & Hill climbing or a gradient method \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.16cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Start with hill climbing and restarts}
+\small Hill climbing with restarts is 20 lines and has one parameter. Measure
+its performance before choosing a method with more parameters.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Report every setting you tried}
+\small ``Our GA solved 97.5\,\%'' is not a result until you say that eight
+other settings were tried.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+There is no single best local-search method. The choice depends on the problem,
+the evaluation budget, and the required reliability. If high reliability is
+required and evaluations are cheap, hill climbing with random restarts is a
+simple starting point. Its performance must still be measured; random restarts
+do not guarantee success under every stopping limit. If the evaluation budget
+is fixed, simulated annealing may provide good success per evaluation on this
+problem. A genetic algorithm is appropriate when useful parts can remain useful
+after recombination. If one evaluation requires a physical experiment or a
+long simulation, these methods may be too expensive without a surrogate model
+or another way to reduce evaluations. If the landscape is smooth and has one
+optimum, hill climbing or a gradient method may be sufficient. Start with the
+simpler method and measure it. When reporting a result, also report the tuning
+process. Here, nine settings were tested, and their success rates differed
+substantially.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Genetic Algorithms}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{A population enables one important new operation}: combining
+two states. The other mechanisms support this operation.
+\item \textbf{Design is four decisions}: the encoding, the fitness function,
+the operators, and the parameters. The method is a metaheuristic --- it does
+none of them for you.
+\item \textbf{The encoding decides which crossover is legal.} Cut a
+permutation and the child is not a solution at all.
+\item \textbf{Crossover helps when useful parts remain compatible.}
+On 8-queens, a simple one-point split can break relationships between queens.
+\end{enumerate}
+\end{column}
+\begin{column}{0.40\textwidth}
+\centering
+\vspace{0.15cm}
+\begin{tikzpicture}[scale=0.85,
+  gg/.style={draw=primary!60,minimum size=0.34cm,inner sep=0pt,
+             font=\scriptsize}]
+  \foreach \v/\i in {2/0,4/1,7/2} \node[gg,fill=secondary!28] at (\i*0.34,0.6) {\v};
+  \foreach \v/\i in {4/3,8/4,5/5,5/6,2/7} \node[gg] at (\i*0.34,0.6) {\v};
+  \foreach \v/\i in {3/0,2/1,7/2} \node[gg] at (\i*0.34,0) {\v};
+  \foreach \v/\i in {5/3,2/4,4/5,1/6,1/7} \node[gg,fill=warning!45] at (\i*0.34,0) {\v};
+  \foreach \v/\i in {2/0,4/1,7/2} \node[gg,fill=secondary!28] at (\i*0.34,-0.75) {\v};
+  \foreach \v/\i in {5/3,2/4,4/5,1/6,1/7} \node[gg,fill=warning!45] at (\i*0.34,-0.75) {\v};
+  \draw[->,>=Stealth,thick,primary] (1.19,-0.22) -- (1.19,-0.52);
+  \node[font=\tiny,text=primary!70,anchor=west] at (2.85,-0.75) {child};
+\end{tikzpicture}
+
+\vspace{0.20cm}
+\begin{block}{Learning Check}
+\scriptsize Given two TSP tours and a cut point, produce a \textbf{valid}
+child and say which operator you used.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.28cm}
+{\centering\small \textbf{Still open:} every problem in Lecture 04 had one
+decision maker. In chess, an opponent also chooses actions and may select the
+worst response for us. Lecture 05 introduces \textbf{adversarial search}.\par}
+
+\note{%
+Four things to remember. First, keeping a population enables an operation that
+a single-state method cannot perform: combining two states to create a third.
+The fitness function, selection rules, and elitism support this operation.
+Second, a genetic algorithm is a
+metaheuristic, which means the design is yours: the encoding, the fitness
+function, the operators and the parameters are four decisions the method does
+not make for you. These decisions strongly affect performance. Third, the
+encoding decides which crossover operators are legal.
+Cut a permutation with one-point crossover and the child is not a worse
+solution; it is invalid. Fourth, crossover is useful when meaningful parts
+remain useful after recombination. Our 8-queens example showed that one-point
+crossover can break relationships between queens across the cut. Every problem
+in Lecture 04 had one decision maker. Chess introduces a second decision maker:
+the opponent. The opponent may choose the response that is worst for us.
+Lecture 05 introduces adversarial search for this setting.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 05} --- Adversarial Search and Games}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~5.1--5.3}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

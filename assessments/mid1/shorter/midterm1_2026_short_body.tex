@@ -1,0 +1,348 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=20mm,right=18mm,top=17mm,bottom=18mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,tabularx,graphicx,enumitem,fancyhdr,lastpage,xcolor,needspace,mdframed}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\definecolor{seblue}{HTML}{183477}
+\definecolor{solutionbg}{HTML}{F3F7FC}
+\hypersetup{colorlinks=true,linkcolor=seblue,urlcolor=seblue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.15}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.18em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small AI444 Midterm 1 Exam Fall 2026\ifsolutions\ --- Solutions\fi}
+\fancyhead[R]{\small Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\Question}[4]{\Needspace{7\baselineskip}\subsection*{Question #1 --- #2 \hfill #3 \ifnum#3=1 point\else points\fi, #4 min, CLO \ifnum#1=1 1\else\ifnum#1=2 1\else\ifnum#1=5 1\else 2\fi\fi\fi}}
+\newmdenv[linecolor=seblue!35,backgroundcolor=solutionbg,linewidth=0.7pt,roundcorner=3pt,innertopmargin=7pt,innerbottommargin=7pt,innerrightmargin=9pt,innerleftmargin=9pt,skipabove=7pt,skipbelow=9pt,nobreak=true]{solutionframe}
+\newcommand{\Concept}[2]{\par\smallskip\textit{Lecture concept: }\hyperref[#1]{#2}.}
+\newcommand{\Answer}[2]{\ifsolutions\begin{solutionframe}\textbf{Solution and explanation.}\par #2\end{solutionframe}\fi}
+\newcommand{\Opts}[5]{\begin{enumerate}[label=\textbf{\Alph*.}]\item #1\item #2\item #3\item #4\item #5\end{enumerate}}
+\begin{document}
+\thispagestyle{empty}
+
+\begin{minipage}[t]{0.79\textwidth}
+\vspace{0pt}\bfseries
+Alfaisal University College of Engineering \& Advanced Computing\\
+Department of Software Engineering\\
+AI444 Introduction to Artificial Intelligence
+\end{minipage}\hfill
+\begin{minipage}[t]{0.15\textwidth}
+\vspace{0pt}\raggedleft\includegraphics[height=29mm,keepaspectratio]{../../mid1_support/assets/alfaisal_logo.png}
+\end{minipage}
+
+\vspace{4mm}
+\begin{center}{\LARGE\bfseries AI444 Midterm 1 Exam}\ifsolutions\\[2mm]{\color{seblue}\large\bfseries INSTRUCTOR SOLUTIONS}\fi\end{center}
+\vspace{3mm}
+
+\begin{tabular}{@{}p{42mm}p{118mm}@{}}
+\textbf{Student Name:} & \hrulefill\\[4mm]
+\textbf{ID Number:} & \hrulefill\\[4mm]
+\textbf{Student Signature:} & \hrulefill\\[4mm]
+\textbf{Professor Name:} & Prof. Anis Koubaa
+\end{tabular}
+
+\vspace{8mm}
+\begin{tabular}{|>{\bfseries}p{39mm}|p{65mm}|}\hline
+Date & \centering\arraybackslash Wed, October 7, 2026\\\hline
+Time & \centering\arraybackslash 10:00--11:30 AM (90 minutes)\\\hline
+Location & \centering\arraybackslash CDEX 1\&2 A\&B\\\hline
+Grade Percentage & \centering\arraybackslash 20\%\\\hline
+\end{tabular}
+
+\vspace{8mm}
+\underline{Information and Instructions}
+\begin{itemize}[label=$\rhd$,leftmargin=12mm,itemsep=0pt,topsep=2pt]
+\item \emph{This is a closed-book, closed-notes exam. Electronic devices are not permitted. The University's code of ethics applies.}
+\item \emph{\ifsolutions Answer all questions.\else Answer all questions in the separate answer booklet.\fi\ Allocate your time wisely; follow the suggested time for each question.}
+\item \emph{For MCQ write one answer letter; for MSQ write all correct answer letters in the answer booklet.}
+\item \emph{For MSQ, the exact set earns 1 point, one selection error earns 0.5, and two or more errors earn 0.}
+\item \emph{Show your work for written questions and state any assumptions needed to understand your solution.}
+\item \emph{A correct method can earn credit after an arithmetic slip. Unsupported answers may earn incomplete credit.}
+\end{itemize}
+
+\vspace{3mm}
+\begin{center}
+\begin{tabular}{|>{\bfseries}c|p{20mm}|>{\centering\arraybackslash}p{20mm}|}\hline
+Section & \centering\arraybackslash\textbf{Mark} & \textbf{Full}\\\hline
+Part I: Objective & & 4\\\hline
+Part II: Formulation & & 4\\\hline
+Part III: Search & & 9\\\hline
+Part IV: Local search & & 3\\\hline
+Total & & 20\\\hline
+\end{tabular}
+\end{center}
+
+\vspace{3mm}
+\begin{center}\small
+\begin{tabularx}{0.96\textwidth}{|p{25mm}|X|p{24mm}|}\hline
+\multicolumn{2}{|c|}{\bfseries Course Learning Outcomes (CLO)} & \textbf{Questions}\\\hline
+Outcome 1 & Understand fundamental AI concepts and agent architectures. & 1, 2, 5\\\hline
+Outcome 2 & Implement search algorithms for problem solving; this written exam assesses formulation, hand tracing, analysis, and method selection. & 3, 4, 6--10\\\hline
+\end{tabularx}
+\end{center}
+
+\newpage
+\ifsolutions
+\textbf{Coverage:} Introduction to AI; Foundations of AI Agents; Uninformed Search; Informed Search and A*; Local Search. Genetic algorithms and game theory are excluded.
+
+\textbf{Answer style.} You may use short phrases, tables, diagrams, and calculations to show your reasoning. Marks are for the AI reasoning, not English grammar. BFS means breadth-first search; DFS means depth-first search; UCS means uniform-cost search.
+
+\textbf{Search conventions.} Use graph search. Test a goal when it is \emph{removed} from the frontier. Generate successors in alphabetical order; break equal-priority ties alphabetically by state name. Keep the cheapest frontier path to a state and replace a more expensive one if discovered. Never re-expand a reached state unless a question explicitly says to reopen it. All edge costs are positive. The graph in each question is directed and contains only the listed edges.
+\fi
+
+\section*{Part I --- Objective questions (4 points, 16 minutes)}
+
+\Question{1}{AI task representation (MCQ)}{1}{4}
+A system suggests evacuation routes when some campus roads are flooded. Which design statement gives the clearest basis for evaluating whether its decisions are good?
+\Opts{Represent flooded roads and shelters, but rank routes only by travel distance; a separate operator can review safety after the planner has chosen its route.}
+{Represent current roads and flood status as states, legal movements as actions, safe shelters as goals, and travel time and exposure risk as performance measures.}
+{Represent roads and legal movements accurately, but count completed route suggestions as success; producing more alternatives gives people leaving campus greater choice during an emergency.}
+{Specify safe shelters and minimize expected travel time from historical data; treat current road-closure reports as checks applied after the route has been selected.}
+{Train on routes chosen by experienced staff and score agreement with those routes; repeated human choices serve as evidence that the route is safe.}
+\Answer{0.2in}{\textbf{Correct answer: B.} Work backward from what must be judged: a safe, useful evacuation route. The system needs current roads and flooding (states), legal movements (actions), safe shelters (goals), and a measure that weighs time and exposure risk. B supplies all four. A postpones safety assessment until after the choice. C measures the number of suggestions rather than their quality. D delays current closure information, which can make a route unreachable. E treats agreement with previous human choices as a proxy for safety instead of checking the present situation and intended outcome.\par\smallskip\textbf{Marking:} 1 point for B.\Concept{concept-l01}{L01 --- task representation and rational performance measures}}
+
+\ifsolutions\Needspace{19\baselineskip}\fi
+\Question{2}{Agent state (MCQ)}{1}{4}
+A storage robot sees only the shelf directly in front of it. Workers may move products while it drives. The robot records which shelves it checked and when. What is this record's role?
+\Opts{It is part of the current percept, because the newest camera image and the stored check record together describe everything the robot senses at this instant.}
+{It is the transition model, because checked-shelf entries tell the robot how driving will change its position and what the next camera image will contain.}
+{It is an internal state summarizing earlier percepts; it can guide the next action, although its information may become out of date when workers move products.}
+{It is the performance measure, because the percentage of shelves checked can be calculated from the record and used to grade the robot's coverage.}
+{It makes the environment fully observable, because retained observations of earlier shelves remove the need to sense those shelves again during the current decision.}
+\Answer{0.2in}{\textbf{Correct answer: C.} The camera image of the shelf in front is a current \emph{percept}. The record is an \emph{internal state} built from earlier percepts; it helps the robot avoid unnecessary revisits, but can become stale if workers move products. A confuses memory with current sensor input. B confuses a visit record with a model of action outcomes. D identifies a possible coverage statistic computed \emph{from} the record, but the record itself is not the performance measure. E confuses remembered observations with direct knowledge of every shelf's current condition.\par\smallskip\textbf{Marking:} 1 point for C.\Concept{concept-l02}{L02 --- percept history, internal state, and model-based agents}}
+
+\ifsolutions\clearpage\else\Needspace{18\baselineskip}\fi
+\Question{3}{Uninformed-search guarantees (MSQ)}{1}{4}
+Select every correct statement. Assume finite branching (each state has finitely many successors) and at least one goal at finite depth. For UCS, assume every edge cost is at least some $\epsilon>0$.
+\Opts{BFS is complete here because its FIFO frontier processes every shallower level before deeper levels, and each finite level contains only finitely many nodes.}
+{BFS becomes cost-optimal with positive unequal costs if it replaces a frontier path whenever another path reaches the same state more cheaply.}
+{UCS can return a cheapest path with unequal positive costs because it orders frontier entries by accumulated path cost and tests goals on removal.}
+{UCS is complete under the stated lower bound because each extra step adds at least $\epsilon$; it cannot explore infinitely many cheaper paths before a finite-cost goal.}
+{A reached set stops DFS revisiting states and adds no extra memory, so graph-search DFS needs no more space than tree-search DFS.}
+\Answer{0.2in}{\textbf{Correct answers: A, C, D.} Check each algorithm's ordering rule and assumptions. BFS explores by depth, so it eventually reaches a finite-depth goal with finite branching (A). Replacing a cheaper frontier path does not change BFS's depth ordering; it may still remove a shallow, expensive goal before a deeper, cheaper one, so B is false. UCS explores by accumulated cost and tests the goal on removal (C). With finite branching and every step costing at least $\epsilon>0$, only finitely many nodes can have path cost below a fixed goal cost; this supports completeness (D). DFS may keep a shallow frontier, but its reached set can store $O(N)$ states, where $N$ is the number of distinct states, so graph-search DFS needs more memory than tree-search DFS and E is false.\par\smallskip\textbf{Marking:} 1 point for the exact set; 0.5 for exactly one selection error; 0 otherwise.\Concept{concept-l03a}{L03a --- BFS, UCS, DFS, guarantees, and reached-set memory}}
+
+\ifsolutions\clearpage\fi
+\Question{4}{Heuristic properties (MSQ)}{1}{4}
+The directed edges are $P\!\to\!Q$ (cost 2), $Q\!\to\!G$ (cost 3), and $P\!\to\!G$ (cost 6). The goal is $G$. Let $h(P)=5$, $h(Q)=3$, and $h(G)=0$. Select every correct statement.
+\Opts{Both $h(P)=5$ and $h(Q)=3$ are admissible because the cheapest remaining costs are 5 from $P$ and 3 from $Q$.}
+{The edge $P\to Q$ satisfies consistency because the estimate 5 at $P$ is no larger than edge cost 2 plus $h(Q)=3$.}
+{Greedy and A* both expand $Q$ before $G$ from $P$ because $Q$ leads to the cheaper route and both use the same heuristic table.}
+{If $h(Q)$ rises to 4, admissibility still holds because $f(Q)=2+4=6$ does not exceed the direct $P\to G$ route cost 6.}
+{The edge $P\to G$ also satisfies consistency because $h(P)=5$ is no larger than its cost 6 plus the goal estimate 0.}
+\Answer{0.2in}{\textbf{Correct answers: A, B, E.} First calculate true remaining costs: $h^*(Q)=3$ and $h^*(P)=\min(2+3,6)=5$. Thus both stated estimates are admissible (A). For consistency check $h(u)\le c(u,v)+h(v)$: $5\le2+3$ on $P\to Q$ (B) and $5\le6+0$ on $P\to G$ (E). C is tempting because $Q$ lies on the cheapest path, but Greedy compares $h(Q)=3$ with $h(G)=0$ and chooses $G$ first; A* compares $f(Q)=5$ with $f(G)=6$ and chooses $Q$. D compares the wrong quantities: admissibility at $Q$ requires $h(Q)\le h^*(Q)=3$, so 4 is an overestimate even if $f(Q)$ matches the direct-route cost.\par\smallskip\textbf{Marking:} 1 point for the exact set; 0.5 for exactly one selection error; 0 otherwise.\Concept{concept-l03b}{L03b --- admissibility, consistency, and $f=g+h$}}
+
+\ifsolutions\clearpage\fi
+\section*{Part II --- Formulation and agent design (4 points, 18 minutes)}
+
+\Question{5}{Campus-service agent (short response)}{2}{9}
+A robot cart carries laboratory samples from collection desks to a lab. Each sample must arrive by its deadline. Some corridors are closed because they contain obstacles. The robot cart uses sensors and actuators to operate in campus corridors.
+
+Use these measurements for one delivery task:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{20mm}X@{}}\toprule
+\textbf{Symbol} & \textbf{Meaning}\\\midrule
+$N>0$ & Total number of samples to deliver.\\
+$t_i$ & Time when sample $i$ arrives at the lab.\\
+$d_i$ & Deadline for sample $i$: the latest allowed arrival time.\\
+$N_{\mathrm{on}}$ & Number of samples delivered by their deadlines ($t_i\le d_i$).\\
+$C$ & Number of collisions: the cart hits a person or object.\\
+$R$ & Number of times the cart enters a closed corridor.\\\bottomrule
+\end{tabularx}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Write one utility function $U(N_{\mathrm{on}},C,R)$ for the PEAS \emph{performance measure} $P$. Justify your function and explain any constants you use. \hfill\mbox{(1 point)}
+\item For PEAS, name one item in the \emph{environment} and one \emph{sensor or actuator}. Explain why the cart needs that sensor or actuator. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2.1in}{\textbf{Question (a): Utility function.} Several responses are valid. A weighted utility is
+\[
+U_1=\alpha\frac{N_{\mathrm{on}}}{N}-\beta C-\gamma R,
+\qquad \alpha,\beta,\gamma>0.
+\]
+The first term increases the score for samples delivered by their deadlines. The last two terms decrease the score for collisions and entries into closed corridors. Other valid formulations include
+\[
+U_2=N_{\mathrm{on}}-\lambda(C+R),\quad \lambda>0,
+\]
+or a safety-constrained measure: maximize $N_{\mathrm{on}}/N$ subject to $C=0$ and $R=0$. A student may choose different positive weights if the terms are measurable and the direction is clear.\par\smallskip
+\textbf{Question (b): Environment and sensor or actuator.} For PEAS, the \emph{environment} may include corridors, desks, obstacles, people, samples, and the lab. An obstacle sensor is an appropriate \emph{sensor}: it provides percepts that help the cart detect an obstacle before hitting it. A motor or sample pickup mechanism is an appropriate \emph{actuator}: it allows the cart to move or collect a sample.\par\smallskip
+\textbf{How to solve:} Start with P (performance measure), then identify E (environment), A (actuators), and S (sensors). The utility must be computed from observable task outcomes and must reward the required behaviour.\par\smallskip\textbf{Marking:} 0.5 for a measurable timely-delivery term, 0.25 for a measurable safety penalty or constraint, 0.25 for explaining the weights or direction, 0.5 for a valid environment element, and 0.5 for a valid sensor/actuator with a reason.\Concept{concept-l02}{L02 --- PEAS, performance measures, utility, and the agent--environment boundary}}
+
+\ifsolutions\clearpage\fi
+\Needspace{24\baselineskip}
+\Question{6}{Local-search formulation (short response)}{2}{9}
+Three technicians must travel to three campus buildings. Assign each technician to exactly one building, and assign exactly one technician to each building. The goal is to reduce the time technicians spend travelling. Use the local-search terms \emph{state}, \emph{objective function}, and \emph{neighbor} from the lectures.
+
+Use these symbols:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{20mm}X@{}}\toprule
+\textbf{Symbol} & \textbf{Meaning}\\\midrule
+$T_i$ & Technician $i$, where $i\in\{1,2,3\}$.\\
+$B_j$ & Building $j$, where $j\in\{1,2,3\}$.\\
+$t_{ij}$ & Known travel time, in minutes, for technician $T_i$ to reach building $B_j$.\\\bottomrule
+\end{tabularx}
+\end{center}
+An assignment is \emph{valid} if it follows both assignment rules above. You do not need to calculate a numerical answer.
+\begin{enumerate}[label=(\alph*)]
+\item Define a \emph{state representation} $x$ for a complete assignment. Give one example of a valid state, identifying the building assigned to each technician. \hfill\mbox{(0.5 point)}
+\item Write an \emph{objective function} using the travel times $t_{ij}$. State whether your function should be minimized or maximized to achieve the goal. Define any additional symbols you use. \hfill\mbox{(0.75 point)}
+\item Describe one \emph{neighborhood operation}: a change to the current assignment that produces a neighbor state. Your operation must always keep the assignment valid. Explain why it does. \hfill\mbox{(0.75 point)}
+\end{enumerate}
+\Answer{1.5in}{\textbf{Question (a): State representation.} Let $x=[x_1,x_2,x_3]$, where $x_i$ is the building number assigned to technician $T_i$. For example, $x=[2,1,3]$ assigns $T_1$ to $B_2$, $T_2$ to $B_1$, and $T_3$ to $B_3$. Each building number occurs exactly once, so this state is valid.\par\smallskip
+\textbf{Question (b): Objective function.} Minimize $E(x)=\sum_{i=1}^{3}t_{i,x_i}$. Add the travel time for each technician's assigned building. For the example above, $E(x)=t_{12}+t_{21}+t_{33}$. Alternatively, maximize $V(x)=-\sum_{i=1}^{3}t_{i,x_i}$: a smaller total travel time gives a larger value of $V$. Both functions achieve the same goal.\par\smallskip
+\textbf{Question (c): Neighborhood operation.} Swap the building numbers assigned to any two technicians. For example, swapping the first two assignments changes $[2,1,3]$ to $[1,2,3]$. Each technician still has one building, and each building still has one technician. The neighbor is therefore valid.\par\smallskip
+\textbf{How to solve:} Represent the complete assignment, measure its total travel time, and define a change that preserves both assignment rules. Other equivalent valid formulations earn credit.\par\smallskip\textbf{Marking:} State 0.5; objective and direction 0.75; valid neighborhood with explanation 0.75.\Concept{concept-l04a}{L04a --- state, objective function, and neighborhood design}}
+
+\clearpage
+\section*{Part III --- Search traces and analysis (9 points, 42 minutes)}
+
+\Question{7}{BFS, UCS, and complexity}{3}{14}
+For questions (a) and (b), start at state $S$ and search for goal state $G$. Each arrow below is a one-way edge; its number is the edge cost. No other edges exist.
+\[
+\begin{array}{c|cccccccc}
+\text{edge}&S\to A&S\to B&A\to C&A\to G&B\to C&B\to D&C\to G&D\to G\\\hline
+\text{cost}&2&1&1&8&4&1&2&2
+\end{array}
+\]
+\textbf{Search rules for (a) and (b):} Use graph search. Stop when $G$ is removed from the frontier. Generate successors alphabetically; do not expand a state twice. BFS keeps the first discovered path. UCS keeps the cheapest path to each frontier state and breaks equal-cost ties alphabetically.
+
+For question (c), use the general search model from the lectures, rather than the small graph above:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{20mm}X@{}}\toprule
+\textbf{Symbol} & \textbf{Meaning}\\\midrule
+$b$ & Branching factor: maximum number of successors of a node.\\
+$d$ & Smallest number of edges from the root to a goal node.\\
+$m$ & Maximum depth of the search tree, measured in edges from the root.\\
+$N$ & Number of distinct states in the state space.\\\bottomrule
+\end{tabularx}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item For BFS, list the states in the order they are removed from the frontier, including $G$. Write the returned path from $S$ to $G$ and calculate its total edge cost. \hfill\mbox{(1 point)}
+\item For UCS, list the states in the order they are removed from the frontier, including $G$. For each frontier entry replaced by a cheaper path, record the state, its old cost, and its new cost. Write the returned path and calculate its total edge cost. \hfill\mbox{(1 point)}
+\item Give the space complexity (memory needed), in Big-O notation, for BFS and tree-search DFS (depth-first search). Use $b$, $d$, $m$, and $N$ as appropriate. Then explain how adding a \emph{reached set} (graph-search DFS) changes the total memory of DFS. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{3.6in}{\textbf{Question (a): BFS.} Use a FIFO queue: after removing $S$, queue $[A,B]$; after $A$, $[B,C,G]$; after $B$, $[C,G,D]$. The route through $B$ to $C$ is ignored because $C$ is already reached. Remove $C$, then remove goal $G$. The removal order is $S,A,B,C,G$. Parent pointers give $S\to A\to G$, cost $2+8=10$. BFS finds the shallowest goal, which need not be the cheapest with unequal costs.\par\smallskip
+\textbf{Question (b): UCS.} Order the frontier by accumulated cost $g$. Remove $S(0)$, then $B(1)$; $B$ puts $D(2)$ and $C(5)$ on the frontier. $A(2)$ wins the tie with $D(2)$ alphabetically. Expanding $A$ improves $C$ from 5 to 3 and creates $G(10)$. Next remove $D(2)$, improving $G$ to 4; remove $C(3)$, whose route to $G$ costs 5 and is therefore ignored; finally remove $G(4)$. The removal order is $S,B,A,D,C,G$, and the returned route is $S\to B\to D\to G$ with cost $1+1+2=4$.\par\smallskip
+\textbf{Question (c): Space complexity.} BFS keeps a whole frontier level, giving $O(b^d)$ space in the lecture's tree-search model. Tree-search DFS keeps one path plus untried siblings, giving $O(bm)$ frontier space. A reached set in graph-search DFS may store up to $O(N)$ visited states, so $O(bm)$ alone is no longer its total-memory bound.\par\smallskip
+\textbf{Marking:} BFS order/path/cost 1; UCS order, replacement, path/cost 1; space bounds 0.5; reached-set memory explanation 0.5.\Concept{concept-l03a}{L03a --- frontier order, reached sets, BFS/UCS, and search complexity}}
+
+\ifsolutions\clearpage\fi
+\Question{8}{A* trace and Greedy comparison}{3}{14}
+Start at $S$ and stop at goal $G$. Directed edges and costs are
+\[
+S\to A:2,\quad S\to B:4,\quad A\to C:2,\quad A\to D:5,\quad
+B\to D:1,\quad C\to G:5,\quad D\to G:2.
+\]
+Heuristic values are $h(S)=0$, $h(A)=1$, $h(B)=2$, $h(C)=2$, $h(D)=1$, $h(G)=0$.
+Test the goal when it is removed. Break ties alphabetically and replace a frontier entry if a cheaper path to that state is found.
+\begin{enumerate}[label=(\alph*)]
+\item Trace A* using $f=g+h$. For each removed state, record $(g,h,f)$ and record any improved frontier entry. \hfill\mbox{(2 points)}
+\item Give the returned A* path and cost. Then give the path/cost that Greedy best-first search ($f=h$) returns on this graph. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{3.8in}{\textbf{Search graph.} Each node shows its heuristic $h$; each edge shows its cost.
+\begin{center}
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},
+  st/.style={circle,draw=seblue,fill=white,thick,minimum size=7mm,inner sep=0pt,font=\bfseries},
+  hl/.style={font=\footnotesize,text=black!70},
+  ed/.style={->,draw=black!55,semithick},
+  cost/.style={font=\footnotesize,fill=solutionbg,inner sep=1.5pt},
+  astar/.style={->,draw=seblue,line width=1.6pt},
+  greedy/.style={->,draw=orange!85!black,line width=1.3pt,dashed}]
+\node[st] (S) at (0,0) {$S$};
+\node[st] (A) at (2.6,1.15) {$A$};
+\node[st] (B) at (2.6,-1.15) {$B$};
+\node[st] (C) at (5.2,1.15) {$C$};
+\node[st] (D) at (5.2,-1.15) {$D$};
+\node[st,double] (G) at (7.8,0) {$G$};
+\node[hl,left=1pt of S] {$h=0$};
+\node[hl,above=1pt of A] {$h=1$};
+\node[hl,below=1pt of B] {$h=2$};
+\node[hl,above=1pt of C] {$h=2$};
+\node[hl,below=1pt of D] {$h=1$};
+\node[hl,right=1pt of G] {$h=0$};
+\draw[ed] (A) -- node[cost] {2} (C);
+\draw[ed] (C) -- node[cost] {5} (G);
+\draw[greedy] (S) -- node[cost] {2} (A);
+\draw[greedy] (A) -- node[cost,pos=0.3] {5} (D);
+\draw[astar] (S) -- node[cost] {4} (B);
+\draw[astar] (B) -- node[cost] {1} (D);
+\draw[astar] (D) -- node[cost] {2} (G);
+\end{tikzpicture}\par\smallskip
+{\footnotesize\textcolor{seblue}{\rule[0.5ex]{6mm}{1.6pt}}~A* path $S\to B\to D\to G$ (cost 7)\qquad
+\textcolor{orange!85!black}{\rule[0.5ex]{1.6mm}{1.3pt}\,\rule[0.5ex]{1.6mm}{1.3pt}\,\rule[0.5ex]{1.6mm}{1.3pt}}~Greedy path $S\to A\to D\to G$ (cost 9; shares $D\to G$)}
+\end{center}
+\textbf{Question (a): A* trace.} For each frontier state, add the cost already paid $g$ to the remaining estimate $h$. Remove the smallest $f=g+h$, breaking ties alphabetically:
+\begin{center}\begin{tabular}{@{}lrrr@{}}\toprule
+Removed & $g$ & $h$ & $f$\\\midrule
+$S$ & 0 & 0 & 0\\
+$A$ & 2 & 1 & 3\\
+$B$ & 4 & 2 & 6\\
+$C$ & 4 & 2 & 6\\
+$D$ & 5 & 1 & 6\\
+$G$ & 7 & 0 & 7\\\bottomrule
+\end{tabular}\end{center}
+After $A$ is expanded, $B(4,2,6)$, $C(4,2,6)$, and $D(7,1,8)$ are available. Expanding $B$ finds a cheaper route to $D$ and replaces its entry with $D(5,1,6)$. Expanding $C$ creates $G(9,0,9)$; expanding $D$ improves it to $G(7,0,7)$. This is why the returned A* route is $S\to B\to D\to G$, cost $4+1+2=7$.\par\smallskip
+\textbf{Question (b): Returned paths and Greedy comparison.} A* returns $S\to B\to D\to G$, with cost $4+1+2=7$. Greedy looks only at $h$: from $S$ it chooses $A$ ($h=1$), then $D$ ($h=1$), then $G$ ($h=0$). Its route $S\to A\to D\to G$ costs $2+5+2=9$. The low estimate at $A$ looks attractive, but Greedy ignores the cost already paid.\par\smallskip\textbf{Marking:} Correct $g,h,f$ values 1; removal order and cheaper-entry replacements 1; A* path/cost 0.5; Greedy path/cost 0.5.\Concept{concept-l03b}{L03b --- A* tracing and Greedy versus $g+h$}}
+
+\ifsolutions\clearpage\fi
+\Needspace{22\baselineskip}
+\Question{9}{Checking a heuristic and A* optimality}{3}{14}
+Start at $S$; the goal is $G$. The directed edges and costs are:
+\[
+S\to A:2,\qquad S\to B:3,\qquad A\to G:5,\qquad B\to G:2.
+\]
+\[
+\begin{array}{c|rrrr}n&S&A&B&G\\\hline h(n)&5&0&5&0\end{array}
+\]
+A* uses $f=g+h$, where $g$ is the cost from $S$. Stop when $G$ is removed from the frontier.
+\begin{enumerate}[label=(\alph*)]
+\item Calculate $h^*(n)$, the actual minimum cost from state $n$ to $G$, for all four states. Is $h$ admissible? If not, name a state where it fails. \hfill\mbox{(1 point)}
+\item Is $h$ consistent? Check all four edges and name each edge where it fails, if any. \hfill\mbox{(1 point)}
+\item List the states in the order A* removes them from the frontier, including $G$, with the $f$ value of each. Give the returned path and its cost. Is it the cheapest path to $G$? Support your answer with path costs. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2.6in}{\textbf{Question (a):} Work backward from the goal: $h^*(G)=0$, $h^*(A)=5$, $h^*(B)=2$, and $h^*(S)=\min(2+5,\,3+2)=5$. Admissibility requires $h(n)\le h^*(n)$ at every state. It holds at $S$ ($5\le5$), $A$ ($0\le5$), and $G$, but fails at $B$: $h(B)=5>h^*(B)=2$. The heuristic is \emph{not admissible}.\par\smallskip
+\textbf{Question (b):} Consistency requires $h(u)\le c(u,v)+h(v)$ on every edge. $S\to A$: $5\le2+0$ is false. $S\to B$: $5\le3+5$ holds. $A\to G$: $0\le5+0$ holds. $B\to G$: $5\le2+0$ is false. The heuristic is \emph{not consistent}; it fails on $S\to A$ and $B\to G$.\par\smallskip
+\textbf{Question (c):} Remove $S$ ($f=0+5=5$); this adds $A$ ($f=2+0=2$) and $B$ ($f=3+5=8$). Remove $A$ ($f=2$); this adds $G$ ($g=7$, $f=7$). Remove $G$ ($f=7$) before $B$ ($f=8$) and stop. The removal order is $S,A,G$, and A* returns $S\to A\to G$ with cost 7. The path $S\to B\to G$ costs $3+2=5$, so the returned path is not cheapest. Overestimating at $B$ delays the cheaper route.\par\smallskip
+\textbf{Marking:} (a) four $h^*$ values 0.5, conclusion with failing state 0.5; (b) edge checks 0.5, both failing edges named 0.5 (one edge only: 0.25); (c) removal order with $f$ values 0.25, returned path/cost 0.5, cheapest-path comparison 0.25.\Concept{concept-l03b}{L03b --- admissibility, consistency, and A* optimality}}
+
+\ifsolutions\clearpage\fi
+\section*{Part IV --- Local search (3 points, 14 minutes)}
+\Question{10}{Exploration and exploitation}{3}{14}
+A local-search algorithm selects delivery route plans. Its objective function is the total travel time; a smaller value is better.
+\begin{enumerate}[label=(\alph*)]
+\item What does \emph{exploration} mean in this task? Give one example of an algorithm action that supports exploration. \hfill\mbox{(1 point)}
+\item What does \emph{exploitation} mean in this task? Give one example of an algorithm action that supports exploitation. \hfill\mbox{(1 point)}
+\item Why can using only exploitation prevent the algorithm from finding a better route plan? Answer in one or two sentences. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2in}{\textbf{Question (a):} Exploration means searching different regions of the state space. For example, a random restart begins from a different route plan, or simulated annealing may accept a temporarily worse neighbor. The action allows the search to reach plans that repeated improving moves may miss.\par\smallskip
+\textbf{Question (b):} Exploitation means using the current promising plan to find improvements nearby. For example, evaluate its neighbors and select one with a shorter total travel time.\par\smallskip
+\textbf{Question (c):} Improving moves alone can stop at a local optimum: every neighbor is worse even though a better plan exists elsewhere. Exploration can help the search reach another region. An explanation using a plateau also earns credit.\par\smallskip
+\textbf{Marking:} (a) meaning 0.5 and valid action 0.5; (b) meaning 0.5 and valid action 0.5; (c) explains being unable to leave a local optimum or plateau to reach a better region 1.\Concept{concept-l04a}{L04a --- exploration, exploitation, local optima, and random restarts}}
+
+\ifsolutions
+\clearpage
+\section*{Lecture concept guide}
+Each solution box links to the concept used to solve that question. The slide links below point to the lecture PDFs in this course folder.
+
+\phantomsection\subsection*{L01 --- Introduction to AI}\label{concept-l01}
+Represent the task before choosing a method: identify state, actions, goals, and a performance measure. A rational choice is evaluated against that measure, not by how human-like its wording sounds. \href{run:../../../lectures/L01_introduction_to_ai/SE444_L01_introduction_to_ai.pdf}{Open L01 lecture slides}.
+
+\phantomsection\subsection*{L02 --- Foundations of AI Agents}\label{concept-l02}
+An agent uses percepts from sensors, may keep internal state from percept history, and acts through actuators. PEAS describes the task through Performance, Environment, Actuators, and Sensors. \href{run:../../../lectures/L02_intelligent_agents/SE444_L02_intelligent_agents.pdf}{Open L02 lecture slides}.
+
+\phantomsection\subsection*{L03a --- Uninformed Search}\label{concept-l03a}
+BFS orders nodes by depth, UCS by accumulated cost, and DFS follows one branch. Completeness, optimality, and space claims depend on stated assumptions and on whether a reached set is stored. \href{run:../../../lectures/L03_search_algorithms/SE444_L03a_uninformed_search.pdf}{Open L03a lecture slides}.
+
+\phantomsection\subsection*{L03b --- Informed Search and A*}\label{concept-l03b}
+Greedy orders by $h$; A* orders by $f=g+h$. Admissibility compares $h$ with true remaining cost $h^*$, while consistency tests $h(u)\le c(u,v)+h(v)$ on every edge. \href{run:../../../lectures/L03_search_algorithms/SE444_L03b_informed_search.pdf}{Open L03b lecture slides}.
+
+\phantomsection\subsection*{L04a --- Local Search}\label{concept-l04a}
+A local-search problem needs a complete state, an objective, and a neighborhood. Hill climbing may stop on a plateau; simulated annealing sometimes accepts a worse move to explore, then cooling increasingly favors exploitation. \href{run:../../../lectures/L04_local_search/SE444_L04a_local_search.pdf}{Open L04a lecture slides}.
+\fi
+
+\end{document}

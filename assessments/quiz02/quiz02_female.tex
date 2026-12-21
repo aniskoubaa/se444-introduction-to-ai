@@ -1,0 +1,157 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 2}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 2 --- Female Section}\\[0.2em]\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\textbf{Topics:} & Constraint satisfaction (L06); knowledge-based agents and propositional logic (L07)\\
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item There are 10 multiple-choice questions (MCQ). Each question has exactly one correct answer.
+\item Each question carries one mark. There is no penalty for a wrong answer.
+\item Symbols: $\neg$ not, $\land$ and, $\lor$ or, $\Rightarrow$ implies, $\models$ entails.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ}
+A college must put each class in one room. Two classes that meet at the same time cannot use the same room. How do we write this problem as a CSP?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Variables are the rooms; domains are the classes; constraints say each room is used by exactly one class all week.
+\item Variables are the classes; domains are the rooms; constraints say two classes at the same time get different rooms.
+\item Variables are the meeting times; domains are the rooms; constraints say every time slot must use every room.
+\item Variables are the teachers; domains are the classes; constraints say each teacher must teach in every room.
+\item Variables are the classes; domains are the meeting times; constraints say each room gets at most one teacher.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MCQ}
+We colour the Saudi map. Eight regions are already coloured, and forward checking has updated the domains. The table shows the five regions that are not coloured yet. The solver picks the next region with MRV. When MRV gives a tie, it uses the degree heuristic. Which region does it colour next?
+\begin{center}\begin{tabular}{@{}lcc@{}}\toprule
+\textbf{Region} & \textbf{Values left} & \textbf{Uncoloured neighbours}\\\midrule
+NJR & \{B, Y\} & 1\\
+JZN & \{R, G, B, Y\} & 2\\
+ASR & \{R, B, Y\} & 4\\
+BAH & \{R, G, B, Y\} & 2\\
+MKH & \{R, Y\} & 3\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item ASR, because it has the most uncoloured neighbours, so it is the most constrained region.
+\item NJR, because MKH and NJR have the fewest values left, and NJR comes first in the table.
+\item JZN, because it still has all four values, so colouring it now cannot cause a failure.
+\item MKH, because MKH and NJR have the fewest values left, and MKH has more uncoloured neighbours.
+\item BAH, because it has four values and only two neighbours, so it is the easiest region now.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ}
+Three variables A, B, C each have the domain \{1, 2, 3, 4\}. The constraints are A = B + 1 and B \ensuremath{>} C. We run AC-3 until the queue is empty. What are the final domains?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A = \{3, 4\}, B = \{2, 3\}, C = \{1, 2\}
+\item A = \{2, 3, 4\}, B = \{2, 3\}, C = \{1, 2\}
+\item A = \{3\}, B = \{2\}, C = \{1\}
+\item A = \{2, 3, 4\}, B = \{1, 2, 3\}, C = \{1, 2, 3\}
+\item A = \{4\}, B = \{3\}, C = \{2\}
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MCQ}
+We colour a map with backtracking and forward checking. Some regions are already coloured. Tabuk (TBK) and Al-Jawf (JOF) are not coloured yet, and they share a border. After forward checking, TBK has \{red, blue\} and JOF has \{red\}. Before any more regions are coloured, what does each method do with these two domains?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Forward checking removes red from TBK, because JOF can only be red. AC-3 then has nothing left to remove.
+\item AC-3 reports a failure, because both domains contain red, and two neighbours cannot have the same colour.
+\item AC-3 removes red from JOF, because TBK may be red. JOF's domain is then empty, so the search backtracks.
+\item Neither method changes anything. Both wait until TBK or JOF is coloured before they look at this border.
+\item Forward checking changes nothing, because neither region was just coloured. AC-3 removes red from TBK, so TBK = \{blue\}.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ}
+MRV picks the variable with the fewest values left (fail first). A student suggests using the same idea for values: try first the value that removes the most values from the neighbours. Why is this a bad idea, and why does LCV do the opposite?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The student is right. Values that remove many options make the search tree smaller, so they always find a solution faster.
+\item Value order does not matter at all. Backtracking tries every value of every variable, so any order costs the same time.
+\item Each variable needs one successful value, so try the value that leaves neighbours the most choices. Every variable must be assigned.
+\item LCV is needed only to make backtracking complete. Without LCV, backtracking may miss a solution that exists.
+\item LCV chooses which variable to undo when backtracking happens. It does not choose which value to try first.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MCQ}
+A knowledge-based agent helps at Riyadh airport. The designer forgot one rule: ``fog makes visibility low''. In the declarative approach, how does the designer fix this?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Rewrite the inference procedure so that it can reason about fog and visibility.
+\item Add a new if-then line to the agent program for every day that may have fog.
+\item Store each foggy day as a row in a database table, without writing any new rule.
+\item Retrain the agent on many past airport days, so it learns the fog rule from data.
+\item TELL the new rule to the knowledge base. The inference procedure does not change.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ}
+An airport agent has this knowledge base. Rule 1: S \ensuremath{\Rightarrow} L (a sandstorm makes visibility low). Rule 2: L \ensuremath{\Rightarrow} D (low visibility delays departures). Observation: \ensuremath{\neg}S (there is no sandstorm). The agent asks: are departures delayed? Which statement is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \ensuremath{\neg}D follows. Rule 1 and Rule 2 link S to D, and S is false, so D must be false as well.
+\item \ensuremath{\neg}L follows by Modus Tollens on Rule 1 and \ensuremath{\neg}S. Then \ensuremath{\neg}D follows from \ensuremath{\neg}L by Rule 2.
+\item Neither D nor \ensuremath{\neg}D follows. If S is false, and L and D are both true, all three sentences are true.
+\item D follows. The knowledge base never says that departures leave on time, so D must be true.
+\item The knowledge base is unsatisfiable, because S is false but Rule 1 still talks about S.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MCQ}
+Use three symbols: S (sandstorm), F (fog), D (delay). The knowledge base is: D \ensuremath{\Rightarrow} (S \ensuremath{\lor} F), \ensuremath{\neg}S, F \ensuremath{\Rightarrow} D. Check all 8 worlds. How many worlds make the knowledge base true, and what does the knowledge base entail?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item 2 worlds. The knowledge base entails \ensuremath{\neg}S, and it also entails D.
+\item 2 worlds. The knowledge base entails \ensuremath{\neg}S, but it entails neither F nor D.
+\item 4 worlds. The knowledge base entails \ensuremath{\neg}S, but it entails neither F nor D.
+\item 1 world. The knowledge base entails \ensuremath{\neg}S, and it also entails F and D.
+\item 3 worlds. The knowledge base does not entail \ensuremath{\neg}S, because \ensuremath{\neg}S is only an observation.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ}
+The rule L \ensuremath{\Rightarrow} D means ``if visibility is low, then departures are delayed''. Today visibility is good (L is false). Departures leave on time (D is false). In today's world, is the sentence L \ensuremath{\Rightarrow} D true or false?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item False. Neither part happens today, so the rule cannot be true in today's world.
+\item Unknown. The rule is not tested today, because visibility is not low at the airport.
+\item False. Both parts are false today, and a sentence made of two false parts is false.
+\item True. An implication is false only when the first part is true and the second part is false.
+\item True, but only because D is false. If there were a delay today, it would be false.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MCQ}
+In propositional logic, an agent checks whether KB \ensuremath{\models} \ensuremath{\alpha} with resolution (KB is the knowledge base). It adds \ensuremath{\neg}\ensuremath{\alpha} to KB, converts everything to conjunctive normal form (CNF), and resolves pairs of clauses. It stops because no new clause can be made. The empty clause never appears. A student says: ``So KB entails \ensuremath{\neg}\ensuremath{\alpha}.'' Which statement is correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The student is wrong. KB does not entail \ensuremath{\alpha}. Whether KB entails \ensuremath{\neg}\ensuremath{\alpha} is still unknown.
+\item The student is right. \ensuremath{\neg}\ensuremath{\alpha} was added and caused no contradiction, so \ensuremath{\neg}\ensuremath{\alpha} follows from KB.
+\item The student is wrong, because KB entails \ensuremath{\alpha}: no contradiction appeared, so \ensuremath{\alpha} can be concluded.
+\item The student is wrong, because KB is unsatisfiable when resolution stops without the empty clause.
+\item The student is right, but only when KB contains Horn clauses, because then resolution always stops.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\end{document}

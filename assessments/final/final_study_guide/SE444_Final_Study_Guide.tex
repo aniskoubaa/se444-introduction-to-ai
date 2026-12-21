@@ -1,0 +1,76 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[table]{xcolor}
+\usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,enumitem,mdframed,fancyhdr,lastpage,hyperref,multicol}
+\usepackage{tikz,needspace}
+\usepackage{tocloft}\setlength{\cftbeforesecskip}{3pt}\tocloftpagestyle{fancy}
+\usetikzlibrary{arrows.meta,positioning}
+
+% ---------------------------------------------------------------- colours (same as the lecture study guides)
+\definecolor{blue}{HTML}{183477}
+\definecolor{resultgreen}{HTML}{176447}
+\definecolor{caution}{HTML}{8A3B12}
+\definecolor{light}{HTML}{F3F7FC}
+\definecolor{amber}{HTML}{B77A12}
+\definecolor{sand}{HTML}{FBF6EC}
+\definecolor{evid}{HTML}{D9822B}  % evidence, conditioning
+\definecolor{block}{HTML}{B3261E} % blocked, eliminated, mistake
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,pdftitle={AI444 Final Exam Study Guide}}
+
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\headheight}{14pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\hyphenpenalty=10000\exhyphenpenalty=10000\emergencystretch=3em
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small AI444 --- Final Exam Study Guide}\fancyhead[R]{\small Fall 2026}
+\fancyfoot[C]{\small\thepage\ of \pageref{LastPage}}
+
+% ---------------------------------------------------------------- boxes: one job each
+\newmdenv[backgroundcolor=light,linecolor=blue!40,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=6pt,innerbottommargin=6pt,skipabove=6pt,skipbelow=6pt]{keybox}
+\newmdenv[backgroundcolor=white,linecolor=blue!60,linewidth=.8pt,leftline=true,rightline=false,topline=false,bottomline=false,innerleftmargin=10pt,innertopmargin=2pt,innerbottommargin=2pt,skipabove=6pt,skipbelow=6pt]{worked}
+\newmdenv[backgroundcolor=caution!5,linecolor=caution!60,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=5pt,innerbottommargin=5pt,skipabove=6pt,skipbelow=6pt]{trapbox}
+\newmdenv[backgroundcolor=sand,linecolor=amber!70,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=6pt,innerbottommargin=6pt,skipabove=6pt,skipbelow=6pt]{turnbox}
+
+\newcommand{\Key}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{resultgreen}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{caution}{\textbf{#1}}}
+\newcommand{\Step}[1]{\par\smallskip\textcolor{blue}{\textbf{#1}}\quad}
+\newcommand{\Traps}{\textcolor{caution}{\textbf{Traps that lose marks}}\par}
+\newcommand{\Turn}[1]{\textcolor{amber!80!black}{\textbf{Your turn #1}}\quad}
+\newcommand{\Ans}[1]{\subsection*{Answer to Your turn #1}}
+\newcommand{\cond}{\mid}
+\newcommand{\Pb}{\mathbf{P}}
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\PRE}{\textsc{Pre}}\newcommand{\ADD}{\textsc{Add}}\newcommand{\DEL}{\textsc{Del}}
+\newcommand{\Res}{\textsc{Result}}
+\newcommand{\ci}{\perp\!\!\!\perp}
+\newcommand{\BR}{\mathrm{BR}}
+
+% payoff cells: row player's payoff in blue, column player's in amber
+\newcommand{\pr}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\pc}[1]{\textcolor{amber}{\textbf{#1}}}
+\newcommand{\pay}[2]{$(\pr{#1},\ \pc{#2})$}
+\newcommand{\nash}{\cellcolor{resultgreen!14}}
+
+% Bayesian-network drawing style
+\tikzset{
+  bn/.style={draw=blue!70,circle,fill=light,minimum size=8.5mm,inner sep=1pt,font=\small},
+  bnarr/.style={-{Stealth[length=2.4mm]},thick,blue!70!black},
+}
+
+\begin{document}
+
+\input{parts/figures}
+\input{parts/00_front}
+\input{parts/01_planning}
+\input{parts/02_probability}
+\input{parts/03_bayes}
+\input{parts/04_bn_structure}
+\input{parts/05_bn_inference}
+\input{parts/06_mdp}
+\input{parts/07_games}
+\input{parts/08_mixed}
+\input{parts/09_answers}
+\input{parts/10_sheet}
+
+\end{document}

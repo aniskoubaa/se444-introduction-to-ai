@@ -1,0 +1,91 @@
+% ================================================================ CHAPTER 6: MDPs
+\section{Decisions over time: Markov decision processes}\label{sec:mdp}
+\textit{Lecture L12a (from beliefs to decisions I: MDPs).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item \textbf{Expected utility}: $EU(a)=\sum_{s'}P(s'\cond a)\,U(s')$. The \textbf{MEU} principle: choose the action with the largest expected utility.
+\item An \textbf{MDP} has five parts: states $S$, actions $A(s)$, transitions $P(s'\cond s,a)$, rewards $R(s,a,s')$, and a discount $\gamma\in[0,1]$. \textbf{Markov property}: the next state depends only on the current state and action, not on the history.
+\item A \textbf{policy} $\pi(s)$ gives an action for \emph{every} state, so the agent still knows what to do after a slip. With $n$ states and $k$ actions per state there are $k^n$ policies.
+\item \textbf{Discount}: $U=r_0+\gamma r_1+\gamma^2r_2+\cdots$. A reward after $k$ steps is worth $\gamma^k$ times its size now. Example: 100 after 2 steps with $\gamma=0.9$ is worth $0.81\times100=81$.
+\item \textbf{Bellman}: $Q(s,a)=\sum_{s'}P(s'\cond s,a)\,[R(s,a,s')+\gamma V(s')]$ and $V(s)=\max_a Q(s,a)$. An end state has value 0.
+\item \textbf{Value iteration}: start with $V_0=0$. In round $k$, compute every $Q$ with the values of round $k-1$ only, take the max, repeat until the values stop changing. The policy is $\pi(s)=\arg\max_a Q(s,a)$.
+\item \textbf{Solving directly}: when a policy is fixed, each Bellman equation is linear. If a state can return to itself, $V$ appears on both sides: move it to one side and divide.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item \textbf{Stopping too early.} The policy after one or two rounds can differ from the final policy (worked example).
+\item \textbf{Mixing rounds}: using a value from the current round inside the same round.
+\item Forgetting $\gamma$ in front of $V(s')$, or putting it in front of the reward $R$.
+\item Writing one action per state that is \emph{reached}, and no action for the other states. A policy covers every state.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: the delivery rider in Jeddah}
+Every hour a delivery rider is \textbf{Fresh} ($F$) or \textbf{Tired} ($T$), and chooses \textbf{Work} or \textbf{Rest}. There is no end state; $\gamma=0.8$.
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+State & Action & Reward & Next state\\\midrule
+$F$ & Work & $+10$ & $F$ with prob.\ 0.5, $T$ with prob.\ 0.5\\
+$T$ & Work & $+4$ (slow deliveries) & $T$ with prob.\ 1\\
+$F$ or $T$ & Rest & $0$ & $F$ with prob.\ 1\\\bottomrule
+\end{tabular}
+\end{center}
+\FigRiderMDP
+
+\textbf{Questions.} (a) Run value iteration for two rounds and give the best action in $T$ after each round. (b) Find the final values for the policy ``Work when Fresh, Rest when Tired'' and check that this policy is optimal. (c) Why is it wrong to stop after round 1? (d) With $\gamma=0.2$ instead, what should a tired rider do? Explain.
+
+\begin{worked}
+\Step{(a) Round by round.} The four $Q$ formulas:
+$Q(F,\text{W})=10+0.8\,[0.5V(F)+0.5V(T)]$, \ $Q(F,\text{R})=0.8V(F)$, \ $Q(T,\text{W})=4+0.8V(T)$, \ $Q(T,\text{R})=0.8V(F)$.
+
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}\toprule
+Round & $Q(F,\text{W})$, $Q(F,\text{R})$ & $V(F)$ & $Q(T,\text{W})$, $Q(T,\text{R})$ & $V(T)$, best in $T$\\\midrule
+0 & --- & 0 & --- & 0\\
+1 & $10+0=10$, \ $0$ & 10 & $4+0=4$, \ $0$ & 4, \ \Result{Work}\\
+2 & $10+0.8(5+2)=15.6$, \ $8$ & 15.6 & $4+0.8\times4=7.2$, \ $0.8\times10=8$ & 8, \ \Result{Rest}\\\bottomrule
+\end{tabular}
+\end{center}
+\Key{Check:} round 2 used only the round-1 values (10 and 4), never 15.6.
+
+\FigRiderRounds
+
+\Step{(b) Fix the policy, solve, then test it.} For ``$F$: Work, $T$: Rest'':
+$V(T)=0.8V(F)$ and $V(F)=10+0.8[0.5V(F)+0.5\times0.8V(F)]=10+0.72V(F)$.
+So $V(F)=10/0.28=$ \Result{35.714} and $V(T)=0.8\times35.714=$ \Result{28.571}.\\
+Test each state with one Bellman step. In $T$: Work gives $4+0.8\times28.571=26.857<28.571$ (Rest). In $F$: Rest gives $0.8\times35.714=28.571<35.714$ (Work). No action does better, so the policy is \Result{optimal}. Value iteration converges to the same numbers.
+
+\Step{(c) Reason about the horizon.} After round 1 the values look only one hour ahead. Work pays $+4$ now, while Rest pays 0 now and its benefit (being Fresh again) arrives later. Round 2 already sees that benefit, and the decision in $T$ flips to Rest. Stop only when the values stop changing.
+
+\Step{(d) A short-sighted rider.} With $\gamma=0.2$, the future counts very little. Try ``Work in both states'': $V(T)=4+0.2V(T)$ gives $V(T)=5$; $V(F)=10+0.2[0.5V(F)+2.5]$ gives $V(F)=11.667$. In $T$, Rest gives $0.2\times11.667=2.33<5$, so the tired rider should \Result{Work}. A small $\gamma$ values the $+4$ now more than a fresh start later.
+\end{worked}
+
+\begin{turnbox}
+\Turn{6.1: a three-stage job offer.}
+A graduate in Riyadh is in a three-stage hiring process at a large company: stages $A$, $B$, $C$. At $A$ and at $B$ there are two actions.
+\textbf{Exit}: accept a smaller offer from another company and stop, with reward $+2$ at $A$ or $+3$ at $B$.
+\textbf{Go}: continue to the next stage ($A\to B$, $B\to C$), with reward $-1$ (time and effort).
+At $C$ the only action is \textbf{Final}: the graduate gets the job with probability 0.8 (reward $+10$) or is rejected with probability 0.2 (reward $-5$); both outcomes end the process. Let $\gamma=0.9$.
+\begin{enumerate}[label=(\alph*)]
+\item Compute $V(C)$. Why does it need no other value?
+\item Run value iteration for three rounds from $V_0=0$. After each round, give $V(A)$, $V(B)$, $V(C)$ and the best action in $A$ and in $B$.
+\item In which round does the best action in $A$ become the final one? Explain why a stage far from the end needs more rounds.
+\item For which discounts $\gamma$ should the graduate continue at $A$? Hint: first find when $B$ continues.
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{6.2: true or false? Give a one-line reason.}
+\begin{enumerate}[label=(\roman*)]
+\item With $\gamma=0$, the agent chooses only by the reward of the next step.
+\item A fixed plan and a policy are the same thing when actions can fail.
+\item With 4 states and 3 actions in each state there are 12 policies.
+\item Value iteration can stop as soon as the best action in every state stays the same for one round.
+\end{enumerate}
+\end{turnbox}
+\newpage

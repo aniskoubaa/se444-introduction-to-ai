@@ -1,0 +1,2131 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 09b: Automated Planning II -- Finding the Plan
+%
+% Second of two lectures (split from the single L09 deck on 2026-11-03;
+% the combined deck is archived in ../tmp/combined_2026-11-03/).
+%
+% Teaching story:
+%   L09a gave the language: a state is a set of facts, an action is a
+%   schema, Result(s,a) = (s - DEL) u ADD. 10 ground actions, 3 apply in s0.
+%   -> forward search (BFS) finds the 7-step plan, but in a realistic world
+%      it tries every applicable action (Part 1)
+%   -> backward search follows only relevant actions (Part 2)
+%   -> the schemas give a heuristic automatically: ignore preconditions
+%      (Part 3)
+%   -> every grasp here succeeds. What if it slips? -> L10.
+% Every number on a slide is checked by ../verify_l09.py (BFS over the
+%   world); the PDDL was run through pyperplan (9 facts, 10 operators,
+%   7-step plan) on 2026-11-03.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 11.2-11.3.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\usepackage{appendixnumberbeamer}
+\usepackage{array}
+
+\newif\ifinappx
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+\ifinappx Appendix\else Part \insertsectionnumber\fi}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Automated Planning II]{Automated Planning II}
+\subtitle{Finding the Plan}
+
+% ---------------------------------------------------------------------
+% Local helpers (same names and colours as L07 and L08).
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\At}{\p{At}}
+\newcommand{\Hold}{\p{Holding}}
+\newcommand{\HE}{\p{HandEmpty}}
+\newcommand{\Pick}{\p{Pick}}
+\newcommand{\Drop}{\p{Drop}}
+\newcommand{\Move}{\p{Move}}
+\newcommand{\cR}{\mathrm{R}}
+\newcommand{\Kit}{\mathrm{Kit}}
+\newcommand{\Wat}{\mathrm{Water}}
+\newcommand{\Base}{\mathrm{Base}}
+\newcommand{\Room}{\mathrm{Room}}
+\newcommand{\PRE}{\textsc{Pre}}
+\newcommand{\ADD}{\textsc{Add}}
+\newcommand{\DEL}{\textsc{Del}}
+
+% Flowchart styles (same visual grammar as L05 to L08).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  farr/.style={->,>=Stealth,thick,primary!80},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% Colour means what the block colours mean: indigo concept, green true or
+% added, amber uncertain, red false or deleted.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  chipb/.style={chip,draw=secondary!70,fill=secondary!10},
+  flabi/.style={font=\scriptsize\bfseries,text=primary!65},
+}
+
+% ---- The rescue world, drawn the same way on every slide ----------------
+% Two rooms: Base (left, where the robot starts) and Room (right, where the
+% injured person waits). The robot is an indigo chip near the top of its
+% room; an object is a white chip near the bottom. An object in the gripper
+% is written inside the robot's chip.
+\tikzset{
+  wrm/.style={draw=secondary!55,fill=secondary!5,thick,rounded corners=6pt,
+    minimum width=2.75cm,minimum height=2.55cm},
+  wrl/.style={font=\scriptsize\bfseries,text=secondary!80!black},
+  wbot/.style={chipb,font=\footnotesize\bfseries,minimum height=0.52cm},
+  wobj/.style={chip,font=\footnotesize\bfseries,minimum height=0.50cm,
+    inner sep=2.5pt},
+  wghost/.style={wobj,draw=success!60!black,dashed,text=success!45!black},
+}
+\newcommand{\cbase}{%
+  \node[wrm] (BASE) at (0,0) {};
+  \node[wrm] (ROOM) at (4.3,0) {};
+  \node[wrl,anchor=north west] at (-1.30,1.20) {Base};
+  \node[wrl,anchor=north west] at (3.00,1.20) {Room};
+  \node[font=\normalsize,text=danger!75!black] at (5.30,0.95) {\faUserInjured};
+  \draw[primary!30,thick,dash pattern=on 3pt off 2pt,<->,>=Stealth]
+    (BASE.east) -- node[above,font=\scriptsize,text=primary!45] {door} (ROOM.west);}
+% \cbot{x,y}{label}: the robot.  \cobj{node}{x,y}{label}: an object.
+\newcommand{\cbot}[2]{\node[wbot] (BOT) at (#1) {\faRobot\,#2};}
+\newcommand{\cobj}[3]{\node[wobj] (#1) at (#2) {#3};}
+\newcommand{\iKit}{{\color{danger!75!black}\faMedkit}\,Kit}
+\newcommand{\iWat}{{\color{secondary}\faTint}\,Water}
+\newcommand{\KitI}{{\color{danger!75!black}\faMedkit}}
+% \cworld[scale]{body}
+\newcommand{\cworld}[2][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \cbase
+  #2
+\end{tikzpicture}}
+% \cworldat{x,y}{scale}{body}: the same world inside another tikzpicture.
+\newcommand{\cworldat}[3]{%
+  \begin{scope}[shift={(#1)},scale=#2,every node/.append style={transform shape}]
+    \begin{scope}[shift={(-2.15,0)}]\cbase #3\end{scope}
+  \end{scope}}
+% Standard positions: robot (x,0.42); objects (x-0.62,-0.62), (x+0.62,-0.62).
+% The initial state s0, used on several slides.
+\newcommand{\sinit}{%
+  \cbot{0,0.42}{R}%
+  \cobj{KIT}{-0.68,-0.62}{\iKit}\cobj{WAT}{0.60,-0.62}{\iWat}}
+
+% ---- The state console (same notation as the L07a and L08 KB console) ---
+\definecolor{kbtellc}{RGB}{86,156,214}
+\definecolor{kbinfc}{RGB}{80,220,150}
+\definecolor{kbdelc}{RGB}{241,76,76}
+\newcommand{\sadd}{{\color{kbinfc}\bfseries ADD}}
+\newcommand{\sdel}{{\color{kbdelc}\bfseries DEL}}
+\newcommand{\shas}{{\color{kbtellc}\bfseries FACT}}
+\newcommand{\snote}[1]{{\color{termcom}// #1}}
+\newtcolorbox{stconsole}[1][State]{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.5pt, arc=6pt, outer arc=6pt,
+  left=6pt, right=6pt, top=3.5pt, bottom=3.5pt,
+  title={\termdots\hfill{\scriptsize #1}},
+  colbacktitle=termbar, coltitle=termfg, toptitle=2.5pt, bottomtitle=2.5pt,
+  lefttitle=8pt, titlerule=0pt,
+  fontupper=\ttfamily\scriptsize\color{termfg},
+  before skip=1pt, after skip=3pt}
+
+% ---- Algorithm slides: flowchart + pseudocode, highlighted step by step --
+% hlon=<n>: a flowchart node lights up (amber) on overlay n.
+% \pl{n}{indent}{text}: a pseudocode line, lit on overlay n. The off state is
+% a white box of the same size, so nothing moves between overlays.
+\tikzset{
+  hlon/.style={alt={<#1>{fill=warning!45,draw=warning!80!black,line width=1.3pt}{}}},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=secondary!6,inner sep=1pt},
+  fend/.style={fbase,rounded rectangle,fill=danger!12},
+}
+\newcounter{plno}
+\newcommand{\pl}[3]{\stepcounter{plno}%
+  \alt<#1>{\colorbox{warning!45}}{\colorbox{white}}{\makebox[\dimexpr\linewidth-2\fboxsep][l]{%
+  \strut\makebox[1.1em][r]{\tiny\color{primary!45}\arabic{plno}}\hspace*{0.5em}\hspace*{#2em}#3}}\par\nointerlineskip}
+\newcommand{\pln}[2]{\stepcounter{plno}%
+  \colorbox{white}{\makebox[\dimexpr\linewidth-2\fboxsep][l]{%
+  \strut\makebox[1.1em][r]{\tiny\color{primary!45}\arabic{plno}}\hspace*{0.5em}\hspace*{#1em}#2}}\par\nointerlineskip}
+\newcommand{\kw}[1]{\textbf{\color{secondary!85!black}#1}}
+\newtcolorbox{pseudobox}[1]{enhanced, colback=white, colframe=primary!45,
+  boxrule=0.5pt, arc=4pt, outer arc=4pt, left=3pt, right=3pt, top=2pt, bottom=3pt,
+  title={\scriptsize\bfseries #1}, colbacktitle=primary!10, coltitle=primary,
+  toptitle=1.5pt, bottomtitle=1.5pt, fontupper=\scriptsize,
+  before upper={\setcounter{plno}{0}\setlength{\fboxsep}{1.1pt}},
+  before skip=1pt, after skip=3pt}
+% \exline{text}: the rescue-world example under the pseudocode (fixed height).
+\newcommand{\exline}[1]{%
+  \begin{exampleblock}{In the rescue world}
+  \begin{minipage}[t][0.82cm]{\linewidth}\small\raggedright #1\end{minipage}
+  \end{exampleblock}}
+% \algflow{init}{test1}{fail}{pop}{test2}{return}{expand}{push}
+% The six-box search loop, the same shape for forward and backward search.
+% Overlays 1..6 light init, test1, pop, test2, expand, push.
+\newcommand{\algflow}[8]{%
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.9cm,hlon=1] (i) at (0,3.05) {#1};
+  \node[fdec,hlon=2] (d1) at (0,1.95) {#2};
+  \node[fend] (f) at (2.75,1.95) {#3};
+  \node[fproc,minimum width=2.9cm,hlon=3] (p) at (0,0.85) {#4};
+  \node[fdec,hlon=4] (d2) at (0,-0.25) {#5};
+  \node[fret] (r) at (2.75,-0.25) {#6};
+  \node[fproc,minimum width=3.3cm,hlon=5] (e) at (0,-1.40) {#7};
+  \node[fproc,minimum width=2.9cm,hlon=6] (u) at (0,-2.45) {#8};
+  \draw[farr] (i) -- (d1);
+  \draw[farr] (d1) -- node[above,font=\scriptsize] {yes} (f);
+  \draw[farr] (d1) -- node[right,font=\scriptsize] {no} (p);
+  \draw[farr] (p) -- (d2);
+  \draw[farr] (d2) -- node[above,font=\scriptsize] {yes} (r);
+  \draw[farr] (d2) -- node[right,font=\scriptsize] {no} (e);
+  \draw[farr] (e) -- (u);
+  \draw[farr] (u.west) -- ++(-0.45,0) |- node[pos=0.25,left,font=\scriptsize,
+    text=primary!60] {loop} (d1.west);
+\end{tikzpicture}}
+
+% Compact state chip for search trees: what is at Base | what is in Room.
+% A held object is drawn in a box next to the robot.
+\newcommand{\KitS}{{\color{danger!75!black}\faMedkit}}
+\newcommand{\WatS}{{\color{secondary}\faTint}}
+\newcommand{\RobS}{{\color{primary}\faRobot}}
+\newcommand{\held}[1]{\fcolorbox{secondary!70}{secondary!12}{\RobS#1}}
+\tikzset{
+  mst/.style={draw=primary!50,fill=white,rounded corners=2pt,font=\footnotesize,
+    rectangle split,rectangle split horizontal,rectangle split parts=2,
+    rectangle split part fill={secondary!6,success!8},inner sep=2pt,
+    minimum height=0.46cm,text height=1.4ex},
+  sid/.style={font=\scriptsize\bfseries,text=primary!60},
+  seen/.style={chipd,font=\scriptsize,inner sep=1.5pt},
+  ted/.style={->,>=Stealth,primary!55},
+  tlab/.style={font=\scriptsize,text=secondary!85!black,fill=white,inner sep=0.5pt},
+}
+\newcommand{\snew}{{\color{kbinfc}\bfseries NEW}}
+\newcommand{\sseen}{{\color{termfg!55!black}\bfseries SEEN}}
+\newcommand{\sfr}{{\color{kbtellc}\bfseries FRONTIER}}
+\tikzset{cur/.style={alt=<#1>{draw=warning!85!black,line width=1.8pt}{}}}
+% \bst: a large state box for slides that show only a few states.
+\newcommand{\Pers}{{\color{danger!60}\faUserInjured}}
+\tikzset{bst/.style={draw=secondary!60,fill=white,thick,rounded corners=4pt,font=\large,
+    rectangle split,rectangle split horizontal,rectangle split parts=2,
+    rectangle split part fill={secondary!6,success!8},inner sep=4pt,
+    minimum height=0.95cm}}
+\newcommand{\bpart}[1]{\makebox[1.45cm]{#1}}
+\newcommand{\spop}{{\color{kbaskc}\bfseries POP}}
+\definecolor{kbaskc}{RGB}{255,189,46}
+
+
+% ---------------------------------------------------------------------
+% Lecture mind map: a centre and four branches. Opening map = the questions
+% the lecture answers; closing map = the same branches with the answers.
+\tikzset{
+  mmc/.style={ellipse,fill=primary,text=white,font=\normalsize\bfseries,
+    align=center,inner sep=3pt,minimum width=3.2cm,minimum height=1.35cm},
+  mmh/.style={rounded corners=4pt,text=white,font=\small\bfseries,
+    inner sep=4pt,minimum width=4.6cm,align=center},
+  mml/.style={draw=#1!55,fill=#1!7,rounded corners=4pt,font=\footnotesize,
+    align=left,text width=4.45cm,inner sep=4pt},
+  mmw/.style={line width=2.6pt,#1!45},
+  mmx/.style={chip,font=\scriptsize},
+}
+% \mapbranch{x,y}{colour}{name}{header}{leaf text}
+\newcommand{\mapbranch}[5]{%
+  \node[mmh,fill=#2] (#3) at (#1) {#4};
+  \node[mml=#2,anchor=north,yshift=-1pt] (#3l) at (#3.south) {#5};}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 09b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~11.2--11.3}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Where We Left Off}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi] at (2.15,2.05) {start $s_0$};
+  \cworldat{2.15,0.75}{0.80}{\sinit}
+  \node[chipg,font=\scriptsize] at (2.15,-0.75) {goal: Kit and Water in Room};
+  \node[flabi] at (2.15,-1.35) {in $s_0$, 3 of the 10 ground actions apply:};
+  \node[chip,font=\scriptsize] at (0.55,-1.90) {$\Pick(\Kit,\Base)$};
+  \node[chip,font=\scriptsize] at (3.75,-1.90) {$\Pick(\Wat,\Base)$};
+  \node[chip,font=\scriptsize] at (2.15,-2.50) {$\Move(\Base,\Room)$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Lecture 09a: the language}
+\small
+\begin{cardlist}
+\item A state is a set of facts.
+\item An action: \PRE, \ADD, \DEL.
+\item $\textsc{Result}(s,a) = (s - \DEL) \cup \ADD$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Today's question}
+\small
+\begin{cardlist}
+\item Which actions, in which order?
+\item The shortest plan has 7 steps.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Last time we gave the rescue robot a language. A state is a set of facts. An
+action is a schema with three lists: the precondition, the add list and the
+delete list. And one rule applies an action to a state: remove the delete
+list, then add the add list. Here is the start state again. The robot, the
+kit and the water are at Base, and the goal is to bring the kit and the
+water to the injured person in Room. Of the ten ground actions, three pass
+the precondition test in the start state. So the robot can describe its
+world, and it can check and apply any action. What it cannot do yet is
+choose. Which action first, which next? The shortest plan has seven steps.
+Today we let the computer find them.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.35cm}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+  \draw[secondary!45,line width=2pt] (0,2.60) -- (0,0);
+  \foreach \y/\n/\t/\b in {
+    2.60/1/{Searching forward}/{From the start state, one applicable action at a time.},
+    1.30/2/{Searching backward}/{From the goal, through relevant actions only.},
+    0.00/3/{Estimating the distance}/{A heuristic from the schemas: relax, count what is missing.}}{
+    \node[badge] at (0,\y) {\n};
+    \node[ttl] at (0.50,\y) {\t};
+    \node[bdy] at (0.50,{\y-0.46}) {\b};}
+\end{tikzpicture}
+
+\note{%
+This lecture has three parts. Part 1 searches forward, from the start state,
+with breadth-first search, and finds the seven-step plan. Then we see why
+forward search explores too many paths in a larger world. Part 2 runs the
+search in the other direction: it starts from the goal. Part 3 shows how the schemas give a heuristic,
+without any human design.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Trace} forward search on a small task.
+\item \textbf{Explain} why it explores too many paths.
+\item \textbf{Regress} a goal through an action.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Compute} a simple planning heuristic.
+\item \textbf{Explain} why it never overestimates.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a small robot task.
+\begin{cardlist}
+\item \textbf{Trace} backward search from the goal.
+\item \textbf{Read} the plan, and check it forward.
+\item \textbf{Compute} $h$ along the plan.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is what you will be able to do at the end. You will trace forward
+search, and explain why it explores too many paths in a large world. You will regress a
+goal through an action, which is one step of backward search. And you will
+compute a simple heuristic, and explain why it never overestimates. The test,
+on the right, is a small robot task like the one we solve today.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: Four Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.30) {Planning II\\finding the plan};
+  \mapbranch{-4.55,2.35}{secondary}{b1}{1. Searching forward}%
+    {Start from the facts: does it work?\\Why so many paths?}
+  \mapbranch{4.55,2.35}{success}{b2}{2. Searching backward}%
+    {Can we start from the goal?\\Which actions are worth trying?}
+  \mapbranch{-4.55,-0.55}{warning}{b3}{3. Estimating the distance}%
+    {How far is the goal?\\Can the schemas tell us?}
+  \mapbranch{4.55,-0.55}{danger}{b4}{Appendix: SATPlan}%
+    {Can the logic of Lecture 07\\find a plan?}
+  \draw[mmw=secondary] (c.north west) to[out=150,in=0] (b1.east);
+  \draw[mmw=success] (c.north east) to[out=30,in=180] (b2.west);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b3.east);
+  \draw[mmw=danger,dashed] (c.south east) to[out=-30,in=180] (b4.west);
+  \node[mmx] at (0,-2.75) {from 09a: states, schemas, $\textsc{Result}(s,a)$};
+\end{tikzpicture}
+
+\note{%
+Here is the map of today. In the middle: finding the plan. We arrive with
+the language of Lecture nine A, at the bottom: states, schemas, and the
+result rule. Around the centre, four questions. Can we search forward from
+the facts, and why does it explore so many paths? Can we search backward from the goal,
+and which actions are worth trying? How far is the goal, and can the schemas
+tell us? And, in the appendix, can the logic of Lecture seven find a plan?
+At the end, we come back to this map.%
+}
+
+\end{frame}
+
+
+%=====================================================================
+\section{Searching Forward}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Forward Search: Start From the Facts}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.94,every node/.style={transform shape},
+  al/.style={font=\footnotesize\bfseries,text=secondary,anchor=south west}]
+  \node[bst] (s0) at (-2.35,0) {\bpart{\RobS\,\KitS\,\WatS} \nodepart{two} \bpart{\Pers}};
+  \node[font=\scriptsize\bfseries,text=secondary!80!black] at (-3.32,0.75) {Base};
+  \node[font=\scriptsize\bfseries,text=success!40!black] at (-1.38,0.75) {Room};
+  \node[font=\normalsize\bfseries,text=primary] at (-2.35,1.30) {$s_0$};
+  \begin{scope}[visible on=<2->]
+  \node[bst,anchor=west] (c1) at (0.75,2.00) {\bpart{\held{\KitS}\,\WatS} \nodepart{two} \bpart{\Pers}};
+  \node[al] at (0.75,2.55) {$\Pick(\Kit,\Base)$};
+  \draw[farr] (s0.east) -- (c1.west);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[bst,anchor=west] (c2) at (0.75,0) {\bpart{\held{\WatS}\,\KitS} \nodepart{two} \bpart{\Pers}};
+  \node[al] at (0.75,0.55) {$\Pick(\Wat,\Base)$};
+  \draw[farr] (s0.east) -- (c2.west);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[bst,anchor=west] (c3) at (0.75,-2.00) {\bpart{\KitS\,\WatS} \nodepart{two} \bpart{\RobS\,\Pers}};
+  \node[al] at (0.75,-1.45) {$\Move(\Base,\Room)$};
+  \draw[farr] (s0.east) -- (c3.west);
+  \end{scope}
+  \node[chipd,font=\scriptsize,anchor=north,align=center,visible on=<5->] at ([yshift=-0.12cm]c3.south)
+    {dead end: it can only move back\\to $s_0$, already reached: dropped};
+  \node[chip,font=\footnotesize,visible on=<1>,align=center] at (-2.35,-1.25)
+    {check each of the 10 actions:\\is $\PRE \subseteq s_0$?};
+  \node[font=\footnotesize\bfseries,text=primary,visible on=<5->] at (-2.35,-1.10) {3 of 10 actions applicable};
+  \node[chipd,font=\scriptsize,align=center,visible on=<5->] at (-2.35,-1.75)
+    {$\Drop(\Kit,\Base)$ needs $\Hold(\Kit)$\,\no\\nothing in the gripper};
+  % precondition check for the branch just drawn (one at a time)
+  \node[chip,font=\scriptsize,align=center,visible on=<2>] at (-2.35,-1.45)
+    {\PRE\ of $\Pick(\Kit,\Base)$:\\$\At(\Kit,\Base)$\,\yes\ \ $\At(\cR,\Base)$\,\yes\\$\HE$\,\yes};
+  \node[chip,font=\scriptsize,align=center,visible on=<3>] at (-2.35,-1.45)
+    {\PRE\ of $\Pick(\Wat,\Base)$:\\$\At(\Wat,\Base)$\,\yes\ \ $\At(\cR,\Base)$\,\yes\\$\HE$\,\yes};
+  \node[chip,font=\scriptsize,align=center,visible on=<4>] at (-2.35,-1.45)
+    {\PRE\ of $\Move(\Base,\Room)$:\\$\At(\cR,\Base)$\,\yes\ \ $\Base \neq \Room$\,\yes};
+  \node[font=\scriptsize,text=primary!60,anchor=west] at (-4.20,-2.75)
+    {\held{\KitS}: held in the gripper};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{Forward search, or progression}
+\small
+\begin{cardlist}
+\item From $s$: every action with $\PRE \subseteq s$.
+\item Apply it, then repeat.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<5->{\begin{exampleblock}{Why Lecture 03 search still works}
+\small
+\begin{cardlist}
+\item BFS and A$^{*}$ need only $\textsc{Actions}$ and $\textsc{Result}$.
+\item Both now come from the schemas.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Now we search. The first method is forward search, also called progression.
+We start from the initial state, on the left. For each of the ten ground
+actions we ask one question: is its precondition a subset of s zero? The
+first yes is pick up the kit. Look at the box under the start state: the
+kit is at the base, the robot is at the base, and the gripper is empty. All
+three facts are in s zero, so the test passes. We apply it, and the new state shows the kit in the gripper.
+The second yes is pick up the water. The same three facts let it pick up the water. The third is move to the room:
+it only needs the robot at the base. That is all: three of ten. Drop fails,
+because it needs holding the kit, and the gripper holds nothing yet.
+And notice the move branch: from there the only action is to move back, which
+gives s zero again. We have already reached it, so the search drops it. We apply each of the three and get three new states, and we repeat. This is exactly the search of
+Lecture 03, breadth first or A star. The only change is that the actions and
+the results are now read from the schemas, not written by hand.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Forward Search: Direction and Strategy}
+\vspace{-0.14cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  bx/.style={chip,font=\footnotesize\bfseries,minimum height=0.60cm,minimum width=1.45cm},
+  th/.style={font=\scriptsize\bfseries,text=primary!70,anchor=west},
+  td/.style={font=\scriptsize,anchor=west}]
+  % the search loop
+  \node[bx] (F) at (0.05,1.10) {frontier};
+  \node[bx,minimum width=1.0cm] (S) at (3.00,1.10) {$s$};
+  \node[bx,minimum width=1.0cm] (N) at (5.65,1.10) {$s'$};
+  \draw[farr] (F) -- (S);
+  \draw[farr] (S) -- (N);
+  \node[chipy,font=\scriptsize,anchor=south,align=center] at (1.30,1.55)
+    {\textbf{strategy}: your choice\\\textsc{Pop}: which $s$?};
+  \node[chipg,font=\scriptsize,anchor=south,align=center] at (4.45,1.55)
+    {\textbf{forward search}: fixed\\$\PRE \subseteq s$\\$(s-\DEL)\cup\ADD$};
+  \draw[primary!35,dashed] (1.30,1.55) -- (1.30,1.12);
+  \draw[success!45!black,dashed] (4.45,1.55) -- (4.45,1.12);
+  \draw[farr] (N.south) to[out=-140,in=-40,looseness=0.8] node[below,font=\scriptsize,text=primary!70] {\textsc{Push} $s'$} (F.south);
+  % the strategy table
+  \begin{scope}[visible on=<2->]
+  \node[th] at (-0.75,-0.95) {strategy};
+  \node[th] at (0.75,-0.95) {pops the state with};
+  \node[th] at (3.55,-0.95) {cheapest plan?};
+  \draw[primary!30] (-0.75,-1.20) -- (5.95,-1.20);
+  \node[td,font=\scriptsize\bfseries] at (-0.75,-1.50) {BFS};
+  \node[td] at (0.75,-1.50) {fewest actions};
+  \node[td] at (3.55,-1.50) {only if all costs equal};
+  \node[td,font=\scriptsize\bfseries] at (-0.75,-1.95) {UCS};
+  \node[td] at (0.75,-1.95) {lowest $g$: cost so far};
+  \node[td] at (3.55,-1.95) {\yes\ always};
+  \node[td,font=\scriptsize\bfseries] at (-0.75,-2.40) {A$^{*}$};
+  \node[td] at (0.75,-2.40) {lowest $g + h$};
+  \node[td] at (3.55,-2.40) {\yes\ if $h$ never overestimates};
+  \end{scope}
+  \node[chipr,font=\scriptsize,visible on=<3->] at (2.60,-3.05)
+    {$\Move = 5$, $\Pick = \Drop = 1$: fewest actions $\neq$ cheapest};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{Two separate choices}
+\small
+\begin{cardlist}
+\item Direction: forward, from $s_0$.
+\item Strategy: which state to \textsc{Pop}.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<2->{\begin{block}{Definition: Cost}
+\small
+\begin{cardlist}
+\item A number per action: time, distance, battery.
+\item Plan cost $=$ sum of its actions.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<3->{\begin{exampleblock}{In our robot world}
+\small
+\begin{cardlist}
+\item Every action costs 1.
+\item So fewest actions $=$ cheapest.
+\item BFS is enough here.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Before the algorithm, one question. Is forward search the same as breadth
+first search? No. Forward search answers one question: in which direction do
+we search? We start at s zero and go forward. The green part is always the
+same: keep the actions whose precondition is in s, and compute the new state
+with minus delete, plus add. But the loop has a second question, in amber:
+which state do we take out of the frontier next? That is the strategy, and it
+is our choice. Before the table, one word: cost. Every action has a cost, a
+number such as time, distance, or battery used. The cost of a plan is the sum
+of the costs of its actions. Breadth first takes the state with the fewest actions. Uniform
+cost takes the state with the lowest cost so far, g. A star takes the lowest
+g plus h, where h is a guess of the cost left, as in Lecture 03. Now, why
+does cost matter? Suppose a move costs five and a pick or a drop costs one.
+Then the plan with the fewest actions may not be the cheapest one, and breadth
+first can miss the cheapest plan. In our robot world every action costs one,
+so fewest actions means cheapest, and breadth first is enough. That is why the
+next slide uses breadth first.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Forward Search: Flowchart and Pseudocode}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\algflow{frontier $\leftarrow [s_0]$}{frontier\\empty?}{failure}%
+  {$s \leftarrow \textsc{Pop}(\text{frontier})$}{$G \subseteq s$\,?}{return plan}%
+  {each $a$ with $\PRE \subseteq s$:\\$s' \leftarrow (s - \DEL) \cup \ADD$}%
+  {$s'$ new? \textsc{Push} it}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{pseudobox}{Pseudocode: breadth-first forward search}
+\pln{0}{\kw{function} \textsc{Forward-Search}($s_0$, $G$)}
+\pl{1}{1}{frontier $\leftarrow$ queue $[s_0]$;\ reached $\leftarrow \{s_0\}$}
+\pl{2}{1}{\kw{while} frontier is not empty \kw{do}}
+\pl{3}{2}{$s \leftarrow \textsc{Pop}(\text{frontier})$}
+\pl{4}{2}{\kw{if} $G \subseteq s$ \kw{then return} the plan to $s$}
+\pl{5}{2}{\kw{for each} ground $a$ \kw{with} $\PRE(a) \subseteq s$ \kw{do}}
+\pl{5}{3}{$s' \leftarrow (s - \DEL(a)) \cup \ADD(a)$}
+\pl{6}{3}{\kw{if} $s' \notin$ reached \kw{then}}
+\pl{6}{4}{add $s'$ to reached;\ \textsc{Push}(frontier, $s'$)}
+\pln{1}{\kw{return} failure}
+\end{pseudobox}
+
+\exline{%
+\only<1>{frontier $= [s_0]$, reached $= \{s_0\}$: only the start state.}%
+\only<2>{The frontier holds $s_0$, so it is not empty: go on.}%
+\only<3>{Pop $s_0$: the robot, the kit and the water are at Base.}%
+\only<4>{Is $\At(\Kit,\Room)$ in $s_0$? No. The goal does not hold yet.}%
+\only<5>{3 actions pass the test: $\Pick(\Kit,\Base)$, $\Pick(\Wat,\Base)$,
+$\Move(\Base,\Room)$.}%
+\only<6>{3 new states: frontier $= [s_1, s_2, s_3]$. Back to the loop test.}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is forward search as an algorithm, as a flowchart on the left and as
+pseudocode on the right. Follow the amber highlight. Step one: the frontier
+is a queue that holds only the start state, and the set reached remembers
+every state we have seen. Step two: the loop runs while the frontier is not
+empty. If it ever becomes empty, every reachable state was tried, and there
+is no plan. Step three: take the first state out of the queue. Step four: the
+goal test. Is every goal fact in this state? In s zero, no. Step five: the
+planning part. For each ground action whose precondition is a subset of s,
+compute the next state with the rule minus delete, plus add. In s zero, three
+actions pass. Step six: if the new state was never reached before, remember it
+and put it at the back of the queue. Then loop. Notice that only steps four
+and five are new compared with Lecture 03, and both are simple set
+operations read from the schemas.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Tracing Forward Search, Breadth-First}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.645\textwidth}
+\centering
+\newcommand{\nil}{{\color{primary!30}--}}
+\begin{tikzpicture}[scale=1.13,y=1.22cm,every node/.style={transform shape}]
+  \node[mst,cur=2,label={[sid]left:$s_0$}] (s0) at (0,0)
+    {\RobS\KitS\WatS \nodepart{two} \nil};
+  % level 1
+  \begin{scope}[visible on=<2->]
+  \node[mst,cur=3,label={[sid]left:$s_1$}] (s1) at (-2.85,-1.20) {\held{\KitS}\WatS \nodepart{two} \nil};
+  \node[mst,cur=4,label={[sid]left:$s_2$}] (s2) at (0,-1.20) {\held{\WatS}\KitS \nodepart{two} \nil};
+  \node[mst,cur=5,label={[sid]left:$s_3$}] (s3) at (2.85,-1.20) {\KitS\WatS \nodepart{two} \RobS};
+  \draw[ted] (s0) -- node[tlab] {Pick K} (s1);
+  \draw[ted] (s0) -- node[tlab] {Pick W} (s2);
+  \draw[ted] (s0) -- node[tlab] {Move} (s3);
+  \end{scope}
+  % expand s1
+  \begin{scope}[visible on=<3->]
+  \node[mst,cur=6,label={[sid]left:$s_4$}] (s4) at (-3.35,-2.45) {\WatS \nodepart{two} \held{\KitS}};
+  \node[seen] (x1) at (-1.95,-2.45) {$s_0$ seen};
+  \draw[ted] (s1) -- node[tlab] {Move} (s4);
+  \draw[ted,dashed] (s1) -- (x1);
+  \end{scope}
+  % expand s2
+  \begin{scope}[visible on=<4->]
+  \node[mst,label={[sid]left:$s_5$}] (s5) at (-0.20,-2.45) {\KitS \nodepart{two} \held{\WatS}};
+  \node[seen] (x2) at (1.20,-2.45) {$s_0$ seen};
+  \draw[ted] (s2) -- node[tlab] {Move} (s5);
+  \draw[ted,dashed] (s2) -- (x2);
+  \end{scope}
+  % expand s3
+  \begin{scope}[visible on=<5->]
+  \node[seen] (x3) at (2.85,-2.45) {$s_0$ seen};
+  \draw[ted,dashed] (s3) -- (x3);
+  \end{scope}
+  % expand s4
+  \begin{scope}[visible on=<6->]
+  \node[mst,label={[sid]left:$s_6$}] (s6) at (-3.35,-3.70) {\WatS \nodepart{two} \RobS\KitS};
+  \node[seen] (x4) at (-1.85,-3.70) {$s_1$ seen};
+  \draw[ted] (s4) -- node[tlab] {Drop K} (s6);
+  \draw[ted,dashed] (s4) -- (x4);
+  \end{scope}
+  \node[font=\scriptsize\bfseries,text=primary!60,visible on=<7->] at (1.2,-3.70)
+    {\ldots\ 9 more pops \ldots};
+  \node[flabi,anchor=west] at (-3.60,0.55) {left: Base \quad right: Room};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.325\textwidth}
+\begin{stconsole}[Frontier (a queue)]
+\begin{minipage}[t][2.75cm]{\linewidth}
+\only<1>{\sfr\ [s0]\\ \snote{only the start state}\\ \spop\ \snote{= remove the next}\\ \snote{state from the queue}}%
+\only<2>{\spop\ s0 \snote{goal? no}\\ \snew\ s1 s2 s3\\ \sfr\ [s1 s2 s3]}%
+\only<3>{\spop\ s1 \snote{goal? no}\\ \snew\ s4\\ \sseen\ s0 \snote{dropped kit back}\\ \sfr\ [s2 s3 s4]}%
+\only<4>{\spop\ s2 \snote{goal? no}\\ \snew\ s5\\ \sseen\ s0\\ \sfr\ [s3 s4 s5]}%
+\only<5>{\spop\ s3 \snote{goal? no}\\ \sseen\ s0 \snote{nothing new}\\ \sfr\ [s4 s5]}%
+\only<6>{\spop\ s4 \snote{goal? no}\\ \snew\ s6 \snote{kit in Room}\\ \sseen\ s1\\ \sfr\ [s5 s6]}%
+\only<7>{\snote{9 more pops}\\ \spop\ s14 \snote{goal? YES}\\ \snote{15 pops in all}\\ \snote{follow the parents back:}\\ \snote{the 7-step plan}}%
+\end{minipage}
+\end{stconsole}
+
+\uncover<7->{\begin{exampleblock}{Why breadth-first?}
+\small
+\begin{cardlist}
+\item It removes states in order of depth.
+\item First goal popped = shortest plan.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us run the algorithm by hand. Each box is a state: what is at the base on
+the left, what is in the room on the right. A robot inside a blue frame is
+holding an object. The console shows the frontier. At the start, it holds
+only s zero. To pop a state means to remove the next state from the front of
+the queue. Click: we pop s zero. The goal does not hold. Three actions
+apply, and they give three new states, s one, s two and s three. They join
+the back of the queue. Click: pop s one, where the robot holds the kit.
+Moving to the room gives a new state, s four. Dropping the kit at the base
+gives s zero again, which we have already seen, so we skip it. This check
+stops the search from returning to a state it has already seen. Click: s two is the same
+case with the water. Click: s three, the robot alone in the room, can only
+move back, to s zero: nothing new. Click: s four, the robot in the room with
+the kit. Dropping it gives s six, where the kit is delivered. One of the two goal
+facts holds, but not the other. The search goes on like this for nine more pops.
+On the fifteenth pop, the goal holds. Following the parent links back gives
+the seven-step plan. Because breadth-first search pops states in order of
+depth, the first goal it finds has the shortest plan.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Plan Forward Search Finds}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  st/.style={circle,fill=secondary,text=white,font=\scriptsize\bfseries,
+    minimum size=0.42cm,inner sep=0pt},
+  ac/.style={chip,minimum width=2.75cm,anchor=west},
+  ef/.style={font=\scriptsize,anchor=west}]
+  \draw[secondary!40,line width=1.6pt] (0,2.70) -- (0,-2.70);
+  \foreach \n/\y/\a/\e in {
+    1/2.70/{$\Pick(\Kit,\Base)$}/{$+\Hold(\Kit)$},
+    2/1.80/{$\Move(\Base,\Room)$}/{$+\At(\cR,\Room)$},
+    3/0.90/{$\Drop(\Kit,\Room)$}/{$+\At(\Kit,\Room)$ \yes},
+    4/0.00/{$\Move(\Room,\Base)$}/{$+\At(\cR,\Base)$},
+    5/-0.90/{$\Pick(\Wat,\Base)$}/{$+\Hold(\Wat)$},
+    6/-1.80/{$\Move(\Base,\Room)$}/{$+\At(\cR,\Room)$},
+    7/-2.70/{$\Drop(\Wat,\Room)$}/{$+\At(\Wat,\Room)$ \yes}}{
+    \pgfmathtruncatemacro{\o}{\n+1}
+    \node[st] at (0,\y) {\n};
+    \node[ac,visible on=<\o->,hlon=\o] at (0.35,\y) {\a};
+    \node[ef,text=success!45!black,visible on=<\o->] at (3.25,\y) {\e};}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \cbase
+  \only<1>{\cbot{0.00,0.42}{R}\cobj{K}{-0.68,-0.62}{\iKit}\cobj{W}{0.60,-0.62}{\iWat}}
+  \only<2>{\cbot{0.00,0.42}{R\,\iKit}\cobj{W}{0.60,-0.62}{\iWat}}
+  \only<3>{\cbot{4.30,0.42}{R\,\iKit}\cobj{W}{0.60,-0.62}{\iWat}}
+  \only<4>{\cbot{4.30,0.42}{R}\cobj{K}{3.62,-0.62}{\iKit}\cobj{W}{0.60,-0.62}{\iWat}}
+  \only<5>{\cbot{0.00,0.42}{R}\cobj{K}{3.62,-0.62}{\iKit}\cobj{W}{0.60,-0.62}{\iWat}}
+  \only<6>{\cbot{0.00,0.42}{R\,\iWat}\cobj{K}{3.62,-0.62}{\iKit}}
+  \only<7>{\cbot{4.30,0.42}{R\,\iWat}\cobj{K}{3.62,-0.62}{\iKit}}
+  \only<8>{\cbot{4.30,0.42}{R}\cobj{K}{3.62,-0.62}{\iKit}\cobj{W}{4.90,-0.62}{\iWat}}
+  \node[flabi,visible on=<8>,text=success!45!black] at (2.15,-1.55) {goal holds \yes};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\begin{stconsole}[State after each step]
+\begin{minipage}[t][1.05cm]{\linewidth}
+\only<1>{\snote{start state}\\At(R,Base) At(Kit,Base)\\ At(Water,Base) HandEmpty}%
+\only<2>{\snote{after step 1}\\At(R,Base) Holding(Kit)\\ At(Water,Base)}%
+\only<3>{\snote{after step 2}\\At(R,Room) Holding(Kit)\\ At(Water,Base)}%
+\only<4>{\snote{after step 3}\\At(R,Room) At(Kit,Room)\\ At(Water,Base) HandEmpty}%
+\only<5>{\snote{after step 4}\\At(R,Base) At(Kit,Room)\\ At(Water,Base) HandEmpty}%
+\only<6>{\snote{after step 5}\\At(R,Base) At(Kit,Room)\\ Holding(Water)}%
+\only<7>{\snote{after step 6}\\At(R,Room) At(Kit,Room)\\ Holding(Water)}%
+\only<8>{\snote{after step 7}\\At(R,Room) At(Kit,Room)\\ At(Water,Room) HandEmpty}%
+\end{minipage}
+\end{stconsole}
+
+\uncover<8>{\begin{exampleblock}{Seven actions, shortest possible}
+\small
+\begin{cardlist}
+\item Pick + drop per object: 4.
+\item One gripper, two trips: 3 moves. $4 + 3 = 7$.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the plan that breadth first search returns, and we play it step by
+step. On the right, the world and its facts after each step. Click: step one,
+pick up the kit. Holding Kit is added, HandEmpty and the kit on the floor are
+deleted. Click: move to the room. The robot carries the kit with it, because
+nothing in Move touches Holding Kit. Click: drop the kit. The first goal fact
+appears, with a green tick. Click: move back to the base, with an empty
+gripper. Click: pick up the water. Click: move to the room again. Click: drop
+the water. Both goal facts are now in the state, so the goal holds. Why is
+seven the shortest? Each object needs one pick and one drop, that is four
+actions. And because the gripper holds one object, the robot needs two
+trips: to the room, back, and to the room again, three moves. Four plus three
+is seven. You can always check a plan this way: apply the actions one by one,
+and look for the goal facts in the last state.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why Forward Search Explores Too Many Paths}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape},
+  capt/.style={font=\scriptsize,text=primary!70,align=center}]
+  \node[flabi] at (2.73,4.10) {a hospital wing: 10 rooms, 50 objects, 3 needed};
+  \node[chipy,font=\scriptsize] at (2.73,3.62) {at most 59 actions: 50 picks + 9 moves};
+  \node[chipb,font=\scriptsize] at (2.73,3.15) {12 steps: 3 trips $\times$ 4};
+  \foreach \y in {0,5,10,15,20}{
+    \draw[primary!12] (0,{\y*0.13}) -- (5.25,{\y*0.13});
+    \node[font=\scriptsize,text=primary!70,anchor=east] at (0,{\y*0.13}) {$10^{\y}$};}
+  \fill[warning!70] (0.27,0) rectangle (0.57,0.230);
+  \fill[warning!70] (0.69,0) rectangle (0.99,0.460);
+  \fill[warning!70] (1.11,0) rectangle (1.41,0.691);
+  \fill[warning!70] (1.53,0) rectangle (1.83,0.921);
+  \fill[warning!70] (1.95,0) rectangle (2.25,1.151);
+  \fill[warning!70] (2.37,0) rectangle (2.67,1.381);
+  \fill[warning!70] (2.79,0) rectangle (3.09,1.611);
+  \fill[warning!70] (3.21,0) rectangle (3.51,1.842);
+  \fill[warning!70] (3.63,0) rectangle (3.93,2.072);
+  \fill[warning!70] (4.05,0) rectangle (4.35,2.302);
+  \fill[warning!70] (4.47,0) rectangle (4.77,2.532);
+  \fill[danger!70] (4.89,0) rectangle (5.19,2.763);
+  \draw[primary!50] (0,0) -- (5.30,0);
+  \foreach \d in {1,4,8,12}
+    \node[font=\scriptsize,text=primary!70,anchor=north] at ({\d*0.42},0) {\d};
+  \node[flabi,anchor=north] at (2.73,-0.30) {plan length (depth)};
+  \node[font=\scriptsize\bfseries,text=danger!80!black,anchor=east,
+    fill=white,inner sep=1.5pt] at (4.75,2.62) {$59^{12} \approx 1.8 \times 10^{21}$};
+  \node[font=\scriptsize,text=warning!60!black,anchor=south] at (0.42,0.26) {59};
+  \node[flabi,rotate=90,anchor=south] at (-0.62,1.35) {paths, upper bound};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{A loose upper bound}
+\small
+\begin{cardlist}
+\item Start: robot in the patient's room, hand empty.
+\item Each trip: move, pick, move, drop.
+\item $59^{12}$ assumes 59 choices at \emph{every} step.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Why so many paths?}
+\small
+\begin{cardlist}
+\item It checks only: is $\PRE \subseteq s$?
+\item Never: does it add a goal fact?
+\item So it also picks up chairs.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Our toy problem is easy. Now make it realistic. A hospital wing has ten rooms
+and fifty objects: kits, bottles, chairs, pillows. Only three of them are
+needed by the patient. The robot starts in the patient's room with an empty
+hand, and the three needed objects are in other rooms. The plan needs three
+trips, and each trip is four steps: move, pick, move, drop. That is twelve
+steps. How many choices does the robot have at one step? At most fifty nine:
+in a room that holds all fifty objects, it can pick any of them, or move to
+any of nine other rooms. After a pick the hand is full, so fewer actions
+apply. So fifty nine to the power twelve, about ten to the power twenty one,
+is a loose upper bound on the number of paths, not the number the search
+really explores. We computed this number ourselves. The chart shows how the
+bound grows: each bar is one step deeper, and each grid line on the left is a
+hundred thousand times the one below it. Even a much smaller real number is far
+too large to search. Why so many? The red card
+answers. Forward search checks only one thing about an action: is its
+precondition in the state? It never checks: does the action add a goal fact?
+So it picks up a chair that is not in the goal.
+Part 2 asks that second question, by starting from the goal.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+%=====================================================================
+\section{Searching Backward}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Backward Search: Start From the Goal}
+\vspace{-0.20cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  cand/.style={chip,font=\scriptsize,minimum height=0.55cm},
+  why/.style={font=\scriptsize,align=center}]
+  \node[chipg,font=\scriptsize] (g) at (0,2.55)
+    {$g = \{\At(\Kit,\Room),\ \At(\Wat,\Room)\}$};
+  \node[flabi] at (0,3.10) {which action could be the \textbf{last} step?};
+  \begin{scope}[visible on=<2->]
+  \node[cand,chipg] (c1) at (-2.75,1.25) {$\Drop(\Kit,\Room)$};
+  \node[why,anchor=north,text=success!40!black] at (-2.75,0.90) {adds\\$\At(\Kit,\Room)$\,\yes\\deletes no goal fact\,\yes};
+  \draw[farr,primary!40] (c1.north) -- (c1.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[cand,chipd] (c2) at (0,1.25) {$\Pick(\Wat,\Base)$};
+  \node[why,anchor=north,text=primary!55] at (0,0.90) {adds\\$\Hold(\Wat)$\\not a goal fact\,\no};
+  \draw[farr,primary!40] (c2.north) -- (c2.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[cand,chipr] (c3) at (2.75,1.25) {$\Pick(\Kit,\Room)$};
+  \node[why,anchor=north,text=danger!80!black] at (2.75,0.90) {deletes\\$\At(\Kit,\Room)$\\a goal fact\,\no};
+  \draw[farr,primary!40] (c3.north) -- (c3.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \draw[farr,line width=1.2pt] (-2.75,-0.16) -- (-2.75,-0.74)
+    node[midway,right,font=\scriptsize\bfseries,text=secondary] {regress};
+  \node[chip,font=\scriptsize,anchor=north west] (g2) at (-3.90,-0.74)
+    {$g' = \{\Hold(\Kit),\ \At(\cR,\Room),\ \At(\Wat,\Room)\}$};
+  \node[font=\scriptsize,text=primary!60,align=left,anchor=north west] at (-3.90,-1.44)
+    {$\At(\Kit,\Room)$ removed: the drop makes it true.\\
+     $\Hold(\Kit)$, $\At(\cR,\Room)$ added: the drop needs them.};
+  \node[flabi,anchor=north west] at (-3.90,-2.19) {repeat until $g' \subseteq s_0$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1-3>{\begin{block}{Definition: Goal set $g$}
+\small
+\begin{cardlist}
+\item The facts that must be true at the end.
+\item Any other fact: free.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Backward search}
+\small
+\begin{cardlist}
+\item Start from $g$, not from $s_0$.
+\item Ask: which action came \textbf{last}?
+\end{cardlist}
+\end{exampleblock}}%
+\only<4->{%
+\uncover<4->{\begin{block}{Definition: Relevant action}
+\small
+\begin{cardlist}
+\item \textbf{Adds} a goal fact.
+\item \textbf{Deletes} no goal fact: else the goal is false right after it.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<5->{\begin{block}{Regression}
+\small
+\begin{cardlist}
+\item $g'$: needed \emph{just before} the action.
+\item $g' = (g - \ADD) \cup \PRE$
+\item $-\,\ADD$: the action makes it.
+\item $+\,\PRE$: the action needs it.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<5->{\begin{exampleblock}{Fewer actions tried}
+\small A chair adds no goal fact: never tried.
+\end{exampleblock}}
+}%
+\end{column}
+\end{columns}
+
+\note{%
+The second method searches in the other direction. Backward search, also called
+regression, starts from the goal. The goal is a set of facts that must be true
+at the end. Every other fact is free: the water can be anywhere we like, unless
+the goal says otherwise. We ask: which action could be the last
+step of the plan? Look at three candidates, and test each one against the goal:
+what does it add, and what does it delete? Drop the kit in Room: it adds the
+kit in Room, a goal fact, and it deletes no goal fact. So it
+could be the last step. Pick up the water at the base adds no goal
+fact; it might be useful earlier, but not as the last step, so it is not
+tried here. Pick up the kit in Room is the interesting one: it deletes a goal
+fact. Why can it not be the last step? Because right after it, the kit is no
+longer on the floor of Room, so the goal is false. That gives the definition
+of a relevant action: it adds a goal fact, and it deletes none. Now regress
+through the drop. The new goal removes the kit in Room, because the drop will
+make it true. And it adds the precondition of the drop, holding the kit and
+the robot in Room, because the drop needs them before. The water fact stays,
+because the drop does not touch it. That is the formula in the second card.
+We repeat until the goal is contained in the start state. And the last card
+is why this helps: a chair adds no goal fact, so backward search never even
+looks at it. It never considers the forty seven objects that the goal does
+not need.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Backward Search: The Next Iteration}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  cand/.style={chip,font=\scriptsize,minimum height=0.55cm},
+  why/.style={font=\scriptsize,align=center}]
+  \node[chip,font=\scriptsize] (g) at (0,2.55)
+    {$g' = \{\Hold(\Kit),\ \At(\cR,\Room),\ \At(\Wat,\Room)\}$};
+  \node[flabi] at (0,3.10) {same question: which action came \textbf{last}?};
+  \begin{scope}[visible on=<2->]
+  \node[cand,chipg] (c1) at (-2.75,1.25) {$\Move(\Base,\Room)$};
+  \node[why,anchor=north,text=success!40!black] at (-2.75,0.90) {adds\\$\At(\cR,\Room)$\,\yes\\deletes no goal fact\,\yes};
+  \draw[farr,primary!40] (c1.north) -- (c1.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[cand,chipd] (c2) at (0,1.25) {$\Move(\Room,\Base)$};
+  \node[why,anchor=north,text=primary!55] at (0,0.90) {adds\\$\At(\cR,\Base)$\\not a goal fact\,\no};
+  \draw[farr,primary!40] (c2.north) -- (c2.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[cand,chipr] (c3) at (2.75,1.25) {$\Drop(\Kit,\Room)$};
+  \node[why,anchor=north,text=danger!80!black] at (2.75,0.90) {deletes\\$\Hold(\Kit)$\\a goal fact\,\no};
+  \draw[farr,primary!40] (c3.north) -- (c3.north |- g.south);
+  \end{scope}
+  \begin{scope}[visible on=<5->]
+  \draw[farr,line width=1.2pt] (-2.75,-0.16) -- (-2.75,-0.74)
+    node[midway,right,font=\scriptsize\bfseries,text=secondary] {regress};
+  \node[chip,font=\scriptsize,anchor=north west] at (-3.90,-0.74)
+    {$g'' = \{\Hold(\Kit),\ \At(\cR,\Base),\ \At(\Wat,\Room)\}$};
+  \node[font=\scriptsize,text=primary!60,align=left,anchor=north west] at (-3.90,-1.44)
+    {$\At(\cR,\Room)$ removed: the move makes it true.\\
+     $\At(\cR,\Base)$ added: the move needs it.\\
+     $\Hold(\Kit)$, $\At(\Wat,\Room)$: untouched, they stay.};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1-4>{\begin{block}{Round 2: the same two tests}
+\small
+\begin{cardlist}
+\item The goal is now $g'$.
+\item Adds a fact of $g'$?
+\item Deletes none of $g'$?
+\end{cardlist}
+\end{block}}%
+\only<5->{\begin{block}{Regress through the move}
+\small
+\begin{cardlist}
+\item $-\,\At(\cR,\Room)$: the move makes it.
+\item $+\,\At(\cR,\Base)$: the move needs it.
+\item Other facts: they stay.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Stop? Is $g'' \subseteq s_0$?}
+\small
+\begin{cardlist}
+\item No: $\Hold(\Kit)$ is not in $s_0$.
+\item So repeat with $g''$.
+\end{cardlist}
+\end{alertblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Now we do it again. The new goal is g prime: the robot holds the kit, the
+robot is in Room, and the water is in Room. We ask the same question: which
+action could come last, just before the drop? We apply the same two tests.
+Move from Base to Room adds the robot in Room, a fact of g prime, and it
+deletes nothing that g prime needs. So it is relevant. Move from Room to Base
+adds the robot at Base, which is not in g prime, so it does not help. Drop the
+kit in Room deletes holding the kit, and g prime needs it, so it cannot come
+here. Now we regress through the move. We remove the robot in Room, because
+the move makes it true. We add the robot at Base, because the move needs it.
+Holding the kit and the water in Room are not touched by the move, so they
+stay. That gives g double prime. Can we stop? Is every fact of g double prime
+in s zero? No: in s zero the gripper is empty. So we repeat. Other relevant
+actions, such as picking up the kit, give other branches of the same search.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Backward Search: Forward Search in Reverse}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.62\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  rl/.style={font=\scriptsize\bfseries,text=primary!70,anchor=west},
+  fw/.style={chipb,font=\scriptsize,minimum width=2.55cm,minimum height=0.62cm,align=center},
+  bw/.style={chipg,font=\scriptsize,minimum width=2.55cm,minimum height=0.62cm,align=center}]
+  \node[font=\small\bfseries,text=secondary] at (1.05,2.55) {Forward};
+  \node[font=\small\bfseries,text=success!40!black] at (3.80,2.55) {Backward};
+  \node[rl] at (-2.15,1.85) {a node};
+  \node[fw] at (1.05,1.85) {one full state $s$};
+  \node[bw] at (3.80,1.85) {goal set $g$:\\facts that must hold};
+  \node[rl] at (-2.15,1.05) {start};
+  \node[fw] at (1.05,1.05) {$s_0$};
+  \node[bw] at (3.80,1.05) {$G$};
+  \node[rl] at (-2.15,0.25) {stop when};
+  \node[fw] at (1.05,0.25) {$G \subseteq s$};
+  \node[bw] at (3.80,0.25) {$g \subseteq s_0$};
+  \begin{scope}[visible on=<2->]
+  \node[rl] at (-2.15,-0.65) {next nodes};
+  \node[fw,minimum height=0.85cm] at (1.05,-0.65) {each $a$ with $\PRE \subseteq s$\\$(s-\DEL)\cup\ADD$};
+  \node[bw,minimum height=0.85cm] at (3.80,-0.65) {each \textbf{relevant} $a$\\$(g-\ADD)\cup\PRE$};
+  \node[rl] at (-2.15,-1.55) {the plan};
+  \node[fw] at (1.05,-1.55) {actions in order};
+  \node[bw] at (3.80,-1.55) {actions \textbf{reversed}};
+  \end{scope}
+  \node[chipy,font=\scriptsize,visible on=<3->] at (2.42,-2.40)
+    {both: the same loop, and any strategy (BFS, UCS, A$^{*}$)};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{Same loop, run backward}
+\small
+\begin{cardlist}
+\item Swap $s_0$ and $G$.
+\item Apply becomes regress.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<2->{\begin{exampleblock}{Fewer actions tried}
+\small
+\begin{cardlist}
+\item Only relevant actions: each adds a goal fact.
+\item Chairs never appear.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Before the algorithm, let us put the two searches side by side. In forward
+search a node is one full state: we know every fact. In backward search a node
+is a goal set: only the facts that must be true. The other facts can be
+anything. Forward search starts at s zero; backward search starts at the goal.
+Forward search stops when the goal is inside the state; backward search stops
+when the goal set is inside s zero. Now the next nodes. Forward search keeps
+the actions whose precondition holds, and applies them. Backward search keeps
+the relevant actions, those that add a goal fact and delete none, and
+regresses through them: remove what the action adds, add what it needs.
+Because we walk from the goal to the start, the actions come out last first,
+so we reverse them at the end. And the last line: it is the same loop, so the
+strategy is still our choice, breadth first, uniform cost, or A star.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Backward Search: Flowchart and Pseudocode}
+\vspace{-0.10cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\algflow{frontier $\leftarrow [G]$}{frontier\\empty?}{failure}%
+  {$g \leftarrow \textsc{Pop}(\text{frontier})$}{$g \subseteq s_0$\,?}{return plan}%
+  {each \textbf{relevant} $a$:\\$g' \leftarrow (g - \ADD) \cup \PRE$}%
+  {$g'$ new? \textsc{Push} it}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{pseudobox}{Pseudocode: backward search (regression)}
+\pln{0}{\kw{function} \textsc{Backward-Search}($s_0$, $G$)}
+\pl{1}{1}{frontier $\leftarrow$ queue $[G]$;\ reached $\leftarrow \{G\}$}
+\pl{2}{1}{\kw{while} frontier is not empty \kw{do}}
+\pl{3}{2}{$g \leftarrow \textsc{Pop}(\text{frontier})$}
+\pl{4}{2}{\kw{if} $g \subseteq s_0$ \kw{then return} the actions, reversed}
+\pl{5}{2}{\kw{for each} relevant ground $a$ \kw{do}\ \ {\color{primary!55}// adds, deletes none}}
+\pl{5}{3}{$g' \leftarrow (g - \ADD(a)) \cup \PRE(a)$}
+\pl{6}{3}{\kw{if} $g' \notin$ reached \kw{then}}
+\pl{6}{4}{add $g'$ to reached;\ \textsc{Push}(frontier, $g'$)}
+\pln{1}{\kw{return} failure}
+\end{pseudobox}
+
+\exline{%
+\only<1>{Take the kit's half of the goal: frontier $= [g_0]$, with
+$g_0 = \{\At(\Kit,\Room)\}$.}%
+\only<2>{The frontier holds $g_0$, so it is not empty: go on.}%
+\only<3>{Pop $g_0$: one fact, the kit in Room.}%
+\only<4>{Is $\At(\Kit,\Room)$ in $s_0$? No: the kit is at Base.}%
+\only<5>{Only $\Drop(\Kit,\Room)$ is relevant. Regress:
+$g_1 = \{\Hold(\Kit),\ \At(\cR,\Room)\}$.}%
+\only<6>{$g_1$ is new: push it and loop. The next slide follows it to $s_0$.}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is backward search as an algorithm. Put it next to forward search and
+you see the same loop, with three changes, in amber as we go. Step one: the
+frontier starts with the goal, not with the start state. We take only the
+kit's half of the goal, to keep the example short. Step two: loop while the
+frontier is not empty. Step three: pop a goal description g. Step four: the
+test is reversed. We stop when g is contained in the start state. Step five:
+we try only relevant ground actions, those that add a fact of g and delete
+none. We use the same ten ground actions as forward search, so there are no
+variables to keep track of. For the kit, the only relevant action is Drop
+Kit in Room. We regress through it: remove what it adds, add what it needs.
+Step six: the same check as in forward search. If this goal was reached
+before, we skip it, so the search never returns to a goal set it has seen. Otherwise we
+remember it, push it, and loop. When the test in step four finally succeeds, the actions were found
+from last to first, so we return them in reverse order.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Tracing Backward Search for the Kit}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape},
+  gs/.style={chip,minimum width=4.1cm,font=\scriptsize},
+  act/.style={font=\scriptsize\bfseries,text=secondary,anchor=west},
+  lb/.style={font=\scriptsize\bfseries,text=primary!60,anchor=east}]
+  \node[lb] at (-2.20,2.55) {$g_0$};
+  \node[gs,chipg] (g0) at (0,2.55) {$\At(\Kit,\Room)$};
+  \draw[farr,visible on=<2->] (g0) -- (0,1.45);
+  \node[act,visible on=<2->] at (0.15,2.00) {$\Drop(\Kit,\Room)$};
+  \node[lb,visible on=<2->] at (-2.20,1.20) {$g_1$};
+  \node[gs,visible on=<2->] (g1) at (0,1.20) {$\Hold(\Kit),\ \At(\cR,\Room)$};
+  \draw[farr,visible on=<3->] (g1) -- (0,0.10);
+  \node[act,visible on=<3->] at (0.15,0.65) {$\Move(\Base,\Room)$};
+  \node[lb,visible on=<3->] at (-2.20,-0.15) {$g_2$};
+  \node[gs,visible on=<3->] (g2) at (0,-0.15) {$\Hold(\Kit),\ \At(\cR,\Base)$};
+  \draw[farr,visible on=<4->] (g2) -- (0,-1.25);
+  \node[act,visible on=<4->] at (0.15,-0.70) {$\Pick(\Kit,\Base)$};
+  \node[lb,visible on=<4->] at (-2.20,-1.50) {$g_3$};
+  \node[gs,visible on=<4->] (g3) at (0,-1.50) {$\At(\Kit,\Base),\ \At(\cR,\Base),\ \HE$};
+  \node[chipg,font=\scriptsize,visible on=<5->] at (0,-2.30)
+    {every fact is in $s_0$ \yes};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\only<1>{\begin{block}{Step 0: the goal}
+\small Keep only the kit's half of the goal: one fact.
+\end{block}}
+\only<2>{\begin{block}{Step 1: who adds $\At(\Kit,\Room)$?}
+\small
+\begin{cardlist}
+\item Only $\Drop(\Kit,\Room)$.
+\item Its precondition replaces the goal fact.
+\end{cardlist}
+\end{block}}
+\only<3>{\begin{block}{Step 2: who adds $\At(\cR,\Room)$?}
+\small
+\begin{cardlist}
+\item Only $\Move(\Base,\Room)$: from $\neq$ to.
+\item $\Hold(\Kit)$ is untouched: it stays.
+\end{cardlist}
+\end{block}}
+\only<4>{\begin{block}{Step 3: who adds $\Hold(\Kit)$?}
+\small
+\begin{cardlist}
+\item $\Pick(\Kit,\Base)$: $g_2$ puts the robot at Base.
+\item $\Pick(\Kit,\Room)$: robot in 2 places, dead end.
+\end{cardlist}
+\end{block}}
+\only<5>{\begin{exampleblock}{Step 4: reached $s_0$}
+\small
+\begin{cardlist}
+\item $g_3 \subseteq s_0$: stop.
+\item Read bottom to top: Pick, Move, Drop.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us trace backward search for the kit only. Step zero: the goal is one
+fact, the kit in Room. Step one: which action adds this fact? Only Drop kit in
+Room. Regression gives the new goal: the robot holds the kit, and the robot
+is in Room. Step two: which action adds robot in Room? Only one ground action:
+Move from Base to Room, because from and to must be different. Holding the
+kit is not touched by the move, so it stays in the goal, and the robot must
+now be at Base. Step three: which action adds holding the kit? There are two
+ground picks. Pick the kit at Base fits, because the goal puts the robot at
+Base. Pick the kit in Room would need the robot in Room as well, and a robot
+cannot be in two places, so that branch never reaches the start state. The
+precondition of the pick at Base is the new goal: the kit at Base, the robot
+at Base, and an empty gripper. Step four: every one of these facts is in the
+start state, so we stop. Now read the actions from the bottom up: pick, move,
+drop. Three steps, and backward search never looked at
+the water.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Forward or Backward?}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.16,every node/.style={transform shape},
+  full/.style={circle,fill=secondary!75,inner sep=0pt,minimum size=0.22cm},
+  part/.style={ellipse,draw=success!60!black,dashed,fill=success!10,
+    minimum width=0.95cm,minimum height=0.48cm,inner sep=0pt,font=\scriptsize},
+  lb/.style={font=\scriptsize,align=left,anchor=west,text width=3.15cm},
+  hd/.style={font=\small\bfseries,text=primary}]
+  % forward
+  \node[hd] at (-2.05,3.05) {Forward};
+  \node[chipb,font=\scriptsize] (r) at (-2.05,2.45) {$s_0$};
+  \foreach \i in {0,...,5}{
+    \pgfmathsetmacro{\x}{-3.65+\i*0.64}
+    \node[full] (f\i) at (\x,1.45) {};
+    \draw[secondary!45] (r.south) -- (f\i);
+    \foreach \k in {-1,0,1}
+      \draw[secondary!30] (f\i) -- ({\x+\k*0.2},0.70) node[circle,fill=secondary!45,
+        inner sep=0pt,minimum size=0.11cm] {};}
+  \node[lb] at (-3.85,0.15) {\no\ tries every \textbf{applicable} action:
+    many are useless};
+  \node[lb] at (-3.85,-0.65) {\yes\ each node is \textbf{one full state}: a
+    heuristic can score it};
+  \begin{scope}[visible on=<2->]
+  % backward
+  \node[hd] at (2.05,3.05) {Backward};
+  \node[chipg,font=\scriptsize] (gb) at (2.05,2.45) {goal $g$};
+  \node[part] (b1) at (1.40,1.45) {$g'$};
+  \node[part] (b2) at (2.70,1.45) {$g''$};
+  \node[part] (b3) at (1.40,0.65) {$g'''$};
+  \draw[success!55!black] (gb.south) -- (b1); \draw[success!55!black] (gb.south) -- (b2);
+  \draw[success!55!black] (b1) -- (b3);
+  \node[lb] at (0.25,0.15) {\yes\ tries only \textbf{relevant} actions:
+    few branches};
+  \node[lb] at (0.25,-0.65) {\no\ each node is a \textbf{set of states}:
+    hard to score};
+  \end{scope}
+  \draw[primary!20] (0,3.2) -- (0,-1.1);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\uncover<3->{\begin{block}{In practice}
+\small
+\begin{cardlist}
+\item Most planners search \textbf{forward}.
+\item A good heuristic cuts the useless branches.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<3->{\begin{exampleblock}{The next question}
+\small Where does that heuristic come from?
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us compare. Forward search starts at the initial state and tries every
+applicable action. Each node is one complete state, which makes it easy to
+evaluate. Its weak point is the many useless actions. Backward search starts
+at the goal and tries only relevant actions. But each node is a partial goal,
+which stands for a whole set of states, and it is harder to estimate how far
+such a set is from the start. In practice, most modern planners search
+forward, and they cut the useless branches with a good heuristic. So the next
+question is: where does that heuristic come from? In Lecture 03 we designed a
+heuristic by hand for each problem. Planning derives one automatically
+from the action schemas.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Estimating the Distance}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Estimating the Distance: Objective and Definitions}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  stp/.style={circle,fill=primary!55,inner sep=0pt,minimum size=0.16cm}]
+  \node[font=\normalsize\bfseries,text=primary] at (-2.45,1.08) {$s$};
+  \node[bst] (s) at (-2.45,0.30) {\bpart{\RobS\,\KitS\,\WatS} \nodepart{two} \bpart{\Pers}};
+  \node[chipg,font=\scriptsize,minimum height=0.60cm] (G) at (3.10,0.30) {goal $G$};
+  % the true path: 7 real actions
+  \draw[farr,primary!70,thick] (s.north east) -- (-0.35,1.55) -- (0.25,1.05) -- (0.85,1.75)
+     -- (1.45,1.15) -- (2.05,1.80) -- (2.55,1.20) -- (G.north west);
+  \foreach \p in {(-0.35,1.55),(0.25,1.05),(0.85,1.75),(1.45,1.15),(2.05,1.80),(2.55,1.20)}
+    \node[stp] at \p {};
+  \node[font=\scriptsize\bfseries,text=primary!80,anchor=south] at (0.85,1.95)
+    {true cost $h^{*}(s) = 7$: the real plan};
+  % the guess
+  \begin{scope}[visible on=<2->]
+  \draw[farr,success!55!black,very thick,dashed] (s.east) -- (G.west);
+  \node[font=\scriptsize\bfseries,text=success!40!black,anchor=north] at (1.20,-0.30)
+    {guess $h(s) = 2$: computed without search};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[chipy,font=\scriptsize] at (0.85,-1.30) {admissible: $h(s) \le h^{*}(s)$ in every state};
+  \node[font=\scriptsize,text=primary!65] at (0.85,-1.85) {then A$^{*}$ still returns the cheapest plan};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Objective}
+\small
+\begin{cardlist}
+\item Guide forward search to the goal.
+\item Need: a cheap guess of the cost left.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<2->{\begin{block}{Definitions}
+\small
+\begin{cardlist}
+\item $h^{*}(s)$: true cost from $s$ to the goal.
+\item $h(s)$: a guess of $h^{*}(s)$.
+\item<3-> Admissible: never above $h^{*}$.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<4->{\begin{exampleblock}{Where $h$ comes from}
+\small
+\begin{cardlist}
+\item Lecture 03: $h$ designed by hand.
+\item Today: $h$ computed from the schemas.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+We saw that forward search tries too many actions. A star can help, but A
+star needs a heuristic: a guess of how far each state is from the goal. That is
+the objective of this part. Look at the picture. From the state s, the real
+plan to the goal has seven actions. We call this true cost h star of s. But to
+know h star, we would have to solve the whole problem, and that is exactly
+what we are trying to do. So we want something much cheaper: a guess, h of s,
+that we can compute quickly, without search. Here the guess is two. Now an important
+word: admissible. A guess is admissible when it is never above the true cost,
+in every state. In other words: h of s can be smaller than the true cost, or
+equal to it, but never larger.
+Why do we care? Because then A star still returns the cheapest plan, as we saw
+in Lecture 03. And today's question: in Lecture 03 we designed the guess by
+hand for each problem. In planning, we will get it automatically from the
+action schemas.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Heuristic From the Schemas}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[x=0.86cm,y=0.68cm,
+  pt/.style={circle,inner sep=1.6pt}]
+  \foreach \y in {0,2,4,6}{
+    \draw[primary!15] (0,\y) -- (7,\y);
+    \node[font=\scriptsize,text=primary!70,anchor=east] at (0,\y) {\y};}
+  \foreach \x in {0,...,7}{
+    \node[font=\scriptsize,text=primary!70,anchor=north] at (\x,0) {\x};}
+  \draw[primary!50] (0,0) -- (7,0);
+  \draw[primary!50] (0,0) -- (0,7.4);
+  \node[flabi,anchor=north] at (3.5,-0.75) {step of the plan};
+  \node[flabi,anchor=south,rotate=90] at (-1.0,3.7) {actions left};
+  \draw[primary!70,very thick] (0,7) -- (7,0);
+  \foreach \x/\y in {0/7,1/6,2/5,3/4,4/3,5/2,6/1,7/0}
+    \node[pt,fill=primary!70] at (\x,\y) {};
+  \draw[success!60!black,very thick,visible on=<2->] (0,2) -- (2,2) -- (3,1) -- (6,1) -- (7,0);
+  \foreach \x/\y in {0/2,1/2,2/2,3/1,4/1,5/1,6/1,7/0}
+    \node[pt,fill=success!60!black,visible on=<2->] at (\x,\y) {};
+  \node[font=\scriptsize\bfseries,text=primary!80,fill=white,inner sep=1pt,
+    anchor=west] at (3.6,4.0) {true cost};
+  \node[font=\scriptsize\bfseries,text=success!45!black,fill=white,inner sep=1pt,
+    anchor=south west,visible on=<2->] at (0.25,2.25) {$h$: goal facts missing};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\uncover<2->{\begin{block}{Relax: ignore every precondition}
+\small
+\begin{cardlist}
+\item Here each action adds $\le 1$ goal fact, cost 1.
+\item So $h(s)$ = goal facts not in $s$.
+\item $s_0$: $h = 2$, true cost 7.
+\end{cardlist}
+\end{block}}
+
+\vspace{0.04cm}
+\uncover<3->{\begin{exampleblock}{Why never above the true cost?}
+\small
+\begin{cardlist}
+\item Ignoring \PRE\ allows more plans.
+\item Every real plan still works.
+\item So $h$ is admissible (Lecture 03b).
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the heuristic that the schemas give us. Remove a constraint from the
+problem, as we did for the eight puzzle in Lecture 03b. Here we ignore every
+precondition. Then any missing goal fact can be made true by one action.
+In this task, every action adds at most one of the delivery facts, and every
+action costs one. So the heuristic is simply the number of goal facts not
+yet in the state. Be careful: this is not a general rule. In another domain,
+one action may achieve several goal facts at once, and then counting facts
+can overestimate. The general version counts the fewest actions whose add
+lists cover the missing facts. In s zero both goal facts are missing, so h
+is two, while the true cost is seven. The chart follows the plan. The blue
+line is the real number of actions left, the green line is h. Green is always
+on or below blue, so h never overestimates. It is admissible, and A star stays
+optimal. Why is that guaranteed, and not just luck? Ignoring preconditions
+removes rules from the problem. Removing a rule can only allow more plans: every
+plan that works in the real problem still works in the relaxed one. So the
+shortest relaxed plan can never be longer than the shortest real plan. This
+is the same argument as the eight puzzle in Lecture 03b. A second, stronger
+relaxation ignores the delete lists, and it is the base of most modern
+planners. No human designed any of this: it was computed from the schemas.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Relaxed Problem Behind $h$}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  al/.style={font=\scriptsize\bfseries,text=secondary,anchor=west},
+  nt/.style={font=\scriptsize,text=danger!75!black,anchor=west}]
+  \node[font=\normalsize\bfseries,text=primary,anchor=east] at (-2.30,2.10) {$s_0$};
+  \node[bst] (r0) at (0,2.10) {\bpart{\RobS\,\KitS\,\WatS} \nodepart{two} \bpart{\Pers}};
+  \node[chip,font=\scriptsize,anchor=west] at ([xshift=0.20cm]r0.east) {cost so far: 0};
+  \begin{scope}[visible on=<2->]
+  \draw[farr] (r0.south) -- ++(0,-0.85) coordinate (a1);
+  \node[al] at ([xshift=0.12cm,yshift=-0.24cm]r0.south) {$\Drop(\Kit,\Room)$:\ {\color{primary}$+1$}};
+  \node[nt] at ([xshift=0.12cm,yshift=-0.58cm]r0.south) {not holding it, not in Room};
+  \node[bst,anchor=north] (r1) at (a1) {\bpart{\RobS\,\WatS} \nodepart{two} \bpart{\KitS\,\Pers}};
+  \node[chip,font=\scriptsize,anchor=west] at ([xshift=0.20cm]r1.east) {cost so far: 1};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[farr] (r1.south) -- ++(0,-0.85) coordinate (a2);
+  \node[al] at ([xshift=0.12cm,yshift=-0.24cm]r1.south) {$\Drop(\Wat,\Room)$:\ {\color{primary}$+1$}};
+  \node[nt] at ([xshift=0.12cm,yshift=-0.58cm]r1.south) {same: nothing is checked};
+  \node[bst,anchor=north] (r2) at (a2) {\bpart{\RobS} \nodepart{two} \bpart{\KitS\,\WatS\,\Pers}};
+  \node[chipg,font=\scriptsize,anchor=west] at ([xshift=0.20cm]r2.east) {goal: cost 2};
+  \node[chipg,font=\small,anchor=north] (hh) at ([yshift=-0.15cm]r2.south)
+    {$h(s_0) = 1 + 1 = 2$};
+  \node[chipr,font=\scriptsize,anchor=north,align=center] at ([yshift=-0.12cm]hh.south)
+    {real plan: Pick, Move, Drop, Move, Pick, Move, Drop\\$h^{*}(s_0) = 7$, and $2 \le 7$\,\yes};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{Relaxed: \PRE\ is ignored}
+\small
+\begin{cardlist}
+\item Any action, at any time.
+\item One action per missing goal fact.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<3->{\begin{exampleblock}{So $h$ is an easy count}
+\small
+\begin{cardlist}
+\item $h(s)$ = length of the relaxed plan.
+\item Never above the real cost.
+\end{cardlist}
+\end{exampleblock}}
+
+\vspace{0.04cm}
+\uncover<4->{\begin{alertblock}{Only its length is used}
+\small
+\begin{cardlist}
+\item The relaxed plan is never run.
+\item We use only its \textbf{length}, never its actions.
+\end{cardlist}
+\end{alertblock}}
+\end{column}
+\end{columns}
+
+\note{%
+What does ignore the preconditions really mean? Let us solve the relaxed problem by hand.
+We start from s zero. In the real world, to drop the kit in Room, the robot
+must hold it and be in Room. In the relaxed world nobody checks. So the robot
+drops the kit in Room directly, from the base, without even picking it up. The
+real robot cannot do this, but the relaxed problem allows it. Then it drops the water in
+Room the same way. Now count the cost. Every action costs one. We start at zero. The first drop
+adds one: the cost so far is one. The second drop adds one more: the cost so
+far is two, and the goal holds. So h of s zero is one plus one, two. The
+real plan needs seven actions: pick, move, drop, move back, pick, move, drop. The relaxed plan is always shorter or equal,
+because we only removed rules. That is why h never overestimates. Now, a student may ask: Doctor, this plan is wrong,
+the robot cannot drop what it does not hold. Yes, the plan cannot run on the real robot. We
+never run the relaxed plan. We only use its length, two, as a fast guess of
+the real distance. The real search still finds the real plan. Why not use the
+real distance? Because to know it, we must solve the whole problem from that
+state, and that is the search we want to speed up. In other words: we solve the
+problem without preconditions, and the length of its plan is a guess that is
+never above the true cost. The next
+slides show how to compute it and how A star uses it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Computing $h$: Flowchart and Pseudocode}
+\vspace{-0.12cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.6cm,hlon=1] (i) at (0,2.75) {count $\leftarrow 0$};
+  \node[fdec,hlon={2,5}] (d) at (0,1.55) {another goal\\fact $f$?};
+  \node[fret,hlon=6] (r) at (2.75,1.55) {return count};
+  \node[fdec,hlon={3,5}] (d2) at (0,0.10) {$f \in s$\,?};
+  \node[fproc,minimum width=2.6cm,hlon={4,5}] (c) at (0,-1.15) {count $\leftarrow$ count $+ 1$};
+  \draw[farr] (i) -- (d);
+  \draw[farr] (d) -- node[above,font=\scriptsize] {no} (r);
+  \draw[farr] (d) -- node[right,font=\scriptsize] {yes} (d2);
+  \draw[farr] (d2) -- node[right,font=\scriptsize] {no} (c);
+  \draw[farr] (c.west) -- (-1.95,-1.15) |- (d.west);
+  \draw[farr] (d2.west) -- node[above,font=\scriptsize,pos=0.45] {yes} (-1.95,0.10);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{pseudobox}{Pseudocode: the ignore-preconditions heuristic}
+\pln{0}{\kw{function} $h$($s$, $G$)}
+\pl{1}{1}{count $\leftarrow 0$}
+\pl{2,5}{1}{\kw{for each} fact $f$ \kw{in} $G$ \kw{do}}
+\pl{3,5}{2}{\kw{if} $f \notin s$ \kw{then}}
+\pl{4,5}{3}{count $\leftarrow$ count $+ 1$}
+\pl{6}{1}{\kw{return} count}
+\end{pseudobox}
+
+\begin{stconsole}[$s = s_0$]
+At(R,Base) At(Kit,Base) At(Water,Base) HandEmpty
+\end{stconsole}
+
+\exline{%
+\only<1>{Start with count $= 0$.}%
+\only<2>{First goal fact: $f = \At(\Kit,\Room)$.}%
+\only<3>{Is $\At(\Kit,\Room)$ in $s_0$? No: the kit is at Base.}%
+\only<4>{It is missing, so count $= 1$. Back to the loop.}%
+\only<5>{Second fact, $\At(\Wat,\Room)$: also missing, so count $= 2$.}%
+\only<6>{No goal fact left: return $h(s_0) = 2$. The true cost is 7, so
+$h$ does not overestimate.}}
+\end{column}
+\end{columns}
+
+\note{%
+How does a planner compute this heuristic? It is a short loop, shown as a
+flowchart and as pseudocode. Follow the highlight on the start state. Step
+one: the count starts at zero. Step two: take the first goal fact, the kit in
+Room. Step three: is it in the state? No, the kit is at the base. Step four:
+so the count becomes one, and we go back to the loop. Next: the second goal
+fact, the water in Room, is also missing, so the count becomes two. Last
+step: there are no goal facts left, so we return two. The real plan needs
+seven actions, so the estimate is low, as an admissible heuristic must be.
+Notice the cost of this loop: one look-up per goal fact. A star calls it for
+every state it generates, so it must be this cheap.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Using $h$: A$^{*}$ on the Rescue Task}
+\vspace{-0.20cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  nd/.style={mst,font=\small},
+  an/.style={font=\scriptsize\bfseries,text=secondary},
+  fv/.style={chip,font=\scriptsize,inner sep=2pt},
+  fg/.style={chipg,font=\scriptsize,inner sep=2pt},
+  ed/.style={->,>=Stealth,primary!55}]
+  % level 0
+  \node[nd,cur=1] (s0) at (0,2.75) {\RobS\,\KitS\,\WatS \nodepart{two} \Pers};
+  \node[font=\small\bfseries,text=primary,anchor=east] at ([xshift=-0.10cm]s0.west) {$s_0$};
+  \node[fv,anchor=west] at ([xshift=0.15cm]s0.east) {$f = 0 + 2 = 2$};
+  % level 1
+  \begin{scope}[visible on=<2->]
+  \node[nd,cur=3] (c1) at (-2.40,1.20) {\held{\KitS}\,\WatS \nodepart{two} \Pers};
+  \node[nd] (c2) at (0,1.20) {\held{\WatS}\,\KitS \nodepart{two} \Pers};
+  \node[nd] (c3) at (2.40,1.20) {\KitS\,\WatS \nodepart{two} \RobS\,\Pers};
+  \draw[ed] (s0.south) -- node[tlab,pos=0.80,above left] {$\Pick(\Kit)$} (c1.north);
+  \draw[ed] (s0.south) -- node[tlab,pos=0.60,left] {$\Pick(\Wat)$} (c2.north);
+  \draw[ed] (s0.south) -- node[tlab,pos=0.70,above right] {$\Move$} (c3.north);
+  \foreach \c in {c1,c2,c3}
+    \node[fv,anchor=north] at ([yshift=-0.10cm]\c.south) {$f = 1 + 2 = 3$};
+  \end{scope}
+  \node[chipr,font=\scriptsize,visible on=<3->] at (2.40,0.02) {dead end: only back to $s_0$};
+  % level 2 and 3, under Pick(Kit)
+  \begin{scope}[visible on=<3->]
+  \node[nd,cur=4] (d1) at (-2.40,-0.45) {\WatS \nodepart{two} \held{\KitS}\,\Pers};
+  \draw[ed] ([yshift=-0.50cm]c1.south) -- node[tlab,right] {$\Move$} (d1.north);
+  \node[fv,anchor=west] at ([xshift=0.15cm]d1.east) {$f = 2 + 2 = 4$};
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[nd,cur=5] (e1) at (-2.40,-1.55) {\WatS \nodepart{two} \RobS\,\KitS\,\Pers};
+  \draw[ed] (d1.south) -- node[tlab,right] {$\Drop(\Kit,\Room)$} (e1.north);
+  \node[fg,anchor=west] at ([xshift=0.15cm]e1.east) {$f = 3 + \mathbf{1} = 4$:\ $h$ drops};
+  \end{scope}
+  \node[chipg,font=\scriptsize,visible on=<5->,align=center] at (0,-2.45)
+    {continue the same way: the goal is popped at $f = 7 + 0 = 7$\\the 7-step plan, and it is the cheapest};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{A$^{*}$: pop the lowest $f$}
+\small
+\begin{cardlist}
+\item $f = g + h$
+\item $g$: actions done so far.
+\item $h$: goal facts still missing.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\uncover<2->{\begin{alertblock}{Weakness of this $h$: ties}
+\small
+\begin{cardlist}
+\item 3 children, all $f = 3$: a tie.
+\item $h$ drops only after a delivery.
+\end{cardlist}
+\end{alertblock}}
+
+\vspace{0.04cm}
+\uncover<5->{\begin{exampleblock}{Result of A$^{*}$ with this $h$}
+\small
+\begin{cardlist}
+\item Cheapest plan: $h$ never overestimates.
+\item Here, barely faster than BFS.
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Now we use h. A star is the same forward search loop, with one change: the
+frontier is ordered by f, which is g plus h. g is the number of actions done
+so far. h is our relaxed count: the goal facts still missing. A star always
+takes the state with the lowest f. Start: s zero. g is zero, two goal facts
+are missing, so f is two. It is the only state, so we pop it. It has three
+children: pick the kit, pick the water, move to Room. Each one took one
+action, and each one still misses two goal facts. So all three have f equal
+one plus two, three. A tie. This is the weakness of this h: it gives the
+same value to all three states. We pop pick the kit. Its child moves to Room with the kit: g is
+two, h is still two, f is four. The move branch on the right is a dead end:
+the only action goes back to s zero, which we already reached. Now drop the
+kit in Room. g is three, and h drops to one, because the kit is delivered. So
+f is four. We continue the same way for the water. The goal is popped with f
+equal seven plus zero, seven. That is the seven step plan, and because h never
+overestimates, it is the cheapest plan. Be honest about the speed: with this
+coarse h, A star expands almost the same states as breadth first search. A
+more accurate h is what makes A star fast in big worlds.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice: Regress and Estimate}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\cworld[0.86]{\sinit
+  \node[flabi] at (2.15,-1.55) {the start state $s_0$};}
+
+\vspace{0.15cm}
+\begin{stconsole}[Goal]
+At(Kit,Room) At(Water,Room)
+\end{stconsole}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{Three questions, three minutes}
+\small
+\begin{enumerate}\setlength{\itemsep}{3pt}
+\item Regress $g = \{\At(\Wat,\Room)\}$ through $\Drop(\Wat,\Room)$.
+\item Goal $\{\HE\}$: is $\Pick(\Kit,\Base)$ relevant?
+\item Apply $\Pick(\Kit,\Base)$, $\Move(\Base,\Room)$, $\Drop(\Kit,\Room)$. What is $h$ now?
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now it is your turn. Take three minutes, and work with your neighbour.
+Question one: regress the goal, water in Room, through Drop. Question two:
+the goal is an empty gripper. Is picking up the kit a relevant action? Look
+at what it deletes. Question three: run the first three steps of the plan
+from the start state, then compute the heuristic in the state you reach.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice: Answers}
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. Remove the add, add the precondition}
+\small $g' = \{\Hold(\Wat),\ \At(\cR,\Room)\}$
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{2. Not relevant}
+\small
+\begin{cardlist}
+\item It \textbf{deletes} the goal fact $\HE$.
+\item A relevant action deletes no goal fact.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{3. $h = 1$}
+\small
+\begin{cardlist}
+\item The kit is in Room: one goal fact holds.
+\item $\At(\Wat,\Room)$ is still missing.
+\item True cost: 4 more steps.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Let us check. One: Drop adds water in Room, so we remove it from the goal,
+and we add the precondition: holding the water, and the robot in Room. Two:
+no. Picking up the kit deletes HandEmpty, which is the goal fact itself. An
+action that destroys a goal fact can never be the last step toward that
+goal. Three: after pick, move and drop, the kit is in Room. Only the water
+fact is missing, so h is one. The real plan still needs four steps: move
+back, pick the water, move, drop. One is below four, as it must be.%
+}
+
+\end{frame}
+
+
+%---------------------------------------------------------------------
+%---------------------------------------------------------------------
+\begin{frame}{Classical Planning: The Whole Picture}
+\vspace{-0.15cm}
+\centering
+\includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{l09b_models_to_solutions_infographic}
+
+\vspace{0.02cm}
+{\scriptsize\color{primary!70} Both lectures on one page. Supply\,$=$\,Base, room\,$=$\,Room;
+the $h$ values on the paths are illustrative.}
+
+\note{%
+Here are both planning lectures on one page. The top row is the model and
+the first method. STRIPS: an action has a precondition, an add list and a
+delete list. PDDL: a domain file and a problem file go into any planner, and
+a plan comes out. Forward search: from the initial state, through applicable
+actions, to the goal. The bottom row is the rest of today. Backward search
+regresses the goal into earlier requirements. A heuristic estimates the
+remaining cost, and A star uses f equals g plus h. And SATPlan, in the
+appendix, encodes a fixed horizon as Boolean constraints. Read the last line carefully: no model
+at one horizon does not mean that no plan exists. It only means that this
+horizon is too short. One more note: the numbers on the paths in the
+heuristic panel are only an illustration, not our rescue task.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+
+\vspace{0.12cm}
+\begin{block}{Three main ideas}
+\small
+\begin{cardlist}
+\item \textbf{Forward search} tries every applicable action: correct, but
+      too many paths in a large world.
+\item \textbf{Backward search} regresses the goal:
+      $g' = (g - \ADD) \cup \PRE$, through relevant actions only.
+\item \textbf{The schemas give a heuristic}: ignore preconditions, count
+      the missing goal facts.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{alertblock}{The question we have not answered}
+\small
+\begin{cardlist}
+\item Every grasp here succeeds.
+\item What if the kit slips from the gripper?
+\item What if smoke hides the room?
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Next: Lecture 10, reasoning under uncertainty}
+\small Probability: how an agent acts when it is not sure what is true, or
+what its actions will do.
+\end{exampleblock}
+
+\note{%
+Three things should stay with you. First, forward search starts from the
+facts and tries every applicable action. It finds the shortest plan, but in
+a large world it tries a huge number of useless actions. Second, backward search starts
+from the goal and regresses it: remove what the action adds, add what it
+needs. It only tries relevant actions. Third, the same schemas give a
+heuristic that no human designed: ignore the preconditions and count the
+goal facts that are missing. Now the red card. Every grasp in these two
+lectures succeeded. A real gripper does not always hold: the kit can slip.
+And smoke can hide what is in the room, so the robot does not see the whole
+state. To handle that, the robot needs to reason with probability. That is
+Lecture 10.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: What We Answered}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.30) {Planning II\\finding the plan};
+  \mapbranch{-4.55,2.35}{secondary}{b1}{1. Searching forward}%
+    {\yes\ BFS finds the 7-step plan\\\yes\ Tries every applicable action}
+  \mapbranch{4.55,2.35}{success}{b2}{2. Searching backward}%
+    {\yes\ Relevant: adds a goal fact\\\yes\ $g'=(g-\ADD)\cup\PRE$}
+  \mapbranch{-4.55,-0.55}{warning}{b3}{3. Estimating the distance}%
+    {\yes\ Ignore preconditions, count\\\phantom{\yes\ }missing goal facts}
+  \mapbranch{4.55,-0.55}{danger}{b4}{Appendix: SATPlan}%
+    {\yes\ Try $T=0,1,2,\ldots$\\\yes\ First satisfiable $T$: shortest}
+  \draw[mmw=secondary] (c.north west) to[out=150,in=0] (b1.east);
+  \draw[mmw=success] (c.north east) to[out=30,in=180] (b2.west);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b3.east);
+  \draw[mmw=danger,dashed] (c.south east) to[out=-30,in=180] (b4.west);
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {next, Lecture 10: what if an action can fail?};
+\end{tikzpicture}
+
+\note{%
+We are back at the map, and every question has an answer. Forward search
+works: breadth first search finds the seven step plan, but it tries every
+applicable action, so it explores too many paths in a large world. Backward search tries
+only relevant actions, and regresses the goal: remove what the action adds,
+add what it needs. The heuristic comes from the schemas: ignore the
+preconditions, and count the goal facts that are missing. And SATPlan tries
+longer and longer horizons until the sentence has a model. One question is
+still open, at the bottom: what if an action can fail? That is Lecture ten.%
+}
+
+\end{frame}
+
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 10} --- Reasoning under uncertainty.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~12\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+%=====================================================================
+\appendix
+\inappxtrue
+\section{Planning as Satisfiability}
+%=====================================================================
+
+% TEACHING-APPENDIX
+\begin{frame}{Another Way: Planning as Satisfiability}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape},
+  tc/.style={chip,font=\scriptsize,minimum width=1.75cm}]
+  \node[flabi] at (0,2.0) {time 0};
+  \node[flabi] at (2.15,2.0) {action at 0};
+  \node[flabi] at (4.3,2.0) {time 1};
+  \node[tc,chipg] (a0) at (0,1.3) {$\At(\cR,\Base)^{0}$};
+  \node[tc,chipg] (c0) at (0,0.0) {$\At(\Kit,\Base)^{0}$};
+  \node[tc,chipb,visible on=<2->] (f0) at (2.15,0.65) {$\Move(\Base,\Room)^{0}$};
+  \draw[farr,visible on=<2->] (a0.south) |- (f0.west);
+  \begin{scope}[visible on=<3->]
+  \node[tc,chipg] (a1) at (4.3,1.3) {$\At(\cR,\Room)^{1}$};
+  \node[tc,chipg] (c1) at (4.3,0.0) {$\At(\Kit,\Base)^{1}$};
+  \draw[farr] (f0.east) -| (a1.south);
+  \draw[->,>=Stealth,dashed,primary!50] (c0) -- node[below,font=\scriptsize,
+    text=primary!55] {unchanged} (c1);
+  \end{scope}
+  \node[font=\scriptsize,text=primary!60,align=center] at (2.15,-1.0)
+    {one Boolean symbol per fact and per action,\\at every time step};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{SATPlan: a plan as a SAT problem}
+\small
+\begin{cardlist}
+\item ``A plan of length $T$ exists'' = one sentence.
+\item A SAT solver finds a model.
+\item True action symbols = the plan.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Try $T = 0, 1, 2, \ldots$}
+\small
+\begin{cardlist}
+\item First satisfiable $T$ = a shortest plan.
+\item Lecture 07 logic, used to plan.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+There is a third way to plan, and it uses the propositional logic of Lecture
+07. Give every fact and every action a time index. Robot at Base at time zero
+is one Boolean symbol. Move from Base to Room at time zero is another. Then
+write one large sentence that says: the initial facts hold at time zero, every
+action at time t needs its precondition at time t and makes its effects true
+at time t plus one, and the goal holds at time T. A SAT solver finds a model
+of this sentence, and the action symbols that are true form the plan. We try
+T equal to one, then two, then three. The first T that works gives a
+shortest plan. This slide is for your own reading.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{SATPlan: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.97,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.6cm,hlon={1,4}] (i) at (0,2.75) {$T \leftarrow 0$};
+  \node[fproc,minimum width=3.2cm,hlon=2] (t) at (0,1.70)
+    {one sentence: start at 0,\\actions, goal at time $T$};
+  \node[fdec,hlon=3] (d) at (0,0.35) {SAT solver:\\a model?};
+  \node[fret,hlon=5] (r) at (2.85,0.35) {read the plan};
+  \node[fproc,minimum width=2.6cm,hlon=4] (c) at (0,-0.95) {$T \leftarrow T + 1$};
+  \draw[farr] (i) -- (t);
+  \draw[farr] (t) -- (d);
+  \draw[farr] (d) -- node[above,font=\scriptsize] {yes} (r);
+  \draw[farr] (d) -- node[right,font=\scriptsize] {no} (c);
+  \draw[farr] (c.west) -- (-2.05,-0.95) |- (t.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{pseudobox}{Pseudocode: SATPlan}
+\pln{0}{\kw{function} \textsc{SATPlan}($s_0$, $G$, schemas, $T_{\max}$)}
+\pl{1,4}{1}{\kw{for} $T = 0$ \kw{to} $T_{\max}$ \kw{do}}
+\pl{2}{2}{cnf $\leftarrow \textsc{Translate}(s_0, \text{schemas}, G, T)$}
+\pl{3}{2}{model $\leftarrow \textsc{SAT-Solver}(\text{cnf})$}
+\pl{5}{2}{\kw{if} a model exists \kw{then}}
+\pl{5}{3}{\kw{return} its true action symbols, by time}
+\pln{1}{\kw{return} failure}
+\end{pseudobox}
+
+\exline{%
+\only<1>{Start with $T = 0$: is there a plan with no action at all?}%
+\only<2>{Facts true at time 0, action rules for steps $0..T{-}1$, goal facts at
+time $T$.}%
+\only<3>{With one action per step, $T = 0, \ldots, 6$ give no model: the goal
+cannot hold that early.}%
+\only<4>{No model: add one time step and try again.}%
+\only<5>{$T = 7$ has a model. Its true action symbols, in time order, are
+the 7-step plan.}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is SATPlan as an algorithm. It tries plan lengths one by one. Step one:
+start with T equal to zero. Step two: write one propositional sentence that
+says the start facts hold at time zero, every action at a time step needs its
+precondition and causes its effects at the next step, and the goal holds at
+time T. Step three: give the sentence to a SAT solver, the model finder of
+Lecture 07. If we allow one action per step, the lengths zero to six have no
+model: the goal cannot be true that early. Step four: so we add one to T and
+try again. Step five: at T equal to seven the solver finds a model. The action
+symbols that are true in it, read in time order, are our seven-step plan.
+Because T grows one at a time, the first plan found is a shortest one.%
+}
+
+\end{frame}
+
+\end{document}

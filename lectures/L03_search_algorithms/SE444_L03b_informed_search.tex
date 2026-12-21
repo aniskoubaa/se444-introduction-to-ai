@@ -1,0 +1,1783 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 03b: Informed Search
+%
+% Teaching story:
+%   L03a ended blind: UCS expanded 5 cities to travel through 2 -> give the
+%   algorithm an estimate h -> follow h alone (Greedy) -> it takes the SAME
+%   wrong road BFS took, for the opposite reason -> add g back: f = g + h
+%   (A*) -> right answer, 2 expansions -> but only while h never lies ->
+%   admissibility, and what one lying entry costs -> h as a dial
+%
+% Same map as L03a. Same Jeddah trap, reached three different ways:
+%   BFS took it because it counts hops.
+%   Greedy takes it because it trusts the straight line.
+%   A* takes it only if you let h lie.
+%
+% Every number on every slide is produced by tmp/map_data.py. Do not edit a
+% cost, a heuristic or a trace by hand -- change the data file and re-run it.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 3.5--3.6
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Informed Search]{Search Algorithms II}
+\subtitle{Heuristics, Greedy Best-First Search, and A$^*$}
+
+% ---------------------------------------------------------------------
+% The same Saudi road map as L03a, defined identically. Argument #2 is TikZ
+% code drawn on top, so a trace slide recolours without redrawing the graph.
+% ---------------------------------------------------------------------
+\tikzset{
+  city/.style={draw=primary,thick,circle,fill=white,inner sep=1pt,
+               minimum size=0.62cm,font=\tiny\bfseries},
+  road/.style={draw=primary!45,thick},
+  roadcost/.style={font=\tiny,fill=white,inner sep=0.7pt,text=primary!70},
+  hlabel/.style={font=\tiny\bfseries,text=danger!80,inner sep=0.5pt},
+  onfrontier/.style={city,fill=warning!55,draw=warning!80!black,very thick},
+  expanded/.style={city,fill=secondary!30,draw=secondary,very thick},
+  goalcity/.style={city,fill=success!45,draw=success!70!black,very thick,double},
+  trap/.style={city,fill=danger!30,draw=danger!80,very thick},
+  chosen/.style={draw=success!70!black,line width=1.7pt},
+  rejected/.style={draw=danger!75,line width=1.7pt,dash pattern=on 3pt off 2pt},
+}
+
+% Road-cost labels are legible down to about scale 0.6. Below that they are
+% noise, so small comparison panels switch \rcstyle to the hidden variant.
+\tikzset{roadcosthidden/.style={inner sep=0pt,opacity=0,text opacity=0}}
+\newcommand{\rcstyle}{roadcost}
+
+\newcommand{\samap}[2][0.86]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \node[city] (riyadh) at (5.20, 2.10) {Riyadh};
+  \node[city] (qassim) at (3.20, 3.70) {Qassim};
+  \node[city] (hail)   at (1.50, 4.50) {Hail};
+  \node[city] (medina) at (0.10, 3.15) {Medina};
+  \node[city] (jeddah) at (-0.70,1.45) {Jeddah};
+  \node[city] (makkah) at (0.70, 0.05) {Makkah};
+  \node[city] (taif)   at (2.35, 1.00) {Taif};
+  \node[city] (abha)   at (1.80,-1.30) {Abha};
+
+  \draw[road] (riyadh) -- node[\rcstyle]{320} (qassim);
+  \draw[road] (riyadh) -- node[\rcstyle,pos=0.42]{750} (taif);
+  \draw[road] (riyadh) to[bend right=14] node[\rcstyle,pos=0.5]{950} (jeddah);
+  \draw[road] (riyadh) to[bend right=20] node[\rcstyle,pos=0.55]{880} (abha);
+  \draw[road] (qassim) -- node[\rcstyle]{320} (hail);
+  \draw[road] (qassim) -- node[\rcstyle,pos=0.55]{480} (medina);
+  \draw[road] (hail)   -- node[\rcstyle]{430} (medina);
+  \draw[road] (medina) -- node[\rcstyle]{420} (jeddah);
+  \draw[road] (taif)   -- node[\rcstyle]{90}  (makkah);
+  \draw[road] (taif)   -- node[\rcstyle]{170} (jeddah);
+  \draw[road] (jeddah) -- node[\rcstyle]{85}  (makkah);
+  \draw[road] (abha)   -- node[\rcstyle,pos=0.4]{560} (taif);
+  #2
+\end{tikzpicture}%
+}
+
+% Straight-line-distance labels, drawn on top of \samap when h is in play.
+\newcommand{\hlabels}{
+  \node[hlabel,below=0pt of riyadh] {h=780};
+  \node[hlabel,below=0pt of qassim] {h=570};
+  \node[hlabel,above=0pt of hail]   {h=640};
+  \node[hlabel,below=0pt of medina] {h=340};
+  \node[hlabel,below=0pt of jeddah] {h=70};
+  \node[hlabel,below=0pt of taif]   {h=75};
+  \node[hlabel,below=0pt of abha]   {h=480};
+  \node[hlabel,below=0pt of makkah] {h=0};
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 03b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~3.5--3.6}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. Heuristic: estimated remaining cost}
+Define $\heur(n)$, build one by relaxing the problem, and read its values on the map.
+\end{block}
+
+\begin{block}{2. Greedy best-first search}
+Order the frontier by $\heur$ only. Greedy returns the same suboptimal route as
+BFS, for a different reason.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{3. A$^*$ search}
+Combine the path cost and the estimate. A$^*$ returns the same optimal route as
+UCS with fewer expansions when the heuristic does not overestimate.
+\end{block}
+
+\begin{alertblock}{Question for this lecture}
+A$^*$ uses the estimate $\heur$. Which condition on $\heur$ keeps the returned
+route optimal?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The previous lecture ended with a limitation. We could see that Taif is in the
+direction of Makkah and Hail is not, but the four uninformed algorithms did not
+use this information. Uniform-cost search expanded five cities to find a route
+that passes through two cities. Today we add an estimate of the remaining
+cost. Part 1 defines this estimate. Part 2 uses only the estimate and shows why
+greedy best-first search can return a suboptimal route. Part 3 combines the
+estimate with the path cost to produce A star search. The red box asks the
+question of this lecture: which condition on h keeps the route returned by A
+star optimal?%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.15cm}
+\small
+\begin{enumerate}
+\item \textbf{Define} a heuristic $\heur(n)$ and propose one for a problem you
+have not seen.
+\item \textbf{Trace} Greedy best-first search and A$^*$, maintaining
+$\pathcost$, $\heur$ and $\fcost$ by hand.
+\item \textbf{Test} a heuristic for \textbf{admissibility}, and show what
+changes when the condition does not hold.
+\item \textbf{Explain} why A$^*$ is optimal, in terms of the guarantee UCS
+already gave us.
+\item \textbf{Choose} among the algorithms of L03a and L03b for a stated
+problem --- including a memory-bounded variant of A$^*$ --- and justify it.
+\end{enumerate}
+
+\vspace{0.12cm}
+\begin{block}{Evidence of learning}
+\small Given a graph and a proposed $\heur$, you can say whether A$^*$ still
+returns the optimal path --- and if not, produce the input on which it fails.
+\end{block}
+
+\note{%
+These verbs describe the assessment tasks: define, trace, test, explain, and
+choose. Outcome three is especially important. You must test whether a
+heuristic is admissible and explain the result of an overestimate. The evidence
+box requires more than stating a definition. Given an inadmissible heuristic,
+you should be able to construct a graph on which A star returns a suboptimal
+path. This task requires a counterexample. We will construct one using the map
+from the previous lecture.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Heuristic Functions}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Limitations of Uninformed Search}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\samap[0.72]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (qassim) {Qassim};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (hail) {Hail};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (medina) {Medina};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \node[font=\tiny,text=danger,align=center] at (3.35,4.85)
+    {640 km north --- \\ away from Makkah};
+}
+
+\vspace{0.03cm}
+{\scriptsize UCS expanded the five purple cities. The returned route passes
+through \textbf{one intermediate city}.}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\begin{block}{The optimal route from UCS}
+\small Riyadh $\rightarrow$ Taif $\rightarrow$ Makkah, $840$ km. This route is
+optimal when step costs are positive.
+\end{block}
+
+\begin{alertblock}{Cities UCS expanded}
+\small UCS expanded $5$ of $8$ cities, including Hail, $640$ km
+\textbf{north}. $\pathcost$ counts only the km driven so far.
+\end{alertblock}
+
+\begin{exampleblock}{What $\pathcost$ does not measure}
+\small $\pathcost(n)$ is the cost from the start to node $n$. The algorithms
+in L03a did not estimate the remaining cost to the goal.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This slide reviews the limitation that motivates this lecture. Uniform-cost
+search returned the optimal route through Taif with a cost of eight hundred
+and forty kilometres. However, it expanded five cities to produce a route that
+passes through one intermediate city. It expanded Qassim and Hail. Hail is six
+hundred and forty kilometres north, away from Makkah. Why did UCS expand it?
+The value $g$ records only the path cost from the start to the current node.
+Every algorithm in Lecture 3a used only information about the path so far.
+None used an estimate of the remaining cost. Today we add such an estimate.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Heuristic Function $\heur(n)$}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Heuristic $\heur(n)$}
+\small $\heur(n)$ = estimated cost of the cheapest path \textbf{from} $n$
+\textbf{to} a goal.
+
+\vspace{0.08cm}
+By convention $\heur(\text{goal}) = 0$.
+\end{block}
+
+\begin{exampleblock}{Known cost $\pathcost$ and estimate $\heur$}
+\small
+$\pathcost(n)$ --- known cost from the start to node $n$.
+
+\vspace{0.05cm}
+$\heur(n)$ --- estimated cost from node $n$ to a goal.
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{Who supplies $\heur$}
+\small $\heur$ is not part of the basic problem definition. The engineer
+creates it by using knowledge about the problem domain.
+\end{alertblock}
+
+\begin{block}{Trade-off: less search, more design work}
+\small A more informative $\heur$ usually expands fewer nodes. Designing it
+needs more knowledge about the domain.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+The heuristic is the main new idea in this lecture. H of n estimates the cost
+from node n to a goal. It is not the true remaining cost. By convention, h at
+a goal is zero because no cost remains. Compare the two values. G of n is the
+known path cost from the start to node n. H of n is an estimate of the cost
+from node n to a goal. The basic problem definition does not provide h. The
+engineer designs it by using knowledge about the domain. A more informative
+heuristic can reduce the amount of search, but designing it may require
+additional work and knowledge.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Examples of Heuristic Functions}
+
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Straight line}
+\small
+\[\heur(n)=\|n-\text{goal}\|_2\]
+\vspace{-0.35cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.62,every node/.style={transform shape}]
+\draw[help lines,draw=primary!18] (0,0) grid (2.5,2);
+\node[city,minimum size=0.36cm,font=\tiny] (a) at (0.5,0.5) {n};
+\node[goalcity,minimum size=0.36cm,font=\tiny] (b) at (2.0,1.5) {G};
+\draw[draw=danger,very thick] (a)--(b);
+\end{tikzpicture}
+\end{center}
+\vspace{-0.1cm}
+\small Roads, flight paths.
+\end{block}
+\end{column}
+
+\begin{column}{0.31\textwidth}
+\begin{block}{Manhattan}
+\small
+\[\heur(n)=|\Delta x|+|\Delta y|\]
+\vspace{-0.35cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.62,every node/.style={transform shape}]
+\draw[help lines,draw=primary!18] (0,0) grid (2.5,2);
+\node[city,minimum size=0.36cm,font=\tiny] (a) at (0.5,0.5) {n};
+\node[goalcity,minimum size=0.36cm,font=\tiny] (b) at (2.0,1.5) {G};
+\draw[draw=danger,very thick] (0.5,0.5)--(2.0,0.5)--(2.0,1.5);
+\end{tikzpicture}
+\end{center}
+\vspace{-0.1cm}
+\small Grids, no diagonals.
+\end{block}
+\end{column}
+
+\begin{column}{0.31\textwidth}
+\begin{block}{Misplaced tiles}
+\small
+\[\heur(n)=\#\{\text{tiles wrong}\}\]
+\vspace{-0.35cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.62,every node/.style={transform shape}]
+\draw[draw=primary!40,thick] (0,0) grid (1.5,1.5);
+\node[font=\tiny] at (0.25,1.25){1}; \node[font=\tiny] at (0.75,1.25){2};
+\node[font=\tiny,text=danger] at (1.25,1.25){\bfseries 5};
+\node[font=\tiny] at (0.25,0.75){4};
+\node[font=\tiny,text=danger] at (0.75,0.75){\bfseries 3};
+\node[font=\tiny] at (1.25,0.75){6};
+\node[font=\tiny] at (0.25,0.25){7}; \node[font=\tiny] at (0.75,0.25){8};
+\end{tikzpicture}
+\end{center}
+\vspace{-0.1cm}
+\small 8-puzzle: here $\heur=2$.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{block}{Relaxation: how these heuristics are built}
+\small \textbf{Relax the problem.} Remove a constraint, then solve the simpler
+problem exactly. Ignoring roads gives straight-line distance. Allowing each
+tile to move directly to its goal position gives the misplaced-tile count. The
+relaxed solution cannot cost more than the real solution.
+\end{block}
+
+\note{%
+Here are three concrete heuristics. Straight-line distance measures the direct
+distance from the current position to the goal. We will use it on the road map.
+Manhattan distance adds the horizontal and vertical distances. It is useful on
+a grid when diagonal movement is not allowed, such as for a warehouse robot.
+For the eight puzzle, the misplaced-tile heuristic counts the tiles that are
+not in their goal positions. Two tiles are misplaced in the small picture, so
+h is two. The blue box gives a general method for creating a heuristic. Relax
+the problem by removing one constraint, and solve the simpler problem exactly.
+If we ignore the roads, the solution is the straight-line distance. If each
+tile can move directly to its goal position, the solution is the number of
+misplaced tiles. A solution to the relaxed problem cannot cost more than a
+solution to the original problem. This property will help us explain why A
+star can be optimal.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Heuristic Estimates for Route Planning}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\samap[0.58]{\hlabels}
+
+\vspace{0.02cm}
+{\scriptsize Red numbers: straight-line distance to Makkah. The algorithm can
+now use them.}
+\end{column}
+
+\begin{column}{0.44\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{City} & $\bm{\heur(n)}$ & \textbf{true cost} & \textbf{difference} \\
+\midrule
+Riyadh & 780 & 840 & 60 \\
+Hail   & 640 & 935 & 295 \\
+Qassim & 570 & 985 & 415 \\
+Abha   & 480 & 650 & 170 \\
+Medina & 340 & 505 & 165 \\
+Taif   & \cellcolor{success!16}75 & 90 & 15 \\
+Jeddah & \cellcolor{success!16}70 & 85 & 15 \\
+Makkah & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize Every estimate is \textbf{below} the true cost. This condition
+will be important for the A$^*$ guarantee.}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{alertblock}{Jeddah: lower $\heur$, longer road}
+\small $\heur(\text{Jeddah})=70 < \heur(\text{Taif})=75$. In a straight line,
+Jeddah is closer to Makkah than Taif. However, the road from Riyadh to Jeddah is
+$200$ km longer than the road from Riyadh to Taif.
+\end{alertblock}
+
+\note{%
+The red number beside each city is its straight-line distance to Makkah. The
+algorithm can now use these numbers. The table also shows the true road cost
+to Makkah and the difference between the estimate and the true cost. Compare
+the estimate and true-cost columns. Every estimate is below the true cost.
+Riyadh has an estimate of seven hundred and eighty and a true cost of eight
+hundred and forty. Taif has an estimate of seventy-five and a true cost of
+ninety. No estimate is larger than the true cost. This condition will explain
+why A star can be optimal. Now compare Jeddah and Taif. Jeddah's estimate is
+seventy, and Taif's estimate is seventy-five. Jeddah is slightly closer to
+Makkah in a straight line, but the road from Riyadh to Jeddah is two hundred
+kilometres longer. This difference causes greedy search to select a suboptimal
+route.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{heuristic_summary}}
+
+\note{%
+This poster collects everything we have said about the heuristic. On the
+left, compare the two numbers. G of n is a fact: it is the road already
+driven, and we measured it. H of n is an estimate: it is the road still
+ahead, and we have never driven it. By convention h at a goal is zero,
+because nothing remains. The amber box states that the
+problem definition does not give you h. You supply it, from knowledge of the
+domain. Below that is the recipe for inventing one. Remove a constraint,
+solve the easier problem exactly, and use that answer as h. Ignore the roads
+and you get straight-line distance. Let a tile jump anywhere and you get the
+misplaced-tile count. A relaxed problem can never cost more than the real
+one, which is why a relaxed solution is a safe under-estimate. The centre
+shows the straight-line distances to Makkah on our map, together with the
+true road cost and the gap between them. Read the two columns and notice that
+every estimate is below the true cost. That is admissibility, and we will
+return to it. The panel on the lower right is the warning. Jeddah's estimate
+is seventy and Taif's is seventy-five, so Jeddah looks closer. But the road
+to Jeddah is two hundred kilometres longer. A lower h does not mean a cheaper
+route. The next algorithm, greedy search, chooses Jeddah for this reason.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Greedy Best-First Search}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Greedy Best-First Search}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\scriptsize
+\begin{block}{Greedy choice at each step}
+Expand the city with the smallest straight-line distance to Makkah. Ignore the
+km driven so far.
+\end{block}
+
+\begin{exampleblock}{Frontier order}
+Frontier is a \textbf{priority queue ordered by $\heur(n)$}. This is the only
+change from UCS, which ordered by $\pathcost(n)$.
+\end{exampleblock}
+
+\begin{alertblock}{Why the name ``greedy''}
+\textit{Greedy} means that the algorithm selects the node with the lowest
+$\heur$ value without considering the path cost so far.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\centering
+\tiny
+\textbf{Trace: removal order and $\heur$}
+
+\vspace{0.05cm}
+\begin{tabular}{@{}rlr>{\raggedright\arraybackslash}p{3.5cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Pop} & $\bm{\heur}$ & \textbf{Frontier after expanding} \\
+\midrule
+1 & Riyadh & 780 & \textbf{Jed 70}, Taif 75, Abha 480, Qas 570 \\
+2 & Jeddah & 70  & \textbf{Mak 0}, Taif 75, Medina 340, \ldots \\
+3 & \cellcolor{danger!15}\textbf{Makkah} & \cellcolor{danger!15}\textbf{0}
+  & \cellcolor{danger!15}goal --- returns
+    Riyadh$\rightarrow$Jeddah$\rightarrow$Makkah \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+{\renewcommand{\rcstyle}{roadcosthidden}%
+\samap[0.52]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[trap,minimum size=0.62cm,font=\tiny\bfseries] at (jeddah) {Jeddah};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \draw[rejected] (riyadh) to[bend right=14] (jeddah);
+  \draw[rejected] (jeddah) -- (makkah);
+}}
+
+{\scriptsize \textbf{2 cities expanded} --- and $1035$ km, not $840$.}
+\end{column}
+\end{columns}
+
+\note{%
+Greedy search orders the frontier by h and expands the node with the lowest h
+value. Uniform-cost search instead orders the frontier by g. Follow the trace.
+After expanding Riyadh, the frontier contains Jeddah with h equal to seventy,
+Taif with seventy-five, Abha with four hundred and eighty, and Qassim with five
+hundred and seventy. Jeddah has the lowest h value, so Greedy expands it next.
+This generates Makkah with h equal to zero. Greedy then removes Makkah and
+returns the route through Jeddah. It expands two cities, compared with five for
+UCS. However, its route costs one thousand and thirty-five kilometres. The
+optimal route costs eight hundred and forty. Greedy is faster in this example,
+but it returns a suboptimal route. This is also the route returned by BFS in
+the previous lecture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Breadth-First Search and Greedy Best-First Search}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\samap[0.74]{
+  \node[trap,minimum size=0.62cm,font=\tiny\bfseries] at (jeddah) {Jeddah};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \draw[rejected] (riyadh) to[bend right=14] (jeddah);
+  \draw[rejected] (jeddah) -- (makkah);
+  \draw[chosen]   (riyadh) -- (taif);
+  \draw[chosen]   (taif) -- (makkah);
+}
+
+{\scriptsize Red: the suboptimal route returned by BFS and Greedy. Green: the
+optimal route.}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{3.1cm}r@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Why it chose Jeddah} & \textbf{km} \\
+\midrule
+BFS \textit{(L03a)} & counts \textbf{hops}; both routes are 2 hops
+  & \cellcolor{danger!15}$1035$ \\
+Greedy & uses only the \textbf{straight-line} $\heur$; $70<75$
+  & \cellcolor{danger!15}$1035$ \\
+\midrule
+UCS \textit{(L03a)} & counts \textbf{kilometres driven}
+  & \cellcolor{success!16}$\bm{840}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{alertblock}{Same route, two different causes}
+\small BFS uses the number of actions but not $\heur$. Greedy uses $\heur$ but
+not $\pathcost$. Both return a route that costs an extra $195$ km.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This slide compares BFS and greedy best-first search. Both return the route
+Riyadh, Jeddah, Makkah. This route costs one hundred and ninety-five kilometres
+more than the optimal route. However, the algorithms select it for different
+reasons. BFS counts actions. Both routes contain two actions, so BFS cannot
+distinguish them by depth. Greedy search uses the heuristic. It chooses Jeddah
+because seventy is less than seventy-five. It does not include the
+nine-hundred-and-fifty-kilometre cost of reaching Jeddah. BFS does not use an
+estimate of the remaining cost. Greedy does not use the path cost so far. We
+therefore need an algorithm that uses both values.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Greedy Best-First Search Properties}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.3cm}p{4.0cm}@{}}
+\toprule
+Complete & \textcolor{warning!60!black}{\textbf{Yes}} on a finite space with a
+           reached set; \textcolor{danger}{no} otherwise \\[0.06cm]
+Optimal  & \textcolor{danger}{\textbf{No}} --- shown above, by $195$ km \\[0.06cm]
+Time     & $O(b^{m})$ worst case \\
+Space    & $O(b^{m})$ worst case \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+\begin{block}{Practical performance}
+\small With an informative $\heur$, it is often much faster than the algorithms
+in L03a. In this example, Greedy expands $2$ cities, compared with $5$ for UCS.
+\end{block}
+\end{column}
+
+\begin{column}{0.50\textwidth}
+\begin{alertblock}{When Greedy is useful}
+\small Greedy can be useful when \textbf{any} solution is acceptable and the
+result is needed quickly. Examples include route previews, initial layouts,
+and real-time games.
+\end{alertblock}
+
+\begin{exampleblock}{Next: add $\pathcost$ to $\heur$}
+\small Keep $\heur$, which estimates the remaining cost. Add $\pathcost$,
+which records the cost so far. Their sum gives the evaluation function used by
+A$^*$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Greedy search is complete on a finite state space when it uses a reached set.
+Without a reached set, cycles can prevent termination. Greedy search is not
+optimal. In our example, its route costs one hundred and ninety-five kilometres
+more than the optimal route. Its worst-case time and space are $O(b^m)$. A poor
+heuristic can direct the search along a very long suboptimal branch. However,
+greedy search is useful when any solution is acceptable and the result is
+needed quickly. Examples include a route preview, an initial layout, or a move
+in a real-time game. The next method keeps the heuristic and adds the path cost
+so far. This combination gives A star search.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{greedy_summary}}
+
+\note{%
+This is greedy best-first search on one page. The left panel makes the point
+that only one line changed from uniform-cost search. UCS orders the frontier
+by g, the cost already paid. Greedy orders it by h, the estimated remaining cost.
+The loop, the reached set and the goal test are all identical. Greedy
+never uses the kilometres driven so far.
+Below it is the decision that costs us one hundred and ninety-five
+kilometres. Jeddah has h equal to seventy and g equal to nine hundred and
+fifty, for a total of one thousand and thirty-five. Taif has h equal to
+seventy-five and g equal to seven hundred and fifty, for a total of eight
+hundred and forty. Seventy is less than seventy-five, so greedy expands
+Jeddah, and it never uses the g column. The centre panel traces
+the three removals and shows the result on the map. Greedy expanded two
+cities where UCS expanded five, which is faster, and it returned a
+route that is one hundred and ninety-five kilometres too long. Note that this
+is the same route BFS returned in the previous lecture, for a completely
+different reason. On the right are the properties. Greedy is complete only on
+a finite space with a reached set, it is not optimal, and its worst-case time
+and space are both b to the power m. Use it when any solution is acceptable
+and the answer is needed now. The blue box gives the fix: keep h, add g back,
+and you have A star.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{A$^*$ Search}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{A$^*$ Evaluation Function}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Evaluation function $\fcost(n)=\pathcost(n)+\heur(n)$}
+\small Combine the known path cost from the start with the estimated cost to a
+goal. The result estimates the total solution cost through node $n$.
+\end{block}
+
+\vspace{-0.05cm}
+\begin{center}
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape},
+  n/.style={city,minimum size=0.55cm,font=\tiny\bfseries}]
+\node[n,fill=accent!35] (s) at (0,0)   {start};
+\node[n]                (m) at (2.3,0) {$n$};
+\node[n,fill=success!45,draw=success!70!black,double] (g) at (4.6,0) {goal};
+\draw[draw=secondary,very thick] (s) -- node[above,font=\tiny,text=secondary]
+  {$\pathcost(n)$ known} (m);
+\draw[draw=danger,very thick,dash pattern=on 3pt off 2pt] (m) --
+  node[above,font=\tiny,text=danger]{$\heur(n)$ estimated} (g);
+\draw[decorate,decoration={brace,amplitude=4pt,mirror},draw=primary,thick]
+  (0,-0.55) -- (4.6,-0.55)
+  node[midway,below=3pt,font=\tiny,text=primary]{$\fcost(n)$: estimated total};
+\end{tikzpicture}
+\end{center}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{Frontier order and goal test}
+\small The frontier is a \textbf{priority queue ordered by $\fcost$}. Apply the
+goal test when removing a node, exactly as in UCS.
+\end{exampleblock}
+
+\begin{alertblock}{Relation to UCS and Greedy}
+\small $\heur=0$ everywhere $\Rightarrow$ $\fcost=\pathcost$ $\Rightarrow$
+\textbf{this is UCS}.
+
+\vspace{0.05cm}
+Use only $\heur$ $\Rightarrow$ $\fcost=\heur$ $\Rightarrow$ \textbf{this is
+Greedy}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+A star combines the two values: f of n equals g of n plus h of n. G is the
+known path cost from the start to node n. H estimates the remaining cost from
+n to a goal. Their sum, f, estimates the total solution cost through n. In the
+diagram, the solid purple segment represents g. The dashed red segment
+represents h. The frontier is a priority queue ordered by f. As in UCS, the
+algorithm applies the goal test when it removes a node from the frontier. The
+red box shows the relation between the algorithms. If h is zero everywhere,
+then f equals g and A star behaves like UCS. If the search uses only h, it
+behaves like greedy best-first search. A star uses both values.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A$^*$ Search Trace}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\tiny
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Step} & \textbf{City} & $\bm{\pathcost}$ & $\bm{\heur}$ & $\bm{\fcost}$ \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{remove Riyadh} ($\fcost=780$), generate:} \\
+ & Qassim & 320 & 570 & 890 \\
+ & \cellcolor{success!16}Taif & \cellcolor{success!16}750
+   & \cellcolor{success!16}75 & \cellcolor{success!16}\textbf{825} \\
+ & Abha   & 880 & 480 & 1360 \\
+ & Jeddah & 950 & 70  & 1020 \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{remove Taif} ($\fcost=825$, the smallest), generate:} \\
+ & \cellcolor{success!16}Makkah & \cellcolor{success!16}840
+   & \cellcolor{success!16}0 & \cellcolor{success!16}\textbf{840} \\
+ & Jeddah & 920 & 70 & 990 \hfill{\it(was 1020)} \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{remove Makkah} ($\fcost=840$) --- goal.
+  \textbf{840 km via Taif.}} \\
+\bottomrule
+\end{tabular}
+\end{column}
+
+\begin{column}{0.41\textwidth}
+\centering
+{\renewcommand{\rcstyle}{roadcosthidden}%
+\samap[0.60]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \draw[chosen] (riyadh) -- (taif);
+  \draw[chosen] (taif) -- (makkah);
+}}
+
+\vspace{0.05cm}
+\begin{exampleblock}{Why A$^*$ does not expand Jeddah}
+\scriptsize Jeddah has the \textbf{smallest $\heur$ on the map}, but
+$\fcost=950+70=1020$, larger than Taif's $825$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+First, remove Riyadh from the frontier. Its f value is seven hundred and
+eighty. Generate its four neighbours and calculate each f value. Qassim has
+$g=320$ and $h=570$, so $f=890$. Taif has $g=750$ and $h=75$, so $f=825$.
+Abha has $f=1360$. Jeddah has $g=950$ and $h=70$, so $f=1020$. Taif has the
+smallest f value, so A star removes Taif next. From Taif, it generates Makkah
+with $g=840$, $h=0$, and $f=840$. Makkah now has the smallest value on the
+frontier. The algorithm removes it, applies the goal test, and returns the
+optimal route through Taif. Jeddah has the lowest heuristic value on the map,
+but its path cost from Riyadh is high. Including this path cost in f prevents
+A star from selecting Jeddah.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Efficiency Comparison of UCS, Greedy, and A$^*$}
+
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\centering
+{\scriptsize\textbf{UCS} --- 5 expanded}
+
+{\renewcommand{\rcstyle}{roadcosthidden}%
+\samap[0.50]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (qassim) {Qassim};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (hail) {Hail};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (medina) {Medina};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+}}
+
+{\scriptsize $840$ km \hfill \textcolor{success!60!black}{optimal}}
+\end{column}
+
+\begin{column}{0.31\textwidth}
+\centering
+{\scriptsize\textbf{Greedy} --- 2 expanded}
+
+{\renewcommand{\rcstyle}{roadcosthidden}%
+\samap[0.50]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[trap,minimum size=0.62cm,font=\tiny\bfseries] at (jeddah) {Jeddah};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+}}
+
+{\scriptsize $1035$ km \hfill \textcolor{danger}{$+195$}}
+\end{column}
+
+\begin{column}{0.31\textwidth}
+\centering
+{\scriptsize\textbf{A$^*$} --- 2 expanded}
+
+{\renewcommand{\rcstyle}{roadcosthidden}%
+\samap[0.50]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+}}
+
+{\scriptsize $840$ km \hfill \textcolor{success!60!black}{optimal}}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{block}{Comparison in this example}
+\small A$^*$ returns the \textbf{same optimal route as UCS} and expands the
+\textbf{same number of cities as Greedy}. A$^*$ is widely used in route
+planning, game pathfinding, and robot motion planning.
+\end{block}
+
+\note{%
+The three diagrams compare the algorithms on the same map. UCS expands five
+cities and returns the optimal route with a cost of eight hundred and forty.
+Greedy expands two cities but returns a suboptimal route with a cost of one
+thousand and thirty-five. A star expands two cities and returns the optimal
+route with a cost of eight hundred and forty. In this example, A star matches
+the solution quality of UCS and the number of expansions of Greedy. This
+combination explains why A star is widely used in route planning, game
+pathfinding, and robot motion planning. However, its optimality depends on a
+condition. The next slide defines that condition, and the following example
+shows what happens when it does not hold.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{astar_summary}}
+
+\note{%
+This poster is A star in full. On the left is the evaluation function. G of n
+is measured, h of n is estimated, and their sum f of n is an estimate of the
+total cost of a solution through n. Notice the two corner cases underneath. If
+h is zero everywhere then f equals g and the algorithm is uniform-cost search.
+If we use only h then f equals h and it is greedy search. A star is the
+general case, and UCS and greedy are its two special cases. Below that, A star makes
+the correct choice between Taif and Jeddah. Taif has f equal to eight
+hundred and twenty-five and Jeddah has f equal to one thousand and twenty.
+Greedy compared seventy with seventy-five and returned a route one hundred
+and ninety-five kilometres longer. A star compares eight hundred and
+twenty-five with one thousand and twenty, and expands Taif. The centre panel is the complete trace.
+Remove Riyadh, generate four children with their g, h and f values, remove
+Taif because its f is smallest, generate Makkah with f equal to eight hundred
+and forty, and remove Makkah as the goal. Notice that Jeddah's g improves from
+nine hundred and fifty to nine hundred and twenty when the shorter route
+through Taif is found, and its f of nine hundred and ninety is still larger
+than eight hundred and forty. On the right are
+the properties. A star is complete, and it is optimal when the heuristic is
+admissible for tree search or consistent for graph search. Its time is
+exponential, governed by the error in h. Its space is the real limitation,
+because it stores every generated node. The bar chart at the bottom right is
+the summary students should remember: A star matched the route quality of UCS
+and the expansion count of greedy, because it is the only one that uses both
+numbers.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Admissibility and A$^*$ Optimality}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Definition: admissible heuristic}
+\small $\heur$ is \textbf{admissible} if for every node $n$
+\[\heur(n) \;\le\; \heur^{*}(n)\]
+where $\heur^{*}(n)$ is the true cheapest cost from $n$ to a goal. \textbf{An
+admissible heuristic never overestimates.}
+\end{block}
+
+\begin{exampleblock}{Theorem: A$^*$ optimality}
+\small If $\heur$ is admissible, A$^*$ returns an \textbf{optimal} solution.
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Why admissible $\heur$ makes A$^*$ optimal}
+\small An admissible $\heur$ gives a lower bound on the remaining cost. Thus,
+$\fcost$ is a lower bound on the cost of a solution through a frontier node.
+When the goal has the smallest $\fcost$, no frontier node can lead to a cheaper
+solution.
+\end{alertblock}
+
+\begin{block}{Effect of too low and too high $\heur$}
+\small An estimate that is \textbf{too low} may cause extra expansions. An
+estimate that is \textbf{too high} may cause A$^*$ to miss the optimal route.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+A heuristic is admissible when its estimate is less than or equal to the true
+remaining cost for every node. In other words, an admissible heuristic never
+overestimates. It may underestimate by a large amount. A low estimate can
+increase the number of expanded nodes, but it preserves the lower-bound
+property. The theorem states that A star tree search with an admissible
+heuristic returns an optimal solution. The red box gives the main reason. For
+each frontier node, f is a lower bound on the cost of any solution through that
+node. When a goal is removed with the smallest f value, no other frontier node
+can lead to a cheaper solution. For graph search without reopening nodes, we
+also require consistency, which we define shortly. Remember the practical
+difference: underestimation may increase work, while overestimation may remove
+the optimality guarantee.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{One Overestimate: $\heur(\text{Taif})=400$ Instead of $75$}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\samap[0.68]{
+  \node[trap,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[hlabel,text=danger,below=0pt of taif] {h=\textbf{400}};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \draw[rejected] (riyadh) to[bend right=14] (jeddah);
+  \draw[rejected] (jeddah) -- (makkah);
+}
+
+{\scriptsize Change \textbf{one} number. Taif is $90$ km from Makkah; we set
+$\heur(\text{Taif})=400$.}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & \textbf{admissible $\heur$} & \textbf{overestimating $\heur$} \\
+\midrule
+$\heur(\text{Taif})$ & $75$ & \cellcolor{danger!15}$400$ \\
+$\fcost(\text{Taif})$ & $\bm{825}$ & \cellcolor{danger!15}$1150$ \\
+$\fcost(\text{Jeddah})$ & $1020$ & $1020$ \\
+\midrule
+A$^*$ expands next & \cellcolor{success!16}Taif
+  & \cellcolor{danger!15}\textit{not} Taif \\
+A$^*$ returns & \cellcolor{success!16}$\bm{840}$
+  & \cellcolor{danger!15}$\bm{1035}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{alertblock}{Result of the overestimate}
+\small One overestimate causes A$^*$ to return \textbf{Riyadh $\rightarrow$
+Jeddah $\rightarrow$ Makkah}. This suboptimal route costs $195$ km more than
+the optimal route.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This example changes one heuristic value. Taif is ninety kilometres from
+Makkah, but we set its estimate to four hundred. All other estimates remain
+admissible. Taif's f value changes from eight hundred and twenty-five to one
+thousand one hundred and fifty. Jeddah's f value remains one thousand and
+twenty. Jeddah now has the smaller f value, so A star expands it before Taif.
+The search then reaches Makkah and returns a route with a cost of one thousand
+and thirty-five kilometres. This is the same suboptimal route returned by BFS
+and Greedy, but the cause is different. BFS compares depth. Greedy ignores the
+path cost. In this example, A star returns the suboptimal route because one
+heuristic value overestimates the true remaining cost. Therefore, its
+optimality guarantee no longer applies.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Heuristic Informativeness and Consistency}
+
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape},
+  band/.style={draw=primary,thick,rounded corners=3pt,minimum height=1.5cm,
+               align=center,font=\scriptsize}]
+\node[band,fill=secondary!14,minimum width=2.65cm] (z) {$\heur = 0$\\[0.1cm]
+  \textbf{this is UCS}\\ optimal\\ slowest};
+\node[band,fill=success!16,minimum width=3.0cm,right=0.22cm of z] (a)
+  {$0 < \heur \le \heur^{*}$\\[0.1cm] \textbf{admissible}\\ optimal\\
+   fewer expansions as $\heur$ grows};
+\node[band,fill=accent!16,minimum width=2.5cm,right=0.22cm of a] (p) {$\heur = \heur^{*}$\\[0.1cm]
+  \textbf{perfect}\\ optimal\\ expands only necessary nodes};
+\node[band,fill=danger!18,minimum width=2.75cm,right=0.22cm of p] (o)
+  {$\heur > \heur^{*}$ somewhere\\[0.1cm] \textbf{inadmissible}\\
+   \textcolor{danger}{no optimality guarantee}\\ may be fast};
+\draw[->,very thick,draw=primary] (z.south west) ++(0,-0.25) --
+  ($(o.south east)+(0,-0.25)$)
+  node[midway,below,font=\scriptsize]{more informed $\longrightarrow$};
+\end{tikzpicture}
+
+\vspace{0.35cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Design rule: largest admissible $\heur$}
+\small Make $\heur$ \textbf{as large as you can without ever overestimating}.
+Larger admissible $\heur$ dominates: it expands no more nodes, and usually far
+fewer.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Consistency for graph search}
+\small For graph search we also want $\heur$ \textbf{consistent}:
+$\heur(n)\le c(n,a,n')+\heur(n')$. Straight-line distance is consistent.
+Consistency implies admissibility.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This diagram shows how the value of h affects A star. When h is zero, f equals
+g and A star behaves like uniform-cost search. When h is admissible, A star
+remains optimal. A larger admissible h is usually more informative and can
+reduce the number of expansions. If h equals the true remaining cost, it is a
+perfect heuristic and the search expands only necessary nodes. In practice, a
+perfect heuristic is usually as difficult to compute as the original problem.
+If h overestimates, A star may be faster, but its optimality guarantee may not
+apply. The design rule is therefore to make h as informative as possible
+without overestimating. The green box adds a condition for graph search. A
+heuristic is consistent when its value decreases by no more than the cost of
+one transition. Straight-line distance is consistent, and every consistent
+heuristic is also admissible.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{admissible_summary}}
+
+\note{%
+This poster isolates the condition that keeps the route returned by A star
+optimal. On the left
+is the definition. H of n must be less than or equal to h star of n, the true
+cheapest cost from n to a goal, at every node. In plain language, an
+admissible heuristic never overestimates. The bars underneath show that h may be
+far below h star. The only forbidden case is h greater than h star. Below that is why this is enough. Because h is a lower bound on what
+remains, f is a lower bound on any solution that passes through n. So when the
+goal is removed with the smallest f, no node still on the frontier can lead to
+a cheaper solution. Remember the difference: an estimate that is too low adds
+expansions but keeps the guarantee, while an estimate that is too high may be
+faster but may return a longer route. The centre panel is the counterexample. We change exactly one number.
+Taif is ninety kilometres from Makkah and we set its estimate to four
+hundred. Taif's f rises from eight hundred and twenty-five to one thousand one hundred and
+fifty, Jeddah's f stays at one thousand and twenty, so A star expands Jeddah
+instead and returns the route that costs one thousand and thirty-five. Every
+other estimate on the map was still admissible. One overestimate was enough to return the longer route. On
+the right, the four bands show how informed h is, from h equal to zero, which
+is uniform-cost search, through admissible and perfect, to inadmissible, where
+the guarantee disappears. The last panel adds consistency, which is the
+condition we want for graph search: h may fall by at most the cost of one
+step. Straight-line distance satisfies it, and every consistent heuristic is
+also admissible.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Comparing Two Heuristics: Dominance}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\begin{block}{Two admissible heuristics}
+\small
+$\heur_1$ = \textbf{misplaced tiles}\\[0.08cm]
+$\heur_2$ = sum of \textbf{Manhattan distances} to the goal positions
+\end{block}
+
+\begin{exampleblock}{Dominance}
+\small $\heur_2$ \textbf{dominates} $\heur_1$:
+$\heur_2(n) \ge \heur_1(n)$ at \textit{every} node.
+
+\vspace{0.04cm}
+{\scriptsize A misplaced tile needs $\ge 1$ move, so Manhattan counts $\ge 1$
+for it.}
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.78,every node/.style={transform shape},
+  tile/.style={font=\scriptsize\bfseries,text=primary},
+  bad/.style={font=\scriptsize\bfseries,text=danger}]
+% ---- current state ----
+\draw[draw=primary!40,thick] (0,0) grid (1.65,1.65);
+\node[font=\tiny,text=primary!70] at (0.82,1.90) {state $n$};
+\node[tile] at (0.275,1.375){1}; \node[tile] at (0.825,1.375){2};
+\node[bad]  at (1.375,1.375){5};
+\node[tile] at (0.275,0.825){4}; \node[bad]  at (0.825,0.825){3};
+\node[tile] at (1.375,0.825){6};
+\node[tile] at (0.275,0.275){7}; \node[tile] at (0.825,0.275){8};
+% ---- goal state ----
+\draw[draw=success!60!black,thick] (3.1,0) grid (4.75,1.65);
+\node[font=\tiny,text=primary!70] at (3.92,1.90) {goal};
+\node[tile] at (3.375,1.375){1}; \node[tile] at (3.925,1.375){2};
+\node[tile] at (4.475,1.375){3};
+\node[tile] at (3.375,0.825){4}; \node[tile] at (3.925,0.825){5};
+\node[tile] at (4.475,0.825){6};
+\node[tile] at (3.375,0.275){7}; \node[tile] at (3.925,0.275){8};
+\draw[->,thick,draw=primary!50] (1.95,0.82) -- (2.80,0.82);
+\end{tikzpicture}
+
+\vspace{0.1cm}
+{\scriptsize Tiles 3 and 5 are wrong: $1+1$ misplaced, $2+2$ moves away.}
+
+\vspace{0.06cm}
+{\small $\heur_1(n)=2$ \qquad
+\colorbox{success!16}{$\heur_2(n)=4$} \qquad both $\le \heur^{*}(n)$}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+{\small \textbf{Why it matters:} A$^*$ expands every node with
+$\fcost(n) < C^{*}$. A larger $\heur$ raises $\fcost$, so fewer nodes stay below
+$C^{*}$ --- \textbf{A$^*$ with $\heur_2$ never expands more nodes than with $\heur_1$}.}
+
+\note{%
+The previous slide said that a larger admissible heuristic is better. Now we
+make that statement precise and then measure it. Consider the eight puzzle with
+two heuristics. The first counts the misplaced tiles. The second adds, for every
+tile, the number of rows and columns between its current position and its goal
+position. That second heuristic is called the Manhattan distance heuristic. We
+say that h two dominates h one when the value of h two is greater than or equal
+to the value of h one at every node. That is exactly what happens here, and the
+reason is simple. A misplaced tile contributes one to h one, and the same tile
+needs at least one move, so it contributes at least one to h two. Look at the
+example. Tiles three and five are in the wrong places, so h one is two. Each of
+them is two moves away from its goal position, so h two is four. Both values
+stay below the true remaining cost, so both heuristics remain admissible. The
+red box explains why dominance matters. A star must expand every node whose f
+value is below the optimal cost. A larger heuristic raises f, so more nodes have
+f above the optimal cost, and they are never expanded. Therefore A star with h two never
+expands more nodes than A star with h one. When two heuristics are both
+admissible, always choose the one that dominates.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How Many Nodes Does a Better Heuristic Save? $b^{*}$}
+
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\begin{block}{Effective branching factor $b^{*}$}
+\small A search generates $N$ nodes and finds the goal at depth $d$. Then
+$b^{*}$ is the branching factor a \textbf{uniform} tree of depth $d$ would need
+to hold them:
+
+\vspace{0.04cm}
+{\scriptsize $N+1 = 1 + b^{*} + (b^{*})^{2} + \dots + (b^{*})^{d}$}
+\end{block}
+
+\begin{exampleblock}{Reading $b^{*}$ for the 8-puzzle}
+\small $b^{*}$ near $\mathbf{1}$ = the search expands almost only the solution path.
+The 8-puzzle has $b \approx 3$ with no heuristic --- and $b^{*} \approx 1.25$
+with $\heur_2$, at \textit{every} depth.
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.57\textwidth}
+\centering
+\scriptsize
+\textbf{8-puzzle, nodes generated (average of 100 instances)}
+
+\vspace{0.05cm}
+\begin{tabular}{@{}rrrrcc@{}}
+\toprule
+ & \multicolumn{3}{c}{\textbf{search cost (nodes)}} &
+   \multicolumn{2}{c}{\textbf{$b^{*}$}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+$d$ & IDS & A$^*(\heur_1)$ & A$^*(\heur_2)$ & $\heur_1$ & $\heur_2$ \\
+\midrule
+$6$  & $680$ & $20$ & $18$ & $1.34$ & $1.30$ \\
+$12$ & $3{,}644{,}035$ & $227$ & \cellcolor{success!16}$73$ & $1.42$ & $1.24$ \\
+$20$ & --- & $7{,}276$ & \cellcolor{success!16}$676$ & $1.47$ & $1.27$ \\
+$24$ & --- & $39{,}135$ & \cellcolor{success!16}$1{,}641$ & $1.48$ & $1.26$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.1cm}
+{\scriptsize Source: Russell \& Norvig, \textit{AIMA}, ch.~3 (8-puzzle study).}
+\end{column}
+\end{columns}
+
+\vspace{0.02cm}
+{\small \textbf{The lesson:} at $d=24$, $\heur_2$ needs $1{,}641$ nodes against
+$39{,}135$ for $\heur_1$ --- \textbf{24$\times$ fewer}, same algorithm.}
+
+\note{%
+Dominance tells us which heuristic is better, but not by how much. To measure
+that, we use the effective branching factor, written b star. Suppose a search
+generates N nodes and finds the goal at depth d. Then b star is the branching
+factor that a uniform tree of depth d would need in order to contain those N
+nodes. A value close to one means the search expanded almost only the nodes on the
+solution path. A large value means the search expanded many other nodes. The eight puzzle has a
+branching factor of about three when no heuristic is used. Now read the table.
+At depth twelve, iterative deepening generates about three point six million
+nodes. A star with the misplaced tile heuristic generates two hundred and
+twenty seven nodes. A star with the Manhattan heuristic generates seventy
+three. At depth twenty four, the difference between the two heuristics is
+still larger: about thirty nine thousand nodes against one thousand six
+hundred, which is twenty four times fewer. The effective branching factor
+stays near one point two five for the Manhattan heuristic at every depth,
+so the number of generated nodes grows slowly as the depth grows. Note the practical
+conclusion. The algorithm did not change in these three columns. Only the
+quality of the estimate changed. In search, a better heuristic usually saves
+more time than a faster computer.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{dominance_summary}}
+
+\note{%
+This poster answers two different questions. Dominance asks which heuristic is
+better; b star asks by how much. On the left is one eight-puzzle state with
+tiles three and five out of place. The misplaced-tile heuristic h one counts
+them and gives two. The Manhattan heuristic h two adds the moves each of them
+needs and gives four. Both are below the true remaining cost, so both are
+admissible. We say h two dominates h one because its value is greater than or
+equal at every node, and the reason is simple: a misplaced tile needs at least
+one move, so Manhattan counts at least one for it as well. When two heuristics
+are both admissible, always take the one that dominates. The centre panel gives
+the node counts, from the standard eight-puzzle study in the textbook.
+At depth twelve, iterative deepening generates about three point six million
+nodes, A star with h one generates two hundred and twenty-seven, and A star
+with h two generates seventy-three. At depth twenty-four the two heuristics
+differ by a factor of twenty-four: thirty-nine thousand nodes against one
+thousand six hundred and forty-one. Read the b star columns as well. The value
+for h one rises from one point three four to one point four eight as the depth
+grows, while the value for h two
+stays near one point two five at every depth. A constant b star near one means
+the node count grows slowly with depth. On the right is the definition of
+the effective branching factor, and underneath it the reason a larger h helps.
+A star must expand every node whose f is below the optimal cost, so a larger
+admissible h raises f above the optimal cost for more nodes, and those nodes
+are never expanded. That is why A star with h two never expands more nodes than A star
+with h one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A$^*$ Search Properties}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.35cm}p{4.0cm}@{}}
+\toprule
+Complete & \textcolor{success!60!black}{\textbf{Yes}}, on a finite space with
+           step costs $\ge \varepsilon > 0$ \\[0.06cm]
+Optimal  & \textcolor{success!60!black}{\textbf{Yes}} for tree search when
+           $\heur$ is admissible \\[0.06cm]
+Time     & exponential in the worst case; governed by the error in $\heur$ \\[0.06cm]
+Space    & \textcolor{danger}{\textbf{stores every generated node}} --- often
+           the main limitation \\
+\bottomrule
+\end{tabular}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{Memory limitation}
+\small Like BFS, A$^*$ stores every generated node. On large problems, the
+available memory may be exhausted before the search finishes.
+\end{alertblock}
+
+\begin{exampleblock}{IDA$^*$: same solution, less memory}
+\small \textbf{IDA$^*$} applies iterative deepening to $\fcost$ and finds the
+same solution with DFS-style memory. Two more variants follow on the next
+slides.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+A star is complete on a finite state space with positive step costs. A star
+tree search is optimal when h is admissible. Graph search without reopening
+nodes also requires consistency. Its worst-case time is exponential. The
+quality of the heuristic strongly affects the number of expanded nodes. A
+more informative admissible heuristic usually produces a faster search. Now
+consider space. Like BFS, A star stores every generated node. On a large
+problem, it may exhaust the available memory before it finishes. Iterative
+deepening A star, called IDA star, reduces this memory requirement. It repeats
+the search with increasing f thresholds instead of increasing depth limits.
+This approach uses DFS-style frontier memory.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Memory-Bounded A$^*$: IDA$^*$}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{A$^*$ runs out of memory first}
+\small A$^*$ usually runs out of \textbf{memory} long before it runs out of
+time. It keeps every generated node.
+\end{alertblock}
+
+\begin{block}{IDA$^*$ = iterative deepening on $\fcost$}
+\small
+\begin{enumerate}\itemsep0.06cm
+\item cutoff $\leftarrow \fcost(\text{start})$
+\item run \textbf{DFS}; refuse to expand any node with $\fcost > $ cutoff
+\item no goal? cutoff $\leftarrow$ the \textbf{smallest} $\fcost$ that exceeded
+      the old cutoff; repeat
+\end{enumerate}
+\end{block}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape}]
+\draw[draw=secondary,thick,fill=secondary!8] (0,0) ellipse (0.85 and 0.65);
+\draw[draw=secondary,thick,fill=secondary!5] (0.25,0) ellipse (1.6 and 1.05);
+\draw[draw=secondary,thick] (0.55,0) ellipse (2.45 and 1.5);
+\node[city,minimum size=0.34cm,font=\tiny] at (-0.35,0) {S};
+\node[goalcity,minimum size=0.34cm,font=\tiny] at (2.55,0.15) {G};
+\node[font=\tiny,text=secondary] at (-0.05,0.85) {$\fcost \le 8$};
+\node[font=\tiny,text=secondary] at (0.55,1.25) {$\fcost \le 11$};
+\node[font=\tiny,text=secondary] at (1.15,1.70) {$\fcost \le 14$};
+\end{tikzpicture}
+
+\vspace{0.05cm}
+{\scriptsize Each round adds \textbf{one more $\fcost$ contour}; the last one
+contains the goal.}
+
+\vspace{0.08cm}
+\begin{exampleblock}{IDA$^*$: optimality and memory}
+\small Optimal like A$^*$, with DFS memory: $O(bd)$, not $O(b^{d})$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\scriptsize \textbf{Cost of restarts:} every round restarts. Cheap when many nodes
+share the \textit{same} $\fcost$ (8-puzzle, unit costs); expensive when every
+node has a \textit{different} $\fcost$ (real road distances).}
+
+\note{%
+A star has one serious weakness, and it is not speed. It stores every generated
+node, so on a large problem it fills the available memory in a few minutes,
+long before it runs out of time. Iterative deepening A star, written I D A
+star, removes that weakness with the idea we already used in the previous
+lecture. In depth-limited search we placed a limit on the depth. Here we place
+the limit on the f value instead. Start with a cutoff equal to the f value of
+the initial node. Then run a depth-first search that refuses to expand any node
+whose f value is above the cutoff. If no goal is found, take the smallest f
+value that exceeded the cutoff, use it as the new cutoff, and run the search
+again. The picture shows what each round does. The rings are contours of equal
+f value around the start node. Every round adds exactly one more contour, and
+the last contour contains the goal. Because the inner search is depth first,
+the memory cost is b times d instead of b to the power d, and the solution is
+still optimal when the heuristic is admissible. Now note the condition at the
+bottom. Every round restarts from the beginning, so the method works well when
+many nodes share the same f value, as in the eight puzzle with unit costs. When
+every node has a different f value, as with real road distances, a round may
+add only one new node, and the repeated work becomes expensive.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Memory-Bounded A$^*$: RBFS and SMA$^*$}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{RBFS --- recursive best-first search}
+\small Follow the best path like A$^*$, but keep only the \textbf{current
+path} in memory. Remember one number per node: the best $\fcost$ among the
+alternatives you left behind.
+
+\vspace{0.08cm}
+{\scriptsize When the current path becomes worse than that number, \textbf{undo}
+it, store the best $\fcost$ in the parent, and take the alternative. A forgotten
+subtree may be re-expanded later.}
+\end{block}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\begin{block}{SMA$^*$ --- simplified memory-bounded A$^*$}
+\small Expand exactly like A$^*$ \textbf{until memory is full}. Then, to make
+room, \textbf{drop the worst leaf} (largest $\fcost$) and store its value in its
+parent.
+
+\vspace{0.08cm}
+{\scriptsize The parent remembers how good that subtree was, so the node can be
+regenerated if needed. It uses all available memory.}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Memory} & \textbf{Optimal} & \textbf{Best when} \\
+\midrule
+A$^*$   & \cellcolor{danger!15}$O(b^{d})$ --- every node
+        & \textcolor{success!60!black}{Yes} & the problem fits in memory \\
+IDA$^*$ & \cellcolor{success!16}$O(bd)$ --- one path
+        & \textcolor{success!60!black}{Yes} & few distinct $\fcost$ values \\
+RBFS    & \cellcolor{success!16}$O(bd)$ --- one path $+$ backed-up $\fcost$
+        & \textcolor{success!60!black}{Yes} & many distinct $\fcost$ values \\
+SMA$^*$ & \cellcolor{warning!25}all memory you give it
+        & \textcolor{warning!60!black}{Yes\,$^{*}$} & memory is the binding limit \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.05cm}
+{\scriptsize $^{*}$ if the optimal solution fits in memory; otherwise the best
+one that fits. \quad \textbf{All three trade repeated work for
+memory.}}
+
+\note{%
+I D A star is not the only answer to the memory problem. Two other methods
+appear in the textbook and in exams. The first is recursive best first search,
+written R B F S. It follows the most promising path, exactly like A star, but
+it keeps only the current path in memory. For each node on that path it stores
+one extra number: the f value of the best alternative that it decided not to
+follow. As soon as the current path becomes worse than that number, the search
+undoes the path, writes the best f value it discovered into the parent, and
+switches to the alternative. Because the abandoned subtree is deleted, it may
+have to be generated again later. That is the price of linear memory. The
+second method is simplified memory bounded A star, written S M A star. Its idea
+is practical. Use all the memory the machine actually has. Expand nodes exactly
+like A star until the memory is full. Then, to create space for a new node,
+delete the worst leaf, which is the leaf with the largest f value, and store
+its value in its parent. The parent therefore remembers how good that forgotten
+subtree was, and the search can regenerate it if it becomes the best option
+again. The table gives one rule. All three of these methods regenerate nodes to
+save memory. Use I D A star when many nodes share the same f
+value, use R B F S when the f values are mostly different, and use S M A star
+when memory, and not time, is the limit you actually face.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{memory_summary}}
+
+\note{%
+This poster is about the weakness of A star, which is not speed. A star keeps
+every generated node so that it can reopen a cheaper route later, and on a
+large problem it fills the memory in minutes, while hours of run time remain.
+The blue box states the single idea behind all three methods: delete stored
+nodes, and regenerate them when they are needed again. All three trade
+repeated work for memory. Below it is IDA star. Set the cutoff to f of the start, run a depth-
+first search that refuses any node whose f exceeds the cutoff, and if no goal
+is found, set the new cutoff to the smallest f that exceeded the old one and
+repeat. In the previous lecture the limit was on depth; here the limit is on
+f. The centre panel shows what that means geometrically. The rings are
+contours of equal f around the start, and every round adds exactly one more
+contour, with the last one containing the goal. Because the inner search is
+depth-first, the space cost is order b times d instead of b to the power d. The
+amber box gives the condition. Restarting is cheap when many nodes share the
+same f, as in the eight-puzzle with unit costs, and expensive when every node
+has a different f, as with real road distances, where a round may add a single
+new node. On the right are the two other methods. RBFS keeps only the current
+path plus one backed-up f value per node on it. SMA star expands like A star
+until memory is full, then drops the worst leaf and stores its value in the
+parent, so the forgotten subtree can be regenerated. The table tells you which
+to use: IDA star when there are few distinct f values, RBFS when there
+are many, and SMA star when memory, not time, is the limit you actually face.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Algorithm Comparison}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Comparison of Search Algorithms}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}llcc>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{1.9cm}@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Frontier order} & \textbf{Complete} & \textbf{Optimal}
+ & \textbf{Time} & \textbf{Space} \\
+\midrule
+BFS    & FIFO queue        & Yes & Yes\,$^{*}$   & $O(b^{d})$ & $O(b^{d})$ \\
+DFS    & LIFO stack        & No\,$^{\dagger}$ & No & $O(b^{m})$
+       & \cellcolor{success!16}$O(bm)$ \\
+IDS    & LIFO + depth limit & Yes & Yes\,$^{*}$  & $O(b^{d})$
+       & \cellcolor{success!16}$O(bd)$ \\
+UCS    & $\pathcost$       & Yes\,$^{\ddagger}$
+       & \cellcolor{success!16}\textbf{Yes} & $O(b^{1+\lfloor C^{*}\!/\varepsilon\rfloor})$
+       & $O(b^{1+\lfloor C^{*}\!/\varepsilon\rfloor})$ \\
+\midrule
+Greedy & $\heur$           & Yes\,$^{\dagger}$ & \cellcolor{danger!15}No
+       & $O(b^{m})$ & $O(b^{m})$ \\
+A$^*$  & \cellcolor{secondary!14}$\pathcost+\heur$ & Yes
+       & \cellcolor{success!16}\textbf{Yes}\,$^{\S}$
+       & exponential, $\heur$-dependent & stores all nodes \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.08cm}
+{\scriptsize $^{*}$ if all step costs equal \quad
+$^{\dagger}$ finite space with a reached set \quad
+$^{\ddagger}$ step costs $\ge \varepsilon>0$ \quad
+$^{\S}$ admissible for tree search; consistent for graph search without reopening}
+
+\vspace{0.2cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{One loop and six frontier rules}
+\small Column 2 shows the main difference among the algorithms. Their
+properties follow from the way they order the frontier.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Route km on the Riyadh--Makkah map}
+\small BFS $1035$ km, Greedy $1035$ km\\
+UCS $840$ km (5 expansions), A$^*$ $\bm{840}$ km (2)
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This table compares all six algorithms. Begin with the frontier-order column.
+BFS uses a FIFO queue. DFS uses a stack. IDS uses a stack with a depth limit.
+UCS orders nodes by g. Greedy orders them by h. A star orders them by g plus h.
+The other properties follow from these ordering rules. The footnotes state the
+required conditions. BFS and IDS are optimal only when all step costs are
+equal. DFS and Greedy are complete only on a finite space with a reached set.
+UCS requires positive step costs for completeness. A star tree search requires
+an admissible heuristic for optimality. Graph search without reopening nodes
+requires a consistent heuristic. The green box compares the route results. BFS
+and Greedy return a route costing one thousand and thirty-five. UCS and A star
+return the optimal cost of eight hundred and forty. UCS expands five cities,
+while A star expands two in this example.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{informed_compare_summary}}
+
+\note{%
+This is the closing poster for both search lectures. The table holds all six
+strategies with the same five questions asked of each: how the frontier is
+ordered, whether it is complete, whether it is optimal, what it costs in time,
+what it costs in memory, and what it actually did on our map. Read the
+frontier-order column first, because every other property follows from it. BFS
+uses a FIFO queue, DFS a stack, IDS a stack with a growing depth limit, UCS a
+priority queue on g, greedy a priority queue on h, and A star a priority queue
+on g plus h. The dashed line marks where informed search begins, which is the
+moment h enters the algorithm. Check the footnotes, because they carry the
+conditions: BFS and IDS are optimal only when all step costs are equal, DFS
+and greedy are complete only on a finite space with a reached set, UCS needs
+step costs bounded below by epsilon, and A star needs an admissible heuristic
+for tree search or a consistent one for graph search. Now read the last
+column. BFS, IDS and greedy all returned one thousand and thirty-five
+kilometres. UCS and A star both returned eight hundred and forty, but UCS
+expanded five cities and A star expanded two. The flowchart at the lower left
+is the practical advice: if you have a usable admissible heuristic, use A
+star; if not, and the steps cost different amounts, use UCS; if all costs are
+equal and memory is the problem, use IDS; otherwise BFS. DFS remains the
+special case for when any solution will do and the frontier must stay tiny.
+The panel beside it summarises both lectures in three lines. G alone is UCS:
+optimal, but it expands cities away from the goal. H alone is greedy: few
+expansions, but not optimal. G plus h is A star: few expansions, and optimal. Same map, same loop, only the evaluation function changed.
+And notice what all six still have in common: they all return a path. Some
+problems need only the final state, and that is where Lecture 4 begins.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Search Algorithm Selection}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.8,every node/.style={transform shape},
+  q/.style={draw=primary,thick,rounded corners=3pt,fill=primary!6,
+            minimum width=4.2cm,minimum height=0.6cm,align=center,
+            font=\scriptsize},
+  ans/.style={draw=success!70!black,thick,rounded corners=3pt,fill=success!16,
+              minimum width=1.5cm,minimum height=0.52cm,font=\scriptsize\bfseries},
+  fl/.style={->,thick,draw=secondary}]
+\node[q] (h) {Do you have a usable $\heur$?};
+\node[ans,right=0.5cm of h] (astar) {A$^*$};
+\node[q,below=0.5cm of h] (cost) {Do the steps have different costs?};
+\node[ans,right=0.5cm of cost] (ucs) {UCS};
+\node[q,below=0.5cm of cost] (mem) {Is memory the main limitation?};
+\node[ans,right=0.5cm of mem] (ids) {IDS};
+\node[ans,below=0.5cm of mem,fill=secondary!14,draw=secondary] (bfs) {BFS};
+\draw[fl] (h) -- node[above,font=\tiny]{yes} (astar);
+\draw[fl] (h) -- node[left,font=\tiny,pos=0.4]{no} (cost);
+\draw[fl] (cost) -- node[above,font=\tiny]{yes} (ucs);
+\draw[fl] (cost) -- node[left,font=\tiny,pos=0.4]{no} (mem);
+\draw[fl] (mem) -- node[above,font=\tiny]{yes} (ids);
+\draw[fl] (mem) -- node[left,font=\tiny,pos=0.4]{no} (bfs);
+\end{tikzpicture}
+\end{column}
+
+\begin{column}{0.41\textwidth}
+\scriptsize
+\begin{block}{When to use A$^*$}
+Use A$^*$ when you can create an admissible heuristic. Useful heuristics are
+often available for maps, grids, and puzzles.
+\end{block}
+
+\begin{alertblock}{When to use DFS}
+Use DFS when \textbf{any} solution is acceptable, the state space is finite,
+and frontier memory must remain small.
+\end{alertblock}
+
+\begin{exampleblock}{If A$^*$ runs out of memory}
+Use IDA$^*$, or use a bounded-suboptimal method that accepts a known
+$\varepsilon$ error to reduce computation.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Use these three questions to select an algorithm. First, ask whether a useful
+admissible heuristic is available. If it is, consider A star. Maps, grids, and
+puzzles often provide useful heuristics, and problem relaxation can help create
+them. If no heuristic is available, ask whether the steps have different
+costs. If they do, use uniform-cost search because BFS does not compare path
+costs. If all step costs are equal, ask whether memory is the main limitation.
+If it is, use iterative deepening. Otherwise, BFS is a simple choice. DFS is
+not in the flowchart because it is suitable for a more specific case: any
+solution is acceptable, the space is finite, and frontier memory must remain
+small. If A star uses too much memory, consider IDA star. Another option is a
+bounded-suboptimal method, which accepts a known amount of error to reduce
+computation.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Informed Search}
+
+\begin{enumerate}
+\item \textbf{$\fcost=\pathcost+\heur$.} $\pathcost$ is the known cost from
+the start to the current node. $\heur$ estimates the remaining cost to a goal.
+\item \textbf{Overestimation can remove the optimality guarantee.} In our
+example, one overestimate caused A$^*$ to return a route that cost 195~km more.
+\item \textbf{An informative heuristic can reduce search.} In our example,
+A$^*$ returned the same optimal route as UCS with two expansions instead of
+five.
+\end{enumerate}
+
+\vspace{0.15cm}
+\begin{block}{Learning Check}
+\small Given a graph and a proposed $\heur$, is A$^*$ still optimal on it ---
+and if not, which node does it expand first, and what does it return instead?
+\end{block}
+
+\vspace{0.1cm}
+\begin{center}
+\small \textbf{Still open:} every method so far returns a \textit{path}. Some
+problems require only the final \textit{state}, such as the best schedule or
+layout. Storing the path may then use unnecessary memory. Lecture 04 introduces
+local search for these problems.
+\end{center}
+
+\note{%
+Remember three main ideas. First, f equals g plus h. G is the known path cost
+from the start to the current node. H estimates the remaining cost to a goal.
+UCS uses g, Greedy uses h, and A star uses both. Second, overestimation can
+remove the A star optimality guarantee. In our example, one overestimate caused
+the returned route to cost one hundred and ninety-five kilometres more than
+the optimal route. Third, an informative heuristic can reduce search. A star
+returned the same optimal route as UCS with two expansions instead of five.
+One problem remains. Every method in these lectures stores a path. Some
+problems require only the final state, such as the best exam timetable or the
+best circuit layout. In these problems, storing a complete path uses memory
+that may not be necessary. Lecture 04 introduces local-search methods for this
+type of problem.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 04} --- Local Search and Optimization}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~4.1--4.2}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

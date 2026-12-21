@@ -1,0 +1,1813 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 09a: Automated Planning I -- Describing Facts and Actions
+%
+% First of two lectures (split from the single L09 deck on 2026-11-03;
+% the combined deck is archived in ../tmp/combined_2026-11-03/).
+%
+% Teaching story (each step is forced by the failure of the one before):
+%   L08 taught an agent to DESCRIBE its world. A robot must ACT: a rescue
+%   robot with one gripper must bring a first-aid kit and water to an
+%   injured person.
+%   -> L03 search could do it, but its states are black boxes, so every new
+%      domain needs new hand-written problem code (Part 1)
+%   -> the state evolves: atomic (L03) -> factored (L06) -> structured
+%      (L07-L08); planning describes a state as a set of facts (Part 2)
+%   -> an action is one schema with a precondition, an add list and a
+%      delete list (STRIPS, 1971, built for the Shakey robot), written in
+%      PDDL (1998) (Part 3)
+%   -> 10 ground actions, 3 applicable in s0: which 7, in which order? -> L09b.
+% Every number on a slide is checked by ../verify_l09.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 11.1.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\usepackage{array}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Automated Planning I]{Automated Planning I}
+\subtitle{Describing Facts and Actions}
+
+% ---------------------------------------------------------------------
+% Local helpers (same names and colours as L07 and L08).
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\At}{\p{At}}
+\newcommand{\Hold}{\p{Holding}}
+\newcommand{\HE}{\p{HandEmpty}}
+\newcommand{\Pick}{\p{Pick}}
+\newcommand{\Drop}{\p{Drop}}
+\newcommand{\Move}{\p{Move}}
+\newcommand{\cR}{\mathrm{R}}
+\newcommand{\Kit}{\mathrm{Kit}}
+\newcommand{\Wat}{\mathrm{Water}}
+\newcommand{\Base}{\mathrm{Base}}
+\newcommand{\Room}{\mathrm{Room}}
+\newcommand{\PRE}{\textsc{Pre}}
+\newcommand{\ADD}{\textsc{Add}}
+\newcommand{\DEL}{\textsc{Del}}
+
+% Flowchart styles (same visual grammar as L05 to L08).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  farr/.style={->,>=Stealth,thick,primary!80},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% Colour means what the block colours mean: indigo concept, green true or
+% added, amber uncertain, red false or deleted.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  chipb/.style={chip,draw=secondary!70,fill=secondary!10},
+  flabi/.style={font=\scriptsize\bfseries,text=primary!65},
+}
+
+% ---- The rescue world, drawn the same way on every slide ----------------
+% Two rooms: Base (left, where the robot starts) and Room (right, where the
+% injured person waits). The robot is an indigo chip near the top of its
+% room; an object is a white chip near the bottom. An object in the gripper
+% is written inside the robot's chip.
+\tikzset{
+  wrm/.style={draw=secondary!55,fill=secondary!5,thick,rounded corners=6pt,
+    minimum width=2.75cm,minimum height=2.55cm},
+  wrl/.style={font=\scriptsize\bfseries,text=secondary!80!black},
+  wbot/.style={chipb,font=\footnotesize\bfseries,minimum height=0.52cm},
+  wobj/.style={chip,font=\footnotesize\bfseries,minimum height=0.50cm,
+    inner sep=2.5pt},
+  wghost/.style={wobj,draw=success!60!black,dashed,text=success!45!black},
+}
+\newcommand{\cbase}{%
+  \node[wrm] (BASE) at (0,0) {};
+  \node[wrm] (ROOM) at (4.3,0) {};
+  \node[wrl,anchor=north west] at (-1.30,1.20) {Base};
+  \node[wrl,anchor=north west] at (3.00,1.20) {Room};
+  \node[font=\normalsize,text=danger!75!black] at (5.30,0.95) {\faUserInjured};
+  \draw[primary!30,thick,dash pattern=on 3pt off 2pt,<->,>=Stealth]
+    (BASE.east) -- node[above,font=\scriptsize,text=primary!45] {door} (ROOM.west);}
+% \cbot{x,y}{label}: the robot.  \cobj{node}{x,y}{label}: an object.
+\newcommand{\cbot}[2]{\node[wbot] (BOT) at (#1) {\faRobot\,#2};}
+\newcommand{\cobj}[3]{\node[wobj] (#1) at (#2) {#3};}
+\newcommand{\iKit}{{\color{danger!75!black}\faMedkit}\,Kit}
+\newcommand{\iWat}{{\color{secondary}\faTint}\,Water}
+\newcommand{\KitI}{{\color{danger!75!black}\faMedkit}}
+% \cworld[scale]{body}
+\newcommand{\cworld}[2][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \cbase
+  #2
+\end{tikzpicture}}
+% \cworldat{x,y}{scale}{body}: the same world inside another tikzpicture.
+\newcommand{\cworldat}[3]{%
+  \begin{scope}[shift={(#1)},scale=#2,every node/.append style={transform shape}]
+    \begin{scope}[shift={(-2.15,0)}]\cbase #3\end{scope}
+  \end{scope}}
+% Standard positions: robot (x,0.42); objects (x-0.62,-0.62), (x+0.62,-0.62).
+% The initial state s0, used on several slides.
+\newcommand{\sinit}{%
+  \cbot{0,0.42}{R}%
+  \cobj{KIT}{-0.68,-0.62}{\iKit}\cobj{WAT}{0.60,-0.62}{\iWat}}
+
+% ---- The state console (same notation as the L07a and L08 KB console) ---
+\definecolor{kbtellc}{RGB}{86,156,214}
+\definecolor{kbinfc}{RGB}{80,220,150}
+\definecolor{kbdelc}{RGB}{241,76,76}
+\newcommand{\sadd}{{\color{kbinfc}\bfseries ADD}}
+\newcommand{\sdel}{{\color{kbdelc}\bfseries DEL}}
+\newcommand{\shas}{{\color{kbtellc}\bfseries FACT}}
+\newcommand{\snote}[1]{{\color{termcom}// #1}}
+\newtcolorbox{stconsole}[1][State]{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.5pt, arc=6pt, outer arc=6pt,
+  left=6pt, right=6pt, top=3.5pt, bottom=3.5pt,
+  title={\termdots\hfill{\scriptsize #1}},
+  colbacktitle=termbar, coltitle=termfg, toptitle=2.5pt, bottomtitle=2.5pt,
+  lefttitle=8pt, titlerule=0pt,
+  fontupper=\ttfamily\scriptsize\color{termfg},
+  before skip=1pt, after skip=3pt}
+
+% ---- Algorithm slides: flowchart + pseudocode, highlighted step by step --
+% hlon=<n>: a flowchart node lights up (amber) on overlay n.
+% \pl{n}{indent}{text}: a pseudocode line, lit on overlay n. The off state is
+% a white box of the same size, so nothing moves between overlays.
+\tikzset{
+  hlon/.style={alt={<#1>{fill=warning!45,draw=warning!80!black,line width=1.3pt}{}}},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=secondary!6,inner sep=1pt},
+  fend/.style={fbase,rounded rectangle,fill=danger!12},
+}
+\newcounter{plno}
+\newcommand{\pl}[3]{\stepcounter{plno}%
+  \alt<#1>{\colorbox{warning!45}}{\colorbox{white}}{\makebox[\dimexpr\linewidth-2\fboxsep][l]{%
+  \strut\makebox[1.1em][r]{\tiny\color{primary!45}\arabic{plno}}\hspace*{0.5em}\hspace*{#2em}#3}}\par\nointerlineskip}
+\newcommand{\pln}[2]{\stepcounter{plno}%
+  \colorbox{white}{\makebox[\dimexpr\linewidth-2\fboxsep][l]{%
+  \strut\makebox[1.1em][r]{\tiny\color{primary!45}\arabic{plno}}\hspace*{0.5em}\hspace*{#1em}#2}}\par\nointerlineskip}
+\newcommand{\kw}[1]{\textbf{\color{secondary!85!black}#1}}
+\newtcolorbox{pseudobox}[1]{enhanced, colback=white, colframe=primary!45,
+  boxrule=0.5pt, arc=4pt, outer arc=4pt, left=3pt, right=3pt, top=2pt, bottom=3pt,
+  title={\scriptsize\bfseries #1}, colbacktitle=primary!10, coltitle=primary,
+  toptitle=1.5pt, bottomtitle=1.5pt, fontupper=\scriptsize,
+  before upper={\setcounter{plno}{0}\setlength{\fboxsep}{1.1pt}},
+  before skip=1pt, after skip=3pt}
+% \exline{text}: the rescue-world example under the pseudocode (fixed height).
+\newcommand{\exline}[1]{%
+  \begin{exampleblock}{In the rescue world}
+  \begin{minipage}[t][0.82cm]{\linewidth}\small\raggedright #1\end{minipage}
+  \end{exampleblock}}
+% \algflow{init}{test1}{fail}{pop}{test2}{return}{expand}{push}
+% The six-box search loop, the same shape for forward and backward search.
+% Overlays 1..6 light init, test1, pop, test2, expand, push.
+\newcommand{\algflow}[8]{%
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.9cm,hlon=1] (i) at (0,3.05) {#1};
+  \node[fdec,hlon=2] (d1) at (0,1.95) {#2};
+  \node[fend] (f) at (2.75,1.95) {#3};
+  \node[fproc,minimum width=2.9cm,hlon=3] (p) at (0,0.85) {#4};
+  \node[fdec,hlon=4] (d2) at (0,-0.25) {#5};
+  \node[fret] (r) at (2.75,-0.25) {#6};
+  \node[fproc,minimum width=3.3cm,hlon=5] (e) at (0,-1.40) {#7};
+  \node[fproc,minimum width=2.9cm,hlon=6] (u) at (0,-2.45) {#8};
+  \draw[farr] (i) -- (d1);
+  \draw[farr] (d1) -- node[above,font=\scriptsize] {yes} (f);
+  \draw[farr] (d1) -- node[right,font=\scriptsize] {no} (p);
+  \draw[farr] (p) -- (d2);
+  \draw[farr] (d2) -- node[above,font=\scriptsize] {yes} (r);
+  \draw[farr] (d2) -- node[right,font=\scriptsize] {no} (e);
+  \draw[farr] (e) -- (u);
+  \draw[farr] (u.west) -- ++(-0.45,0) |- node[pos=0.25,left,font=\scriptsize,
+    text=primary!60] {loop} (d1.west);
+\end{tikzpicture}}
+
+% Compact state chip for search trees: what is at Base | what is in Room.
+% A held object is drawn in a box next to the robot.
+\newcommand{\KitS}{{\color{danger!75!black}\faMedkit}}
+\newcommand{\WatS}{{\color{secondary}\faTint}}
+\newcommand{\RobS}{{\color{primary}\faRobot}}
+\newcommand{\held}[1]{\fcolorbox{secondary!70}{secondary!12}{\RobS#1}}
+\tikzset{
+  mst/.style={draw=primary!50,fill=white,rounded corners=2pt,font=\footnotesize,
+    rectangle split,rectangle split horizontal,rectangle split parts=2,
+    rectangle split part fill={secondary!6,success!8},inner sep=2pt,
+    minimum height=0.46cm,text height=1.4ex},
+  sid/.style={font=\scriptsize\bfseries,text=primary!60},
+  seen/.style={chipd,font=\scriptsize,inner sep=1.5pt},
+  ted/.style={->,>=Stealth,primary!55},
+  tlab/.style={font=\scriptsize,text=secondary!85!black,fill=white,inner sep=0.5pt},
+}
+\newcommand{\snew}{{\color{kbinfc}\bfseries NEW}}
+\newcommand{\sseen}{{\color{termfg!55!black}\bfseries SEEN}}
+\newcommand{\sfr}{{\color{kbtellc}\bfseries FRONTIER}}
+\tikzset{cur/.style={alt=<#1>{draw=warning!85!black,line width=1.8pt}{}}}
+% \bst: a large state box for slides that show only a few states.
+\newcommand{\Pers}{{\color{danger!60}\faUserInjured}}
+\tikzset{bst/.style={draw=secondary!60,fill=white,thick,rounded corners=4pt,font=\large,
+    rectangle split,rectangle split horizontal,rectangle split parts=2,
+    rectangle split part fill={secondary!6,success!8},inner sep=4pt,
+    minimum height=0.95cm}}
+\newcommand{\bpart}[1]{\makebox[1.45cm]{#1}}
+\newcommand{\spop}{{\color{kbaskc}\bfseries POP}}
+\definecolor{kbaskc}{RGB}{255,189,46}
+
+
+% ---------------------------------------------------------------------
+% Lecture mind map: a centre and four branches. Opening map = the questions
+% the lecture answers; closing map = the same branches with the answers.
+\tikzset{
+  mmc/.style={ellipse,fill=primary,text=white,font=\normalsize\bfseries,
+    align=center,inner sep=3pt,minimum width=3.2cm,minimum height=1.35cm},
+  mmh/.style={rounded corners=4pt,text=white,font=\small\bfseries,
+    inner sep=4pt,minimum width=4.6cm,align=center},
+  mml/.style={draw=#1!55,fill=#1!7,rounded corners=4pt,font=\footnotesize,
+    align=left,text width=4.45cm,inner sep=4pt},
+  mmw/.style={line width=2.6pt,#1!45},
+  mmx/.style={chip,font=\scriptsize},
+}
+% \mapbranch{x,y}{colour}{name}{header}{leaf text}
+\newcommand{\mapbranch}[5]{%
+  \node[mmh,fill=#2] (#3) at (#1) {#4};
+  \node[mml=#2,anchor=north,yshift=-1pt] (#3l) at (#3.south) {#5};}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 09a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~11.1}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.35cm}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+  \draw[secondary!45,line width=2pt] (0,3.90) -- (0,1.30);
+  \draw[secondary!25,line width=2pt,dashed] (0,1.30) -- (0,0);
+  \foreach \y/\n/\t/\b in {
+    3.90/1/{From search to planning}/{Why a search agent needs new code for every problem.},
+    2.60/2/{Describing the world with facts}/{The language, states and goals, and what the language leaves out.},
+    1.30/3/{Actions as schemas}/{Precondition, add and delete lists, the frame problem, PDDL.}}{
+    \node[badge] at (0,\y) {\n};
+    \node[ttl] at (0.50,\y) {\t};
+    \node[bdy] at (0.50,{\y-0.46}) {\b};}
+  \node[badge,fill=primary!30] at (0,0) {\faArrowRight};
+  \node[ttl,text=primary!55] at (0.50,0) {Next lecture, 09b: finding the plan};
+  \node[bdy,text=primary!50] at (0.50,-0.46) {Forward search, backward search, and a heuristic from the schemas.};
+\end{tikzpicture}
+
+\note{%
+In Lecture 08 our agent learned to describe its world with objects and
+relations, and to prove new facts. But it still does nothing. Today the agent
+is a robot, and it must act. Planning takes two lectures. This first one is
+about the language. Part 1 asks why the search agents of Lecture 03 are not
+enough. Part 2 shows how planning describes a state: its language, and what
+that language leaves out. Part 3 describes actions, with one rule for
+many objects, and shows why a rule lists only what changes. At the end of
+today, the robot can describe its world and its actions. In the next
+lecture, 09b, it uses that description to find the plan.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Explain} what planning adds to search.
+\item \textbf{Write} a state and a goal as sets of facts.
+\item \textbf{Write} an action schema in STRIPS and PDDL.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Apply} an action to a state.
+\item \textbf{Count} the ground actions of a schema.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a small robot task.
+\begin{cardlist}
+\item \textbf{Write} its start state and its goal.
+\item \textbf{List} the actions applicable in the start state.
+\item \textbf{Apply} one of them, and write the new state.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is what you will be able to do at the end of today. You will explain
+what planning adds to search. You will write a state and a goal as sets of
+facts, and an action as a schema, in two notations, STRIPS and PDDL. Then you
+will apply an action to a state, and count how many concrete actions one
+schema stands for. The test, on the right, is a small robot task like the one
+we describe today.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: Four Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.30) {Planning I\\the language};
+  \mapbranch{-4.55,2.35}{secondary}{b1}{1. From search to planning}%
+    {Why is search alone not enough?\\What does planning change?}
+  \mapbranch{4.55,2.35}{success}{b2}{2. Describing the world}%
+    {How do we write a state?\\What exactly is a goal?}
+  \mapbranch{-4.55,-0.55}{warning}{b3}{3. Actions as schemas}%
+    {How does an action change a state?\\Why list only what changes?}
+  \mapbranch{4.55,-0.55}{danger}{b4}{4. Writing it in PDDL}%
+    {How can \emph{any} planner\\read our task?}
+  \draw[mmw=secondary] (c.north west) to[out=150,in=0] (b1.east);
+  \draw[mmw=success] (c.north east) to[out=30,in=180] (b2.west);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b3.east);
+  \draw[mmw=danger] (c.south east) to[out=-30,in=180] (b4.west);
+  \node[mmx] at (0,-2.75) {running example: the rescue robot};
+\end{tikzpicture}
+
+\note{%
+Before we start, here is the map of today. In the middle: the language of
+planning. Around it, four questions. Why is search alone not enough? How do
+we write a state and a goal? How does an action change a state, and why
+does it list only what changes? And how can any planner read our task? Keep
+these four questions in mind. At the end of the lecture, we come back to
+this map and answer each one.%
+}
+
+\end{frame}
+
+
+%=====================================================================
+\section{From Search to Planning}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{From Describing to Acting}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\cworld[1.00]{%
+  \sinit
+  \node[wghost] at (3.62,-0.62) {Kit};
+  \node[wghost] at (4.90,-0.62) {Water};
+  \draw[->,>=Stealth,very thick,dashed,success!60!black]
+    (0,-1.55) -- node[below,font=\scriptsize\bfseries,text=success!45!black]
+    {goal: Kit and Water in Room} (4.3,-1.55);
+}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Lecture 08: the agent describes}
+\small
+\begin{cardlist}
+\item It writes facts and proves new ones.
+\item It never \textbf{acts}.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Today: a rescue robot acts}
+\small
+\begin{cardlist}
+\item A person is injured in Room.
+\item Bring the first-aid kit and the water.
+\item The gripper holds \textbf{one} object.
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{The planning question}
+\small Which actions, and in which order?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is our running example for the whole lecture. A building is damaged
+after a fire. A person is injured in the room on the right, called Room. A
+rescue robot waits at the entrance on the left, called Base. Next to it are a
+first-aid kit and a bottle of water. The green arrow shows the goal: both the
+kit and the water must end up in Room. The robot can move through the door,
+pick up an object, and drop it. And there is one important limit: its gripper
+holds one object at a time. The question is which actions to take, and in
+which order. A sequence of actions that reaches the goal is called a plan, and
+finding one is called planning.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What a Search Agent Sees}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape},
+  bb/.style={draw=primary!70,fill=primary!85,text=white,rounded corners=3pt,
+    font=\scriptsize\bfseries,minimum width=0.95cm,minimum height=0.62cm}]
+  \node[flabi,anchor=west] at (-0.6,2.75) {Lecture 03 search: atomic states};
+  \node[bb] (s0) at (0,1.2) {$s_{0}$};
+  \node[bb] (s1) at (2.0,2.0) {$s_{17}$};
+  \node[bb] (s2) at (2.0,1.2) {$s_{42}$};
+  \node[bb] (s3) at (2.0,0.4) {$s_{8}$};
+  \node[bb] (s4) at (4.0,1.2) {$s_{93}$};
+  \foreach \t in {s1,s2,s3} \draw[farr] (s0) -- (\t);
+  \draw[farr] (s2) -- (s4);
+  \node[font=\scriptsize,text=primary!60,align=center] at (4.0,0.45)
+    {goal test:\\problem code};
+  \node[flabi,anchor=west] at (-0.6,-0.55) {the code the programmer must write};
+  \node[chipr,minimum width=1.9cm] at (0.45,-1.15) {$\textsc{Actions}(s)$};
+  \node[chipr,minimum width=1.9cm] at (2.85,-1.15) {$\textsc{Result}(s,a)$};
+  \node[chipr,minimum width=1.9cm] at (0.45,-1.85) {$\textsc{Goal}(s)$};
+  \node[chipr,minimum width=1.9cm] at (2.85,-1.85) {$h(s)$, for A$^{*}$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}{Atomic state: no readable parts}
+\small
+\begin{cardlist}
+\item Search cannot look inside $s_{42}$.
+\item It calls functions written for this problem.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{block}{What planning changes}
+\small
+\begin{cardlist}
+\item The search algorithm is already reusable.
+\item Planning: \textbf{actions as data}, not code per domain.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+We could solve this problem with the search algorithms of Lecture 03. Breadth
+first search or A star would find the answer. But look at what the search
+algorithm sees. Each state is a dark box with a name, s zero, s seventeen.
+The algorithm cannot look inside. To move from box to box it calls four
+functions, in red at the bottom: which actions are possible, what happens
+after an action, is this the goal, and, for A star, the heuristic. Breadth
+first search needs no heuristic. The search algorithm itself is already
+reusable: the same breadth first search code solves any problem. What is
+not reusable is the problem code. A programmer writes the actions and the
+result function by hand, as code, for this one domain. Planning changes
+this. We describe the actions as data, in a language, and one general solver
+reads that description. A new domain needs a new description, not new code.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Ways to Describe a State}
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  stage/.style={draw=primary!40,fill=primary!3,rounded corners=5pt,
+    minimum width=3.55cm,minimum height=2.55cm},
+  hd/.style={font=\small\bfseries,text=primary},
+  sub/.style={font=\scriptsize,text=primary!60}]
+  % atomic
+  \node[stage] (A) at (0,0) {};
+  \node[hd] at (0,1.0) {Atomic};
+  \node[sub] at (0,0.62) {Lecture 03, Lecture 05};
+  \node[draw=primary!70,fill=primary!85,text=white,rounded corners=3pt,
+    font=\small\bfseries,minimum width=1.2cm,minimum height=0.75cm] at (0,-0.25) {$s_{42}$};
+  \node[font=\scriptsize,text=danger!80!black] at (0,-0.98) {no parts};
+  % factored
+  \node[stage] (F) at (4.4,0) {};
+  \node[hd] at (4.4,1.0) {Factored};
+  \node[sub] at (4.4,0.62) {Lecture 06};
+  \node[chip,font=\scriptsize] at (4.4,0.17) {$\p{LocKit} = \Base$};
+  \node[chip,font=\scriptsize] at (4.4,-0.30) {$\p{LocRobot} = \Base$};
+  \node[font=\scriptsize,text=warning!60!black] at (4.4,-0.98) {variables with values};
+  % structured
+  \node[stage,draw=success!60!black,fill=success!5] (S) at (8.8,0) {};
+  \node[hd] at (8.8,1.0) {Structured};
+  \node[sub] at (8.8,0.62) {Lecture 07, Lecture 08};
+  \node[chipg,font=\scriptsize] at (8.8,0.17) {$\At(\Kit,\Base)$};
+  \node[chipg,font=\scriptsize] at (8.8,-0.30) {$\At(\cR,\Base)$};
+  \node[font=\scriptsize,text=success!45!black] at (8.8,-0.98) {objects and relations};
+  \draw[farr,line width=1.4pt] (A) -- (F);
+  \draw[farr,line width=1.4pt] (F) -- (S);
+  \node[font=\scriptsize,text=primary!55,align=center] at (2.2,-1.75)
+    {the algorithm can\\read a value};
+  \node[font=\scriptsize,text=primary!55,align=center] at (6.6,-1.75)
+    {the algorithm can read\\which objects a fact is about};
+\end{tikzpicture}
+
+\vspace{0.18cm}
+\begin{exampleblock}{Planning uses the third description}
+\small
+\begin{cardlist}
+\item A state is a set of facts about objects.
+\item The solver reads every fact: no hand-written code.
+\end{cardlist}
+\end{exampleblock}
+
+\note{%
+This course has already described a state in three ways, and each one lets
+the algorithm read more parts of the state. In Lectures 03 and 05 a state was atomic: one box with
+a name and no parts. In Lecture 06, constraint satisfaction, a state was
+factored: a set of variables, each with a value. The algorithm could read a
+value, and that gave us the heuristics of CSP. In Lectures 07 and 08 we
+reached structured descriptions: objects and the relations between them. At
+Kit, Base says that the kit is at the base. Planning takes this third
+description. The state is a set of facts, and because the solver can read
+every fact, it can compute the actions, the result and the goal test by
+itself. The programmer no longer writes the problem code for each domain.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{How Planning Evolved}
+\vspace{0.20cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  dot/.style={circle,fill=secondary,minimum size=0.30cm,inner sep=0pt},
+  yr/.style={font=\small\bfseries,text=secondary},
+  ev/.style={font=\scriptsize\bfseries,text=primary,align=center},
+  ds/.style={font=\scriptsize,text=primary!70,align=center,text width=2.15cm}]
+  \draw[secondary!45,line width=2.2pt] (-0.4,0) -- (12.3,0);
+  \foreach \x/\y/\e/\d in {
+    0.0/1959/{GPS}/{Newell, Shaw, Simon: reduce the difference between state and goal},
+    3.0/1971/{STRIPS}/{Fikes \& Nilsson, SRI: plans for Shakey, a robot that moves boxes between rooms},
+    6.0/1998/{PDDL}/{McDermott et al.: one language for the first planning competition},
+    9.0/1999/{Remote Agent}/{NASA Deep Space~1: a spacecraft plans its own activities},
+    11.9/{Today}/{Robots}/{rescue and warehouse robots, task planning for robot arms}}{
+    \node[dot] at (\x,0) {};
+    \node[yr] at (\x,0.45) {\y};
+    \node[ev] at (\x,-0.45) {\e};
+    \node[ds,anchor=north] at (\x,-0.72) {\d};}
+  \node[font=\Large,text=secondary!80] at (3.0,1.15) {\faRobot};
+  \node[font=\Large,text=secondary!80] at (11.9,1.15) {\faRobot};
+\end{tikzpicture}
+
+\vspace{0.30cm}
+\begin{block}{Planning started in robotics}
+\small
+\begin{cardlist}
+\item STRIPS: each Shakey action = what it needs + what it changes.
+\item Part 3 today is exactly this idea.
+\end{cardlist}
+\end{block}
+
+\note{%
+Planning started in robotics. In 1959 Newell, Shaw and Simon built the
+General Problem Solver. It compared the state with the goal and chose an
+action that reduced the difference. In 1971 Fikes and Nilsson, at the
+Stanford Research Institute, built STRIPS to plan for Shakey, a mobile robot
+that moved boxes between rooms. Our rescue robot is very close to Shakey.
+STRIPS described each action by three lists: what it needs, what it makes
+true, and what it makes false. We study exactly this today. In 1998 McDermott
+and colleagues defined PDDL, a common language, so that planners could compete
+on the same problems. In 1999 NASA flew Remote Agent on the Deep Space One
+spacecraft, which planned its own activities in space. Today the same ideas
+plan the tasks of rescue robots, warehouse robots and robot arms.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Classical Planning}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.30,every node/.style={transform shape}]
+  \node[chipb,minimum width=1.35cm,minimum height=0.8cm] (i) at (-1.65,1.6) {initial\\state};
+  \node[chipb,minimum width=1.35cm,minimum height=0.8cm] (a) at (0,1.6) {action\\schemas};
+  \node[chipg,minimum width=1.35cm,minimum height=0.8cm] (g) at (1.65,1.6) {goal};
+  \node[fproc,minimum width=2.6cm,minimum height=0.7cm] (pl) at (0,0.2)
+    {\textbf{planner}\\(one general solver)};
+  \foreach \n in {i,a,g} \draw[farr] (\n.south) -- (pl.north -| \n.south);
+  \node[fret,minimum width=3.6cm] (pn) at (0,-1.15)
+    {plan: $a_1, a_2, \ldots, a_n$};
+  \draw[farr] (pl) -- (pn);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{Definition: Plan}
+\small A sequence of actions that leads from the initial state to a state
+where the goal holds.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Classical: the simplest world (Lecture 02)}
+\small
+\begin{cardlist}
+\item Fully observable, deterministic, static, discrete, one agent.
+\item Every grasp and move does exactly what its schema says.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the definition. A planning problem has three inputs: the initial
+state, the action schemas, and the goal. A general solver, the planner, takes
+them and returns a plan: a sequence of actions that leads from the initial
+state to a state where the goal holds. In this lecture we study classical
+planning, the simplest case. Recall the environment types of Lecture 02. The
+robot sees the whole state, every action has exactly one result, nothing
+changes while the robot thinks, and there is one agent. A real grasp can
+slip, so these are strong assumptions. At the end of Lecture 09b we will ask
+what happens when one of them breaks.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Describing the World with Facts}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Planning Language: Its Building Blocks}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape},
+  grp/.style={draw=primary!35,fill=primary!3,rounded corners=4pt,
+    minimum width=2.25cm,minimum height=1.45cm},
+  gh/.style={font=\scriptsize\bfseries,text=primary!75},
+  sym/.style={font=\scriptsize}]
+  % three kinds of symbols
+  \node[grp] (C) at (-2.45,2.35) {};
+  \node[gh] at (-2.45,2.88) {constants};
+  \node[sym,align=center] at (-2.45,2.22) {R \ \ Kit \ \ Water\\Base \ \ Room};
+  \node[grp] (P) at (0,2.35) {};
+  \node[gh] at (0,2.88) {predicates};
+  \node[sym,align=center] at (0,2.22) {$\At$\,/2 \ \ $\Hold$\,/1\\$\HE$\,/0};
+  \node[grp] (V) at (2.45,2.35) {};
+  \node[gh] at (2.45,2.88) {variables};
+  \node[sym,align=center] at (2.45,2.22) {$o$ \ \ $l$\\$\mathit{from}$ \ \ $\mathit{to}$};
+  % the atom
+  \node[font=\large] (atom) at (0,0.45)
+    {$\underbrace{\At}_{\text{predicate}}\,(\underbrace{\Kit,\ \Base}_{\text{2 arguments}})$};
+  \node[flabi,fill=white,inner sep=1pt] at (0,1.10) {an atom: a predicate applied to its arguments};
+  \draw[farr,primary!35] (C.south) -- (-1.30,1.28);
+  \draw[farr,primary!35] (P.south) -- (0,1.28);
+  \draw[farr,primary!35] (V.south) -- (1.30,1.28);
+  % two uses
+  \node[chipg,font=\scriptsize,minimum width=2.9cm,align=center] (G) at (-1.85,-1.10)
+    {\textbf{ground atom}: constants only\\$\At(\Kit,\Base)$};
+  \node[chipb,font=\scriptsize,minimum width=2.9cm,align=center] (N) at (1.85,-1.10)
+    {\textbf{atom with variables}\\$\At(o,l)$};
+  \node[font=\scriptsize\bfseries,text=success!45!black,align=center,anchor=north] at (-1.85,-1.58) {used in\\states and goals};
+  \node[font=\scriptsize\bfseries,text=secondary!80!black,align=center,anchor=north] at (1.85,-1.58) {used only in\\action schemas};
+  \draw[farr] (-0.7,-0.20) -- (G.north);
+  \draw[farr] (0.7,-0.20) -- (N.north);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Definition: Arity}
+\small
+\begin{cardlist}
+\item The number of arguments of a predicate.
+\item $\At$: 2, \ $\Hold$: 1, \ $\HE$: 0.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Why two kinds of atom?}
+\small
+\begin{cardlist}
+\item State: about \textbf{this} kit $\rightarrow$ constants.
+\item Action rule: for \textbf{any} object $\rightarrow$ variables.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we write a state, let us look at the language itself. It is built from
+three kinds of symbols. Constants name the objects: the robot R, the kit, the
+water, and the two places. Predicates name the relations. The number after
+the slash is the arity, the number of arguments: At takes two, Holding takes
+one, and HandEmpty takes none. Variables, like o and l, stand for any object.
+Put a predicate together with its arguments and you get an atom. At of Kit
+and Base is an atom: the predicate At, and two arguments. Now there are two
+kinds of atoms. A ground atom has constants only. It talks about this kit, in
+this place, so it is what a state and a goal are made of. An atom with
+variables, like At of o and l, talks about any object in any place. It is
+used only inside action rules, because one rule must work for every object.
+This is the same language as first-order logic in Lecture 08, with one big
+difference that we will see in a moment: it is much smaller.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A State as a Set of Facts}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\cworld[1.08]{\sinit
+  \node[flabi] at (2.15,-1.55) {the rescue world at the start \ldots};}
+
+\vspace{0.06cm}
+\begin{stconsole}[\ldots\ written as the state $s_0$]
+\shas\ At(R, Base) \qquad\ \shas\ At(Kit, Base)\\
+\shas\ HandEmpty \qquad\ \ \shas\ At(Water, Base)\\
+\snote{4 facts: this is the whole state}
+\end{stconsole}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Definition: Fluent}
+\small
+\begin{cardlist}
+\item A fact that can change over time.
+\item A \textbf{ground atom}, e.g.\ $\At(\Kit,\Base)$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Why a set?}
+\small
+\begin{cardlist}
+\item No order, no repeats.
+\item Same facts = same state.
+\item So search can spot a state it has seen.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now we can write a state. Planning writes a state as a set of ground atoms.
+The drawing and the console show the same four facts: the robot, the kit and the
+water are at the base, and the gripper is empty. Four facts, and that is the
+whole state. A fact that can change over time is called a fluent. Why a set,
+and not a list? A set has no order and no repeated elements. So two states are
+equal exactly when they contain the same facts. This matters for search: in
+Lecture 03, graph search kept a list of visited states, and it must be able
+to tell that a new state is one it has already seen. With sets, that test is
+simple.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Assumptions About a State}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape},
+  fc/.style={chipg,minimum width=2.15cm},
+  gc/.style={chipr,minimum width=2.15cm}]
+  \node[flabi] at (-1.20,2.60) {4 listed: true};
+  \node[fc] at (-1.20,2.05) {$\At(\cR,\Base)$};
+  \node[fc] at (-1.20,1.50) {$\At(\Kit,\Base)$};
+  \node[fc] at (-1.20,0.95) {$\At(\Wat,\Base)$};
+  \node[fc] at (-1.20,0.40) {$\HE$};
+  \node[flabi] at (1.30,2.60) {5 not listed: false};
+  \foreach \y/\t in {2.05/{$\At(\cR,\Room)$},1.50/{$\At(\Kit,\Room)$},
+      0.95/{$\At(\Wat,\Room)$},0.40/{$\Hold(\Kit)$},-0.15/{$\Hold(\Wat)$}}
+    \node[gc,dashed,opacity=0.75] at (1.30,\y) {\t};
+  \draw[primary!20] (0.05,2.75) -- (0.05,-0.35);
+  \node[font=\scriptsize,text=primary!60,align=center] at (0,-0.62) {9 possible facts:\\the planner writes only the 4 true ones};
+  \node[wobj] (q1) at (-0.80,-1.30) {\iKit};
+  \node[wobj] (q2) at (0.80,-1.30) {\iWat};
+  \node[font=\scriptsize\bfseries,text=primary] at (0,-1.30) {$\neq$};
+  \node[flabi] at (0,-1.78) {two names, two objects};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Closed world: not listed means false}
+\small
+\begin{cardlist}
+\item \textbf{Why:} else $s_0$ also lists 5 false facts.
+\item A hospital wing: thousands.
+\item Lecture 08's KB said \textbf{unknown} instead.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Unique names: two names, two objects}
+\small
+\begin{cardlist}
+\item \textbf{Why:} if $\Kit = \Wat$,
+\item one drop could satisfy both goal facts.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Two assumptions keep a state short. The first is the closed-world assumption:
+a fact that is not listed is false. On the left, the four green facts are
+listed, so they are true. Holding Kit is not listed, so it is false. Why do we
+need this? Our language has nine possible facts. Four are true. Without the
+assumption, the state must also say that the other five are false. In a
+hospital wing with fifty objects, that is thousands of negative facts in
+every state. Compare with Lecture 08: there, a sentence not in the knowledge
+base was unknown, not false. A planner may say false only because the robot
+sees the whole world. The second is the unique-names assumption: two
+different names are two different objects. Why? Without it, the kit and the
+water might be one object, and a single drop could satisfy both goal facts.
+The planner would return a plan that is too short.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What the Planning Language Leaves Out, and Why}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.14,every node/.style={transform shape},
+  nb/.style={font=\LARGE\bfseries},
+  nl/.style={font=\scriptsize,text=primary!75,align=center}]
+  % with function symbols: no end
+  \node[flabi,text=danger!75!black] at (0,3.45) {first-order logic, with a function $\p{Next}$};
+  \node[chipr,font=\scriptsize] (r1) at (-1.55,2.95) {$\At(\cR,\Base)$};
+  \node[chipr,font=\scriptsize] (r2) at (1.55,2.95) {$\At(\cR,\p{Next}(\Base))$};
+  \node[chipr,font=\scriptsize] (r3) at (-0.55,2.30) {$\At(\cR,\p{Next}(\p{Next}(\Base)))$};
+  \node[font=\small\bfseries,text=danger!75!black,anchor=west] at (1.75,2.30) {\ldots\ no end};
+  \draw[primary!20] (-3.0,1.80) -- (3.0,1.80);
+  % without: three numbers
+  \node[flabi,text=success!45!black] at (0,1.30) {planning language: constants only};
+  \node[nb,text=secondary] (n1) at (-2.25,0.55) {9};
+  \node[nb,text=warning!65!black] (n2) at (0,0.55) {512};
+  \node[nb,text=success!50!black] (n3) at (2.25,0.55) {16};
+  \node[nl] at (-2.25,-0.10) {possible facts\\$6 + 2 + 1$};
+  \node[nl] at (0,-0.10) {sets of facts\\$2^{9}$};
+  \node[nl] at (2.25,-0.10) {states the robot\\can reach};
+  \draw[farr] (n1) -- (n2);
+  \draw[farr] (n2) -- (n3);
+  \node[chipg,font=\scriptsize,text width=5.6cm,align=center] at (0,-1.05)
+    {a finite set of states: search always ends, and graph search can
+    remember every state it has seen};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{Left out: function symbols}
+\small
+\begin{cardlist}
+\item $\p{Next}(\Base)$, $\p{Next}(\p{Next}(\Base))$, \ldots
+\item \textbf{Why:} facts without end.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{block}{Left out: variables and $\neg$ in a state}
+\small
+\begin{cardlist}
+\item \textbf{Why:} a fact is a lookup.
+\item An action check is $\PRE \subseteq s$.
+\item No inference needed.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Why is this language so much smaller than the logic of Lecture 08? Because
+each restriction makes the search easier. First, there are no function symbols. In
+first-order logic we could write Next of Base, then Next of Next of Base, and
+so on. Each one is a new object, and each gives new facts, without end. A
+search over such states might never stop. Without functions, our language has
+exactly nine possible facts: six At facts, for three things in two places,
+two Holding facts, and HandEmpty. So there are at most two to the power nine,
+five hundred and twelve, sets of facts. Most of them are nonsense, like the
+kit in two places at once. Only sixteen states can actually be reached: the
+robot in one of two places, times eight ways to place the two objects. We
+checked this with a breadth-first program. The point is that the number is
+finite, so search always ends. Second, a state has no variables and no
+negation. So a fact is checked by simply looking it up, and an action is
+applicable when its precondition is a subset of the state. The planner never
+needs the slow inference of Lecture 08.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Goal as a Partial State}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi] at (-0.6,3.30) {goal $G$: two facts only};
+  \node[chipg] (g1) at (-2.0,2.80) {$\At(\Kit,\Room)$};
+  \node[chipg] (g2) at (0.8,2.80) {$\At(\Wat,\Room)$};
+  \node[flabi] at (-0.6,2.30) {two different states, both contain $G$};
+  \cworldat{-0.6,1.05}{0.80}{%
+    \cbot{4.3,0.42}{R}\cobj{K}{3.62,-0.62}{\iKit}\cobj{W}{4.90,-0.62}{\iWat}}
+  \cworldat{-0.6,-1.20}{0.80}{%
+    \cbot{0,0.42}{R}\cobj{K}{3.62,-0.62}{\iKit}\cobj{W}{4.90,-0.62}{\iWat}}
+  \node[font=\scriptsize,text=primary!70,anchor=west,align=left] at (2.35,1.05) {robot\\in Room};
+  \node[font=\scriptsize,text=primary!70,anchor=west,align=left] at (2.35,-1.20) {robot\\at Base};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{Definition: Goal}
+\small
+\begin{cardlist}
+\item A set of facts.
+\item $s$ \textbf{satisfies} it when $G \subseteq s$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Why partial?}
+\small
+\begin{cardlist}
+\item We do not care where the robot ends.
+\item A full goal state forces a needless choice.
+\item It could make the plan longer.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The goal is also a set of facts, but a short one. Our goal has two facts: the
+kit is in Room, and the water is in Room. A state satisfies the goal when it
+contains every goal fact. So the goal is a partial state. It describes only
+what we care about. Below are two different states, and both satisfy the
+goal. The kit and the water are in Room. The robot stays with the injured
+person in one state, and goes back to the base in the other. Why not give one
+full goal state? Because we do not care where the robot ends. If we forced it
+back to the base, the plan would need one more move for nothing. This also
+matters for the search. In Lecture 03 the goal was usually one state. Here the goal is a
+whole family of states, and that will help us when we search backward from
+the goal in Lecture 09b.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Actions as Schemas}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Action Schema}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape},
+  row/.style={anchor=west,font=\small,inner sep=2pt},
+  tag/.style={font=\scriptsize\bfseries,anchor=east}]
+  \node[row,font=\normalsize\bfseries,text=secondary] (nm) at (0,1.65)
+    {$\Pick(o, l)$};
+  \node[tag,text=secondary] at (-0.15,1.65) {name};
+  \draw[decorate,decoration={brace,amplitude=4pt},secondary!70]
+    (0.80,1.95) -- (1.55,1.95) node[midway,above=4pt,font=\scriptsize\bfseries,
+    text=secondary] {parameters: variables};
+  \node[row] at (0,1.05) {$\PRE{:}\ \At(o,l),\ \At(\cR,l),$};
+  \node[row] at (0.62,0.62) {$\HE$};
+  \node[tag,text=primary!70] at (-0.15,1.05) {needs};
+  \node[row,text=success!45!black] at (0,0.10) {$\ADD{:}\ \Hold(o)$};
+  \node[tag,text=success!45!black] at (-0.15,0.10) {makes true};
+  \node[row,text=danger!80!black] at (0,-0.45) {$\DEL{:}\ \At(o,l),\ \HE$};
+  \node[tag,text=danger!80!black] at (-0.15,-0.45) {makes false};
+  \draw[primary!30,rounded corners=4pt] (-1.75,-0.85) rectangle (4.05,2.60);
+  \node[font=\scriptsize,text=primary!60] at (1.15,-1.20)
+    {every other fact stays as it was};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Precondition}
+\small
+\begin{cardlist}
+\item Facts that must hold \textbf{before}.
+\item Grasp only in the same place,
+\item with an empty gripper.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Effect}
+\small
+\begin{cardlist}
+\item \textbf{Add list}: becomes true.
+\item \textbf{Delete list}: becomes false.
+\item Nothing else changes (next slide: why).
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now the actions. STRIPS describes every action by a schema, and here is the
+schema for grasping. It has a name, Pick, and two parameters: an object o and
+a place l. These are variables, so one schema covers every object in every
+place. Then come three lists. The precondition is what must be true before:
+the object is at l, the robot is at l, and the gripper is empty. The add list
+is what becomes true: the robot holds the object. The delete list is what
+becomes false: the object is no longer on the floor at l, and the gripper is
+no longer empty. That last delete is the one-gripper limit, written as a fact.
+And the line at the bottom is just as important. Every fact that is not in
+the two lists stays as it was. Grasping the kit does not move the water.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why Only Two Lists: The Frame Problem}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.04,every node/.style={transform shape},
+  cell/.style={minimum width=0.40cm,minimum height=0.25cm,inner sep=0pt,
+    rounded corners=1pt},
+  fadd/.style={cell,fill=success!65},
+  fdel/.style={cell,fill=danger!65},
+  fsame/.style={cell,fill=primary!10}]
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (0.00,0.08) {$\At(\cR,\mathrm{B})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (0.46,0.08) {$\At(\cR,\mathrm{Rm})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (0.92,0.08) {$\At(\mathrm{K},\mathrm{B})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (1.38,0.08) {$\At(\mathrm{K},\mathrm{Rm})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (1.84,0.08) {$\At(\mathrm{W},\mathrm{B})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (2.30,0.08) {$\At(\mathrm{W},\mathrm{Rm})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (2.76,0.08) {$\Hold(\mathrm{K})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (3.22,0.08) {$\Hold(\mathrm{W})$};
+  \node[font=\scriptsize,rotate=60,anchor=west,text=primary!80] at (3.68,0.08) {$\HE$};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-0.150) {$\Move(\mathrm{B},\mathrm{Rm})$};
+  \node[fdel] at (0.00,-0.150) {};
+  \node[fadd] at (0.46,-0.150) {};
+  \node[fsame] at (0.92,-0.150) {};
+  \node[fsame] at (1.38,-0.150) {};
+  \node[fsame] at (1.84,-0.150) {};
+  \node[fsame] at (2.30,-0.150) {};
+  \node[fsame] at (2.76,-0.150) {};
+  \node[fsame] at (3.22,-0.150) {};
+  \node[fsame] at (3.68,-0.150) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-0.450) {$\Move(\mathrm{Rm},\mathrm{B})$};
+  \node[fadd] at (0.00,-0.450) {};
+  \node[fdel] at (0.46,-0.450) {};
+  \node[fsame] at (0.92,-0.450) {};
+  \node[fsame] at (1.38,-0.450) {};
+  \node[fsame] at (1.84,-0.450) {};
+  \node[fsame] at (2.30,-0.450) {};
+  \node[fsame] at (2.76,-0.450) {};
+  \node[fsame] at (3.22,-0.450) {};
+  \node[fsame] at (3.68,-0.450) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-0.750) {$\Pick(\mathrm{K},\mathrm{B})$};
+  \node[fsame] at (0.00,-0.750) {};
+  \node[fsame] at (0.46,-0.750) {};
+  \node[fdel] at (0.92,-0.750) {};
+  \node[fsame] at (1.38,-0.750) {};
+  \node[fsame] at (1.84,-0.750) {};
+  \node[fsame] at (2.30,-0.750) {};
+  \node[fadd] at (2.76,-0.750) {};
+  \node[fsame] at (3.22,-0.750) {};
+  \node[fdel] at (3.68,-0.750) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-1.050) {$\Pick(\mathrm{K},\mathrm{Rm})$};
+  \node[fsame] at (0.00,-1.050) {};
+  \node[fsame] at (0.46,-1.050) {};
+  \node[fsame] at (0.92,-1.050) {};
+  \node[fdel] at (1.38,-1.050) {};
+  \node[fsame] at (1.84,-1.050) {};
+  \node[fsame] at (2.30,-1.050) {};
+  \node[fadd] at (2.76,-1.050) {};
+  \node[fsame] at (3.22,-1.050) {};
+  \node[fdel] at (3.68,-1.050) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-1.350) {$\Pick(\mathrm{W},\mathrm{B})$};
+  \node[fsame] at (0.00,-1.350) {};
+  \node[fsame] at (0.46,-1.350) {};
+  \node[fsame] at (0.92,-1.350) {};
+  \node[fsame] at (1.38,-1.350) {};
+  \node[fdel] at (1.84,-1.350) {};
+  \node[fsame] at (2.30,-1.350) {};
+  \node[fsame] at (2.76,-1.350) {};
+  \node[fadd] at (3.22,-1.350) {};
+  \node[fdel] at (3.68,-1.350) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-1.650) {$\Pick(\mathrm{W},\mathrm{Rm})$};
+  \node[fsame] at (0.00,-1.650) {};
+  \node[fsame] at (0.46,-1.650) {};
+  \node[fsame] at (0.92,-1.650) {};
+  \node[fsame] at (1.38,-1.650) {};
+  \node[fsame] at (1.84,-1.650) {};
+  \node[fdel] at (2.30,-1.650) {};
+  \node[fsame] at (2.76,-1.650) {};
+  \node[fadd] at (3.22,-1.650) {};
+  \node[fdel] at (3.68,-1.650) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-1.950) {$\Drop(\mathrm{K},\mathrm{B})$};
+  \node[fsame] at (0.00,-1.950) {};
+  \node[fsame] at (0.46,-1.950) {};
+  \node[fadd] at (0.92,-1.950) {};
+  \node[fsame] at (1.38,-1.950) {};
+  \node[fsame] at (1.84,-1.950) {};
+  \node[fsame] at (2.30,-1.950) {};
+  \node[fdel] at (2.76,-1.950) {};
+  \node[fsame] at (3.22,-1.950) {};
+  \node[fadd] at (3.68,-1.950) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-2.250) {$\Drop(\mathrm{K},\mathrm{Rm})$};
+  \node[fsame] at (0.00,-2.250) {};
+  \node[fsame] at (0.46,-2.250) {};
+  \node[fsame] at (0.92,-2.250) {};
+  \node[fadd] at (1.38,-2.250) {};
+  \node[fsame] at (1.84,-2.250) {};
+  \node[fsame] at (2.30,-2.250) {};
+  \node[fdel] at (2.76,-2.250) {};
+  \node[fsame] at (3.22,-2.250) {};
+  \node[fadd] at (3.68,-2.250) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-2.550) {$\Drop(\mathrm{W},\mathrm{B})$};
+  \node[fsame] at (0.00,-2.550) {};
+  \node[fsame] at (0.46,-2.550) {};
+  \node[fsame] at (0.92,-2.550) {};
+  \node[fsame] at (1.38,-2.550) {};
+  \node[fadd] at (1.84,-2.550) {};
+  \node[fsame] at (2.30,-2.550) {};
+  \node[fsame] at (2.76,-2.550) {};
+  \node[fdel] at (3.22,-2.550) {};
+  \node[fadd] at (3.68,-2.550) {};
+  \node[font=\scriptsize,anchor=east,text=primary!80] at (-0.30,-2.850) {$\Drop(\mathrm{W},\mathrm{Rm})$};
+  \node[fsame] at (0.00,-2.850) {};
+  \node[fsame] at (0.46,-2.850) {};
+  \node[fsame] at (0.92,-2.850) {};
+  \node[fsame] at (1.38,-2.850) {};
+  \node[fsame] at (1.84,-2.850) {};
+  \node[fadd] at (2.30,-2.850) {};
+  \node[fsame] at (2.76,-2.850) {};
+  \node[fdel] at (3.22,-2.850) {};
+  \node[fadd] at (3.68,-2.850) {};
+
+  \node[fadd] at (-0.60,-3.40) {};
+  \node[font=\scriptsize,text=primary!80,anchor=west] at (-0.38,-3.40) {makes true: 14};
+  \node[fdel] at (1.90,-3.40) {};
+  \node[font=\scriptsize,text=primary!80,anchor=west] at (2.12,-3.40) {makes false: 14};
+  \node[fsame] at (-0.60,-3.80) {};
+  \node[font=\scriptsize,text=primary!80,anchor=west] at (-0.38,-3.80) {unchanged: 62};
+  \node[font=\scriptsize,text=primary!65,anchor=west] at (-0.75,-4.20) {K: Kit \ W: Water \ B: Base \ Rm: Room};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{Logic must also state what stays}
+\small
+\begin{cardlist}
+\item A Lecture 08 rule for $\Pick$ says what becomes true.
+\item It must \textbf{also} say: the water does not move.
+\item One sentence per grey cell.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{The STRIPS answer}
+\small
+\begin{cardlist}
+\item Write only the coloured cells.
+\item A fact not in \ADD\ or \DEL\ \textbf{stays}.
+\item STRIPS keeps the 62 grey facts automatically.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Why does a schema list only what changes? Here is the reason. The grid has
+one row for each of the ten ground actions, and one column for each of the
+nine possible facts. A green cell is a fact the action makes true, a red cell
+a fact it makes false. Everything else is grey: the action does not touch it.
+Twenty eight cells change. Sixty two stay the same. Now imagine describing
+the actions in the logic of Lecture 08. A logic rule must also say what stays
+the same. If a sentence about Pick only says that the robot now holds the
+kit, a logical agent cannot conclude that the water is still at the base.
+You must write that too, one sentence for every grey cell. This is the famous
+frame problem, named by McCarthy and Hayes in 1969. STRIPS solves it with one
+rule, the STRIPS assumption: every fact that is not in the add list or the
+delete list stays as it was. You write only the coloured cells, and STRIPS keeps the
+sixty two grey ones automatically. In a world with thousands of facts, this
+is the difference between a short schema and an impossible one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Schemas for the Rescue Robot}
+\vspace{0.06cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  box/.style={draw=primary!40,fill=primary!3,rounded corners=5pt,
+    minimum width=3.95cm,minimum height=3.45cm},
+  hd/.style={font=\small\bfseries,text=secondary},
+  ln/.style={font=\scriptsize,anchor=north west,align=left},
+  gl/.style={chip,font=\scriptsize,inner sep=2.5pt,minimum height=0.46cm},
+  gb/.style={chipb,font=\scriptsize,inner sep=2.5pt,minimum height=0.46cm},
+  ga/.style={->,>=Stealth,thick,secondary!70},
+  gt/.style={font=\scriptsize,text=primary!55}]
+  \foreach \x/\h/\pr/\ad/\de in {
+    0.0/{$\Move(\mathit{from},\mathit{to})$}/{$\At(\cR,\mathit{from}),$\\\hspace{2.2em}$\mathit{from} \neq \mathit{to}$}/{$\At(\cR,\mathit{to})$}/{$\At(\cR,\mathit{from})$},
+    4.3/{$\Pick(o,l)$}/{$\At(o,l),\ \At(\cR,l),$\\\hspace{2.2em}$\HE$}/{$\Hold(o)$}/{$\At(o,l),\ \HE$},
+    8.6/{$\Drop(o,l)$}/{$\Hold(o),\ \At(\cR,l)$}/{$\At(o,l),\ \HE$}/{$\Hold(o)$}}{
+    \node[box] at (\x,0.30) {};
+    \node[hd] at (\x,0.56) {\h};
+    \node[ln] at ({\x-1.85},0.22) {\PRE: \pr};
+    \node[ln,text=success!45!black] at ({\x-1.85},-0.55) {\ADD: \ad};
+    \node[ln,text=danger!80!black] at ({\x-1.85},-0.95) {\DEL: \de};}
+  % before -> after glyphs
+  \node[gl] (m1) at (-0.85,1.40) {\faRobot\ \textit{from}};
+  \node[gl] (m2) at (0.85,1.40) {\faRobot\ \textit{to}};
+  \draw[ga] (m1) -- (m2);
+  \node[gl] (p1) at (3.45,1.40) {\faRobot\ \ \KitI};
+  \node[gb] (p2) at (5.15,1.40) {\faRobot\,\KitI};
+  \draw[ga] (p1) -- (p2);
+  \node[gb] (d1) at (7.75,1.40) {\faRobot\,\KitI};
+  \node[gl] (d2) at (9.45,1.40) {\faRobot\ \ \KitI};
+  \draw[ga] (d1) -- (d2);
+\end{tikzpicture}
+
+\vspace{0.12cm}
+\begin{exampleblock}{Why does Pick delete $\HE$?}
+\small
+\begin{cardlist}
+\item It is the one-gripper limit, written as a fact.
+\item A second $\Pick$ finds its precondition false.
+\item Only a $\Drop$ adds $\HE$ back.
+\end{cardlist}
+\end{exampleblock}
+
+\note{%
+The whole rescue world needs only three schemas. The small pictures on top
+show what each one does. Move takes the robot from one place to another: it
+must be at from, and from and to must be two different places, and after the move it is at to and no longer at from. Pick
+we have just seen: the object goes from the floor into the gripper. Drop is
+the reverse of Pick. The robot must hold the object and stand at the place.
+After dropping, the object is at that place, the gripper is empty again, and
+the robot no longer holds the object. Now the why, in the green card. Why
+does Pick delete HandEmpty? Because that is how the one-gripper limit is
+written. There is no special code that says one object at a time. After one
+pick, HandEmpty is gone, so the precondition of the next pick is false. Only
+a drop adds HandEmpty back. Three schemas, nine short lines. With these nine lines a planner
+can solve this task with two objects, or a warehouse with two thousand,
+without a single new line of code.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Applying an Action}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \node[flabi] at (0,3.75) {before: $s_0$};
+  \cworldat{0,2.40}{0.88}{\sinit}
+  \draw[farr,line width=1.3pt] (0,0.92) -- (0,0.12)
+    node[midway,right,font=\scriptsize\bfseries,text=secondary]
+    {$\Pick(\Kit,\Base)$};
+  \begin{scope}[visible on=<4->]
+  \node[flabi] at (0,-0.10) {after: $s_1$};
+  \cworldat{0,-1.45}{0.88}{%
+    \cbot{0,0.42}{R \iKit}\cobj{WAT}{0.60,-0.62}{\iWat}}
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\uncover<2->{\begin{block}{Step 1: is $\Pick(\Kit,\Base)$ applicable?}
+\small $\At(\Kit,\Base)$, $\At(\cR,\Base)$ and $\HE$ are all in $s_0$: yes,
+$\PRE \subseteq s_0$.
+\end{block}}
+
+\vspace{0.02cm}
+\begin{stconsole}[$\textsc{Result}(s_0, a)$]
+\uncover<3->{\snote{step 2: delete}\\ \sdel\ At(Kit, Base) \quad \sdel\ HandEmpty}\\
+\uncover<4->{\snote{step 3: add}\\ \sadd\ Holding(Kit)}\\
+\uncover<4->{\snote{At(R,Base) At(Water,Base) kept}}
+\end{stconsole}
+
+\uncover<5->{\begin{block}{The result rule}
+\small $\textsc{Result}(s,a) = (s - \DEL(a)) \cup \ADD(a)$
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Let us apply one action. In the start state, the robot tries to pick up the
+kit at the base. First, is it applicable? Its precondition needs the kit at
+the base, the robot at the base, and an empty gripper. All three facts are in
+the state, so yes. Now the result. We remove the delete list: the kit is no
+longer on the floor, and the gripper is no longer empty. We add the add list:
+the robot holds the kit. The other two facts are kept. The picture at the
+bottom shows the new state: the kit is now in the gripper. This gives the
+rule in the last card. The result is the state minus the delete list, plus
+the add list. This one line replaces the Result function that the programmer
+wrote by hand in Lecture 03.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{One Schema, Many Actions}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape}]
+  \node[chipb,font=\small] (sc) at (0,1.75) {$\Pick(o,l)$};
+  \node[flabi] at (0,2.30) {one schema};
+  \foreach \i/\y/\t in {
+    1/0.65/{$\Pick(\Kit,\Base)$},
+    2/0.05/{$\Pick(\Kit,\Room)$},
+    3/-0.55/{$\Pick(\Wat,\Base)$},
+    4/-1.15/{$\Pick(\Wat,\Room)$}}{
+    \node[chip,minimum width=2.6cm] (g\i) at (0.9,\y) {\t};
+    \draw[->,>=Stealth,secondary!60] (sc.south west) ++(0.25,0) |- (g\i.west);}
+  \node[flabi,anchor=west] at (-1.75,-1.70) {4 ground actions};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Grounding}
+\small
+\begin{cardlist}
+\item Replace every variable by a constant.
+\item $o$: 2 objects, $l$: 2 places $\rightarrow 2 \times 2 = 4$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{The whole rescue world}
+\small
+\begin{cardlist}
+\item $\Move$: 2 ($\mathit{from} \neq \mathit{to}$), $\Pick$: 4, $\Drop$: 4.
+\item \textbf{10 ground actions} from 3 schemas.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Why ground at all?}
+\small
+\begin{cardlist}
+\item Search needs concrete steps.
+\item $\Pick(o,l)$: cannot be checked.
+\item $\Pick(\Kit,\Base)$: can.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+A schema has variables, so it stands for many concrete actions. Replacing
+every variable by a constant is called grounding. For Pick, o can be the kit
+or the water, and l can be the base or the room. Two times two gives four
+ground actions, listed on the left. Do the same for Move: from can be either
+place, and to must be the other one, because the schema requires from and to
+to be different. So two ground actions. Drop is again
+four. Ten ground actions in total, all from three schemas. Why do we ground
+at all? Because the search needs concrete steps. A schema with variables
+cannot be checked against a state: is the precondition At of o and l true?
+For which o? Only a ground action, like pick the kit at the base, can be
+checked fact by fact. This is the same idea as Lecture 08a: one sentence with
+variables stands for many copies, and one schema stands for many actions.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Structure of a PDDL Description}
+\vspace{-0.12cm}
+\centering
+\begin{tikzpicture}[scale=0.97,every node/.style={transform shape},
+  pan/.style={rounded corners=6pt,thick},
+  kw/.style={chip,font=\scriptsize\ttfamily,anchor=west,minimum width=2.15cm,
+    inner sep=2.6pt},
+  mp/.style={font=\scriptsize,text=primary!70,anchor=west},
+  ph/.style={font=\small\bfseries,anchor=west}]
+  % domain file
+  \draw[pan,draw=secondary!60,fill=secondary!4] (-7.0,-2.55) rectangle (-0.25,2.15);
+  \node[ph,text=secondary!85!black] at (-6.85,1.80) {Domain file: written once};
+  \foreach \y/\k/\m in {1.25/{:requirements}/{features used},
+      0.80/{:types}/{kinds of object},
+      0.35/{:constants}/{objects in every task: R},
+      -0.10/{:predicates}/{relations and their arity}}{
+    \node[kw] at (-6.85,\y) {\k};
+    \node[mp] at (-4.55,\y) {\m};}
+  \node[kw,draw=secondary!70,fill=secondary!12] at (-6.85,-0.60) {:action pick};
+  \node[mp] at (-4.55,-0.60) {one block per schema};
+  \foreach \y/\k/\m in {-1.05/{:parameters}/{the variables},
+      -1.50/{:precondition}/{\PRE},
+      -1.95/{:effect}/{\ADD, and \DEL\ written as \texttt{not}}}{
+    \node[kw,minimum width=1.9cm] at (-6.40,\y) {\k};
+    \node[mp] at (-4.30,\y) {\m};}
+  \draw[secondary!50] (-6.62,-0.80) -- (-6.62,-1.95);
+  \foreach \y in {-1.05,-1.50,-1.95} \draw[secondary!50] (-6.62,\y) -- (-6.40,\y);
+  % problem file
+  \draw[pan,draw=success!60!black,fill=success!4] (0.25,-0.55) rectangle (7.0,2.15);
+  \node[ph,text=success!40!black] at (0.40,1.80) {Problem file: one per task};
+  \foreach \y/\k/\m in {1.25/{:domain}/{which domain it uses},
+      0.75/{:objects}/{the objects of this task},
+      0.25/{:init}/{$s_0$, under the closed world},
+      -0.25/{:goal}/{$G$, a partial state}}{
+    \node[kw] at (0.40,\y) {\k};
+    \node[mp] at (2.70,\y) {\m};}
+  % planner
+  \node[fproc,minimum width=3.0cm] (pl) at (3.62,-1.65) {\textbf{planner}};
+  \node[fret,anchor=west] (pn) at (5.35,-1.65) {plan};
+  \draw[farr] (3.62,-0.55) -- (pl);
+  \draw[farr] (-0.25,-1.65) -- (pl);
+  \draw[farr] (pl) -- (pn);
+\end{tikzpicture}
+
+\vspace{-0.05cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Why two files?}
+\small
+\begin{cardlist}
+\item Domain: the schemas, fixed for every mission.
+\item New mission = new objects, start, goal.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Why types?}
+\small
+\begin{cardlist}
+\item Untyped: 25 $\Pick$ actions, even $\Pick(\Base,\Room)$.
+\item Typed: 4.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+STRIPS was a notation on paper. PDDL, the Planning Domain Definition
+Language, is the same idea in a form a computer can read. Before we read the
+code, look at its structure. A PDDL description has two files. The domain
+file, in blue, is written once. It declares the features it uses, the types
+of objects, the constants shared by every task, such as the robot R, the
+predicates with their arity, and then one action block per schema. Each
+action block has three parts: the parameters, which are the variables, the
+precondition, and the effect, which holds both the add list and the delete
+list. The problem file, in green, changes with every task. It names its
+domain, lists this task's objects, gives the initial state under the closed
+world assumption, and gives the goal, a partial state. Why two files? Because
+the domain holds the types, predicates and schemas, and what the robot can
+do never changes.
+Tomorrow's mission is a new problem file with the same domain. Why types?
+Without them, the variable o in Pick could be any of the five constants, so
+grounding gives twenty five Pick actions, including nonsense such as picking
+up the base. With types, o is an item and l is a place: four actions.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{Writing It in PDDL}
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+{\scriptsize\bfseries\color{primary} Domain file: written once}
+\begin{shells}
+(define (domain rescue)
+ (:requirements :strips :typing)
+ (:types place thing - object
+         robot item - thing)
+ (:constants R - robot)
+ (:predicates (at ?x - thing ?l - place)
+   (holding ?o - item) (hand-empty))
+ (:action pick
+  :parameters (?o - item ?l - place)
+  :precondition (and (at ?o ?l)
+     (at R ?l) (hand-empty))
+  :effect (and (holding ?o)
+     (not (at ?o ?l))
+     (not (hand-empty)))))
+\end{shells}
+\end{column}
+\begin{column}{0.44\textwidth}
+{\scriptsize\bfseries\color{primary} Problem file: one per task}
+\begin{shells}
+(define (problem bring-aid)
+ (:domain rescue)
+ (:objects Kit Water - item
+           Base Room - place)
+ (:init (at R Base)
+   (at Kit Base)
+   (at Water Base) (hand-empty))
+ (:goal (and (at Kit Room)
+             (at Water Room))))
+\end{shells}
+
+\begin{exampleblock}{The STRIPS schema written in PDDL}
+\small
+\begin{cardlist}
+\item Delete list: written with \texttt{not}.
+\item Move and Drop: same pattern.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the code. On the left, the domain file. The second line says we use
+plain STRIPS with types. The types say that a place and a thing are objects,
+and that the robot and the items are things. The robot R is a constant of the
+domain, because every task has the same robot. Then the predicates, with a
+type for each argument. Then the Pick action: the parameters with their types,
+the precondition, and the effect. The add list is written plainly, and the
+delete list is written with not. On the right, the problem file for today's
+mission: the objects, the initial state, and the goal. This is a small
+version of Gripper, one of the classic benchmark domains of the planning
+competitions. You can give these two files to any modern planner, and it
+returns the seven-step plan. Before we see how a planner finds that plan,
+let us check that you can use the language yourself.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice: Describe and Apply}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\cworld[0.86]{\sinit
+  \node[flabi] at (2.15,-1.55) {the start state $s_0$};}
+
+\vspace{0.15cm}
+\begin{stconsole}[Schemas]
+Move(from,to)\ \ Pick(o,l)\\
+Drop(o,l)
+\end{stconsole}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{Four questions, three minutes}
+\small
+\begin{enumerate}\setlength{\itemsep}{3pt}
+\item Is $\At(\Wat,\Room)$ true in $s_0$? Why?
+\item After $\Pick(\Kit,\Base)$, is $\Pick(\Wat,\Base)$ applicable? Why?
+\item Write $\textsc{Result}(s_0, \Move(\Base,\Room))$.
+\item How many ground actions does $\Drop(o,l)$ give?
+\end{enumerate}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now it is your turn. Take three minutes, and work with your neighbour. The
+start state is on the left, and the three schemas are below it. Question one:
+is the water in Room at the start? Think about what the state does not say.
+Question two: the robot has just picked up the kit. Can it now pick up the
+water as well? Check the precondition. Question three: apply the move from
+Base to Room in the start state, and write the new state. Question four: how
+many concrete Drop actions are there in this world?%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice: Answers}
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. No: closed world}
+\small
+\begin{cardlist}
+\item $\At(\Wat,\Room)$ is not listed in $s_0$.
+\item A fact not listed is false.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{2. Not applicable}
+\small
+\begin{cardlist}
+\item Pick needs $\HE$.
+\item The first pick \textbf{deleted} it.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{3. Delete, then add}
+\small $\{\At(\cR,\Room),\ \At(\Kit,\Base),$\\
+$\phantom{\{}\At(\Wat,\Base),\ \HE\}$
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{4. Four}
+\small $o$: 2 objects, $l$: 2 places $\rightarrow 2 \times 2 = 4$.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Let us check. One: no. The fact is not in the list, and under the closed
+world assumption a fact that is not listed is false. Two: no. Pick needs an
+empty gripper, and the first pick deleted HandEmpty. This is how the
+one-gripper limit is enforced: not by special code, only by one delete.
+Three: remove the delete list, robot at Base, and add the add list, robot in
+Room. The other three facts stay. Four: the object can be the kit or the
+water, and the place can be Base or Room, so four ground Drop actions.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+%---------------------------------------------------------------------
+\begin{frame}{The Rescue Mission at a Glance}
+\vspace{-0.15cm}
+\centering
+\includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{l09a_rescue_mission_infographic}
+
+\vspace{0.02cm}
+{\scriptsize\color{primary!70} Same mission, other names: Supply\,$=$\,Base, Rescue\,$=$\,Room.
+$\mathit{Connected}(s,r)$ is an extra fact our slides leave out.}
+
+\note{%
+Here is the whole model of today on one page. On the left, the start state
+and the goal. On top, the world: the supply room, the rescue room, and the
+robot that carries one object at a time. In the middle, the three schemas,
+each with its precondition, its add list and its delete list. At the top
+right, the one rule of the lecture: the new state is the old state minus the
+delete list, plus the add list. Unmentioned facts persist. And at the bottom,
+the seven step plan that the next lecture will find. Notice two small
+differences with our slides. The rooms are called supply and rescue instead
+of base and room. And the infographic adds a fact, connected, which tells which
+rooms have a door between them. In our two-room world we left it out.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{From a Description to a Plan}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi] at (2.15,2.05) {start $s_0$};
+  \cworldat{2.15,0.75}{0.80}{\sinit}
+  \node[chipg,font=\scriptsize] at (2.15,-0.75) {goal: Kit and Water in Room};
+  \node[flabi] at (2.15,-1.35) {in $s_0$, 3 of the 10 ground actions apply:};
+  \node[chip,font=\scriptsize] at (0.55,-1.90) {$\Pick(\Kit,\Base)$};
+  \node[chip,font=\scriptsize] at (3.75,-1.90) {$\Pick(\Wat,\Base)$};
+  \node[chip,font=\scriptsize] at (2.15,-2.50) {$\Move(\Base,\Room)$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{What the robot can do now}
+\small
+\begin{cardlist}
+\item Describe any state and the goal.
+\item Check an action, and apply it.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{What it cannot do yet}
+\small
+\begin{cardlist}
+\item Choose: \emph{which} actions, in \emph{which} order?
+\item The shortest plan has 7 steps.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Next lecture, 09b}
+\small Search for the plan: forward, backward, with a heuristic.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us see where we are. The robot can now describe its world: the start
+state on the left, and the goal, the kit and the water in Room. It can also
+take any of the ten ground actions, check its precondition, and compute the
+new state. In the start state, three actions pass the test: pick the kit,
+pick the water, or move to Room. But a description is not a plan. Which of
+the three should it take first? And after that, which next? The shortest
+plan needs seven steps. Choosing them is a search problem, and the language
+we built today makes that search automatic. That is the next lecture: we
+search forward from the start, then backward from the goal, and we let the
+schemas give us a heuristic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+
+\vspace{0.12cm}
+\begin{block}{Three main ideas}
+\small
+\begin{cardlist}
+\item \textbf{Planning describes actions as data}, so one general solver
+      works for every domain.
+\item \textbf{A state is a set of facts}: what is not listed is false, and a
+      goal is a partial state.
+\item \textbf{An action is a schema}: precondition, add list, delete list.
+      $\textsc{Result}(s,a) = (s - \DEL) \cup \ADD$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 09b, finding the plan}
+\small Same rescue robot: we search for its 7-step plan.
+\end{exampleblock}
+
+\note{%
+Three things should stay with you. First, planning describes the actions as
+data, in a language, so one general solver can read any domain. No new code
+for a new problem. Second, a planning state is a set of facts. A fact that is
+not listed is false, and a goal is a partial state that many states can
+satisfy. Third, an action is a schema with a precondition, an add list and a
+delete list. The result is the state minus the delete list, plus the add
+list. Next time we keep the same rescue robot, and we search for its plan.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: What We Answered}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.30) {Planning I\\the language};
+  \mapbranch{-4.55,2.35}{secondary}{b1}{1. From search to planning}%
+    {\yes\ Search: states without parts\\\yes\ Actions as data: one solver}
+  \mapbranch{4.55,2.35}{success}{b2}{2. Describing the world}%
+    {\yes\ State: a set of facts\\\yes\ Goal: a partial state}
+  \mapbranch{-4.55,-0.55}{warning}{b3}{3. Actions as schemas}%
+    {\yes\ \PRE, \ADD, \DEL\\\yes\ Result: $(s-\DEL)\cup\ADD$}
+  \mapbranch{4.55,-0.55}{danger}{b4}{4. Writing it in PDDL}%
+    {\yes\ Domain file + problem file\\\yes\ 3 schemas, 10 ground actions}
+  \draw[mmw=secondary] (c.north west) to[out=150,in=0] (b1.east);
+  \draw[mmw=success] (c.north east) to[out=30,in=180] (b2.west);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b3.east);
+  \draw[mmw=danger] (c.south east) to[out=-30,in=180] (b4.west);
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {next, 09b: which actions, in which order?};
+\end{tikzpicture}
+
+\note{%
+We are back at the map, and now every question has an answer. Why not
+search alone? Because a search state has no readable parts, and planning
+describes the actions as data, so one solver reads any domain. How do we
+write a state? As a set of facts, and a goal is a partial state. How does an
+action change a state? Remove the delete list, add the add list, and every
+other fact stays. And how can any planner read the task? Through PDDL, a
+domain file and a problem file. One question is still open, at the bottom:
+which actions, and in which order? That is Lecture nine B.%
+}
+
+\end{frame}
+
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 09b} --- Automated Planning II: Finding the Plan.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~11.2--11.3\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

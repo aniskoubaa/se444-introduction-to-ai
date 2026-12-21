@@ -1,0 +1,2685 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 04a: Local Search -- Hill Climbing and Simulated Annealing
+%
+% Teaching story:
+%   L03 returned a path. Some problems want only the final state -> drop the
+%   path, keep one complete state -> the objective function replaces the goal
+%   test -> climb: 8-queens, 17 conflicts, the 56 neighbours, move to 12 ->
+%   it stops at 1 conflict, 86% of the time -> WHY it stops (a plateau in 99
+%   cases out of 100, not a local minimum) -> sideways moves, then restarts ->
+%   accept a worse state on purpose: temperature -> compare the single-state
+%   methods on one axis, evaluations, and be honest about the budget each one
+%   costs. The population methods are L04b: this deck ends on the limit that
+%   motivates them -- one state can only ever be in one place.
+%
+% One example carries the deck: 8-queens. TSP appears twice -- on the
+% neighbourhood slide and on its own formulation slide -- as the same four
+% definitions written out for a different problem.
+%
+% Background slides carry the vocabulary a student needs before the algorithms
+% (restored from the legacy PPTX, which stated them but stated some of them
+% wrongly): the L03 recap, the definition of local search, the
+% objective/cost/utility/fitness table, min vs max, TSP formulation, convex vs
+% non-convex, hill climbing vs greedy best-first, the landscape vocabulary
+% including the ridge, and the metallurgy analogy. These
+% slides introduce NO new measured numbers -- they reuse only numbers already
+% produced by tmp/queens_data.py or closed-form counts.
+%
+% EVERY NUMBER ON EVERY SLIDE COMES FROM tmp/queens_data.py. Do not edit a
+% count, a percentage or a board by hand -- change the script and re-run it:
+%     cd tmp && python3 queens_data.py > report.txt
+% The legacy PPTX had at least three wrong numbers ("1860 configurations",
+% "reduces n^n -> n!", and a local-optimum slide that misstates why hill
+% climbing stops). None of them survive here.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 4.1--4.2
+%
+% Lecture 04 is split in two. This is part a. Genetic algorithms are
+% SE444_L04b_genetic_algorithms.tex, which shares tmp/ and images/.
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Local Search I]{Local Search and Optimization}
+\subtitle{Hill Climbing and Simulated Annealing}
+
+% ---------------------------------------------------------------------
+% Chessboard machinery. \board{<body>} draws an 8x8 board; the body places
+% queens and numbers by cell. Cell (column c, row r) with c = 0..7 left to
+% right and r = 1..8 top to bottom sits at (c+0.5, 8-r+0.5), which is the
+% convention tmp/queens_data.py --tex emits.
+% ---------------------------------------------------------------------
+\tikzset{
+  cell/.style={font=\tiny,text=primary!65},
+  bestcell/.style={font=\tiny\bfseries,text=white,fill=success!85,
+                   rounded corners=1pt,inner sep=1.4pt,minimum size=0.34cm},
+  qq/.style={font=\large,text=primary},
+  qhot/.style={font=\large,text=danger},
+  boardlabel/.style={font=\tiny,text=primary!55},
+}
+
+\newcommand{\board}[2][0.52]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[white] (0,0) rectangle (8,8);
+  \foreach \c in {0,...,7}{\foreach \r in {0,...,7}{
+     \pgfmathtruncatemacro{\sh}{mod(\c+\r,2)}
+     \ifnum\sh=1\relax \fill[secondary!14] (\c,\r) rectangle ++(1,1);\fi}}
+  \draw[primary!30] (0,0) grid (8,8);
+  \draw[primary,thick] (0,0) rectangle (8,8);
+  #2
+\end{tikzpicture}%
+}
+
+% Place a queen: \qn{column 1..8}{row 1..8}. \qnhot marks a queen in conflict.
+\newcommand{\qn}[2]{\node[qq] at ({#1-0.5},{8.5-#2}) {\faChessQueen};}
+\newcommand{\qnhot}[2]{%
+  \fill[danger!22] ({#1-1},{8-#2}) rectangle ++(1,1);
+  \node[qhot] at ({#1-0.5},{8.5-#2}) {\faChessQueen};}
+
+% The board used throughout Part 2: state (5,6,7,4,5,6,7,6), 17 conflicts.
+\newcommand{\startboard}{\qn{1}{5}\qn{2}{6}\qn{3}{7}\qn{4}{4}%
+                         \qn{5}{5}\qn{6}{6}\qn{7}{7}\qn{8}{6}}
+
+% ---------------------------------------------------------------------
+% 4x4 board, for the animated traces. Same cell convention as \board.
+% The board BODIES are generated, never typed:
+%     cd tmp && python3 queens4_data.py --boards
+% The generated file must stay under tmp/ -- the Makefile globs
+% lectures/*/*.tex and would try to build a sibling .tex as its own deck.
+% ---------------------------------------------------------------------
+\newcommand{\boardiv}[2][1.15]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[white] (0,0) rectangle (4,4);
+  \foreach \c in {0,...,3}{\foreach \r in {0,...,3}{
+     \pgfmathtruncatemacro{\sh}{mod(\c+\r,2)}
+     \ifnum\sh=1\relax \fill[secondary!14] (\c,\r) rectangle ++(1,1);\fi}}
+  \draw[primary!30] (0,0) grid (4,4);
+  \draw[primary,thick] (0,0) rectangle (4,4);
+  #2
+\end{tikzpicture}%
+}
+\input{tmp/boards_4queens}
+
+% A "current -> proposed" pair for the annealing trace. The arrow is raised to
+% the middle of the boards: a tikzpicture sits on its baseline, so without this
+% the arrow drops to the bottom edge.
+\newcommand{\sapair}[2]{%
+\begin{tabular}{@{}c@{}c@{}c@{}}
+{\scriptsize current} & & {\scriptsize proposed} \\[0.04cm]
+\boardiv[0.62]{#1} & \raisebox{1.08cm}{\ \ $\rightarrow$\ \ } &
+\boardiv[0.62]{#2}
+\end{tabular}}
+
+% ---------------------------------------------------------------------
+% Plots. Every plotted value is a number already printed by
+% tmp/queens_data.py (section named at each plot) or a closed-form curve.
+% ---------------------------------------------------------------------
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18,
+  lsaxis/.style={font=\tiny,tick label style={font=\tiny},
+    label style={font=\tiny},axis lines=left,axis line style={primary!50},
+    tick style={primary!50},every axis plot/.append style={thick}}}
+
+% ---------------------------------------------------------------------
+% The state-space landscape. ONE curve, reused on every slide that shows
+% where a method goes, so students read each method as a different walk on
+% the same ground. Draw inside a tikzpicture; scale the picture, not the
+% curve. Points ON the curve (use these for dots):
+%   shoulder (2.0,1.78)-(3.3,1.80)   global max (4.6,3.60)
+%   valley (6.4,0.85)   local max (8.4,2.62)   plateau (10.7,1.92)-(12.2,1.92)
+% ---------------------------------------------------------------------
+\newcommand{\lscurve}[1][secondary]{%
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(0,1.00)(1.0,1.45)(2.0,1.78)};
+  \draw[#1,very thick] (2.0,1.78) -- (3.3,1.80);
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(3.3,1.80)(4.0,2.80)(4.6,3.60)(5.4,2.60)(6.4,0.85)};
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(6.4,0.85)(7.4,1.70)(8.4,2.62)(9.2,1.90)(9.9,1.25)};
+  \draw[#1,very thick] plot[smooth,tension=0.7]
+        coordinates{(9.9,1.25)(10.3,1.75)(10.7,1.92)};
+  \draw[#1,very thick] (10.7,1.92) -- (12.2,1.92);}
+\tikzset{
+  lsdot/.style={circle,fill=#1,inner sep=1.5pt},
+  lsdot/.default=danger,
+  lsnote/.style={font=\tiny,text=#1,align=center,inner sep=1pt},
+  lsnote/.default=primary,
+  lsmove/.style={->,>=Stealth,thick,#1},
+  lsmove/.default=danger,
+}
+
+% A row of neighbour tiles for the variants slide. \tile{value}{style}
+\tikzset{
+  tile/.style={draw=primary!45,minimum size=0.40cm,inner sep=0pt,
+               font=\tiny,text=primary},
+  tileseen/.style={tile,fill=secondary!14},
+  tilebest/.style={tile,fill=success!70,text=white,font=\tiny\bfseries},
+  tileunseen/.style={tile,fill=primary!6,text=primary!30},
+  tileup/.style={tile,draw=secondary,very thick,fill=secondary!14},
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 04a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~4.1--4.2}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\vspace{-0.15cm}
+{\small Each part fixes a failure of the previous part.\par}
+\vspace{0.10cm}
+
+\hspace{0.30cm}
+\begin{tikzpicture}[
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.62cm,inner sep=0pt},
+  ttl/.style={font=\small\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\scriptsize,text=primary!80,anchor=north west,
+              align=left,text width=10.6cm},
+  gap/.style={font=\scriptsize\itshape,text=danger!85,anchor=west}]
+
+  \def\rowa{3.00}\def\rowb{1.50}\def\rowc{0.00}
+
+  % the spine
+  \draw[secondary!45,line width=1.8pt] (0,\rowa) -- (0,\rowc);
+
+  % --- 1
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.46,\rowa) {Optimization instead of path finding};
+  \node[bdy] at (0.46,{\rowa-0.20})
+    {Hold \textbf{one complete state}, score it with an \textbf{objective
+     function}, move within a \textbf{neighbourhood}. No frontier, no path.};
+  \node[gap] at (0.60,{\rowa-1.06})
+    {$\rightarrow$ the simplest use of the score $h$:};
+
+  % --- 2
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.46,\rowb) {Hill climbing};
+  \node[bdy] at (0.46,{\rowb-0.20})
+    {Always move to the best neighbour. It solves 8-queens \textbf{14 times in
+     100}, and the reason it fails is not the one usually given.};
+  \node[gap] at (0.60,{\rowb-1.06})
+    {$\rightarrow$ it stops on a plateau and at a local optimum:};
+
+  % --- 3
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.46,\rowc) {Simulated annealing};
+  \node[bdy] at (0.46,{\rowc-0.20})
+    {Accept a \textbf{worse} state, with a probability that falls over time.
+     One parameter --- the temperature --- controls the whole method.};
+\end{tikzpicture}
+
+\vspace{0.30cm}
+{\centering\small Every method here holds \textbf{one} state.
+\textbf{Lecture 04b} holds many states at once.\par}
+
+\note{%
+Lecture three returned a path. Every algorithm stored the sequence of actions
+from the start state to the goal. Today we look at problems where the path is
+not the answer. Part one replaces the goal test with an objective function and
+replaces the frontier with a single current state. Part two is hill climbing,
+the simplest local search method. We will measure how often it works on the
+eight queens problem, and we will find that the usual explanation for why it
+fails is wrong. Part three adds one parameter, called temperature, that lets
+the search accept a worse state on purpose. Notice what all three have in
+common: each of them holds exactly one state at a time. That single assumption
+is the one lecture four b removes, when it replaces the current state with a
+whole population.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.06cm}
+\small
+\begin{enumerate}
+\item \textbf{Formulate} a problem for local search: state representation,
+objective function, and neighbourhood.
+\item \textbf{Trace} hill climbing by hand and say which neighbour it takes.
+\item \textbf{Distinguish} a local optimum from a plateau, and name the
+technique that addresses each.
+\item \textbf{Compute} the simulated-annealing acceptance probability
+$e^{-\Delta E / T}$ and explain the effect of the cooling schedule.
+\item \textbf{Compare} single-state methods on a fair axis --- objective
+function evaluations --- and justify a choice.
+\end{enumerate}
+
+\vspace{0.02cm}
+\begin{block}{Evidence of learning}
+\small Given a board and its neighbour values, you can state the next move,
+whether the search stops there, and what to change so that it does not.
+\end{block}
+
+\note{%
+These are the five outcomes for this lecture. Outcome one is the one that
+appears most often in examinations. You are given a problem in words and you
+must produce three things: how a state is written down, what number measures
+its quality, and which states count as neighbours. Outcome three is the one
+students most often lose marks on. A local optimum and a plateau look the same
+when the search stops, but they are different situations and they need
+different fixes. Outcome five asks for a judgement, not a ranking to memorise.
+There is no best local search method. There is a best method for a stated
+problem and a stated budget.%
+}
+
+\end{frame}
+
+\section{Optimization Instead of Path Finding}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Recap: What Lecture 03 Returned}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Uninformed search}
+\small BFS, uniform-cost, DFS, iterative deepening. The order of expansion
+comes from the shape of the tree alone. Nothing estimates how far the goal is.
+\end{block}
+
+\begin{block}{Informed search}
+\small Greedy best-first and A$^*$. A heuristic $h(n)$ estimates the remaining
+cost from $n$ to a goal and orders the frontier by it.
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{What all of them share}
+\small
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item A \textbf{goal test} returning true or false.
+\item A \textbf{frontier} of nodes not yet expanded.
+\item A \textbf{parent pointer} on every node generated.
+\item An answer that is a \textbf{sequence of actions}.
+\end{itemize}
+\end{exampleblock}
+
+\begin{alertblock}{Memory cost of all of them}
+\small Memory grows with the number of states generated. On a large space the
+machine runs out of memory long before the algorithm runs out of states.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\centering\small A \textbf{path problem}: the question is \textit{how do I get
+there}, and the answer is the route.\par}
+
+\note{%
+Before we change anything, recall what lecture three gave us. We studied two
+families. The uninformed algorithms, breadth-first search, uniform-cost search,
+depth-first search and iterative deepening, decide what to expand next using
+only the structure of the problem. Nothing in them estimates how far away the
+goal is. The informed algorithms, greedy best-first search and A star, add a
+heuristic function h of n, an estimate of the cost from a node to a goal, and
+they use it to order the frontier. Different as they are, all of them share
+four things. A goal test that returns true or false. A frontier of nodes not
+yet expanded. A parent pointer on every node generated, so that the path can be
+rebuilt at the end. And an answer which is a sequence of actions. They also
+share one cost: memory grows with the number of states generated. All of them
+answer the question, how do I get there, and the answer is the route.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Path Solutions and State Solutions}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\includegraphics[width=\linewidth]{path_vs_state_v2}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{alertblock}{Unnecessary path storage}
+A$^*$ keeps a frontier, a reached set, and a parent pointer for every node it
+sees. On the right, these structures rebuild a path that is not part of the
+required answer.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\scriptsize\centering Left: the route itself is the answer. Right: only the final
+timetable counts, and every draft is thrown away.\par}
+
+\note{%
+Consider two problems side by side. In the first, you drive from Riyadh to
+Makkah. The answer is the route itself. A destination without the roads that
+reach it is of no use to the driver. In the second, the registrar builds the
+examination timetable. The answer is the timetable. Partial timetables
+considered during the search are not part of the required answer. Every
+algorithm in lecture three
+stored the path, because in lecture three the path was the answer. For the
+timetable, the frontier, the reached set, and the parent pointers exist only
+to reconstruct something that will be thrown away. That is the observation
+this lecture starts from.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why Local Search?}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{Traditional search \textnormal{\scriptsize(BFS, DFS, UCS, A$^*$)}}
+\scriptsize
+Finds an \textbf{optimal path} from a start state to a goal state.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\item The answer is a \textbf{sequence of actions}; the path itself is the
+point.
+\item Explores a large part of the space, and stores much of what it explores.
+\item Becomes \textbf{inefficient or impossible} in large or infinite state
+spaces --- especially when the path is irrelevant.
+\end{itemize}
+\end{alertblock}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Local search \textnormal{\scriptsize(hill climbing, annealing, GA)}}
+\scriptsize
+Finds a \textbf{good state}, not the path to it.
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\item The answer is a state that is optimal or near-optimal; how it was
+reached is discarded.
+\item Explores only the \textbf{neighbourhood} of the state it is holding.
+\item Ideal for \textbf{combinatorial problems} such as $n$-queens, where the
+final configuration \textit{is} the goal.
+\end{itemize}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+{\centering\scriptsize\textbf{Three differences that follow}\par}
+\vspace{0.06cm}
+\centering
+\begin{tikzpicture}[
+  card/.style={draw=secondary!55,fill=secondary!10,rounded corners=2pt,
+               align=left,text width=3.35cm,inner sep=4pt,font=\tiny,
+               text=primary}]
+  \node[card] (a) at (0,0)
+    {\textbf{Goal state unknown}\\[1pt]
+     The search is driven by the \textbf{value} of a state, not by a
+     predefined target.};
+  \node[card,right=0.30cm of a] (b)
+    {\textbf{Path not important}\\[1pt]
+     Only the state returned matters, never the route that produced it.};
+  \node[card,right=0.30cm of b] (c)
+    {\textbf{No search tree}\\[1pt]
+     Only the current state is stored, so memory does not grow with the
+     problem.};
+\end{tikzpicture}
+
+\note{%
+Let us state plainly why we are changing method. On the left, traditional
+search, the algorithms of lecture three. They find an optimal path from a start
+state to a goal state. The answer they return is a sequence of actions, and the
+path is the point of the exercise. To do that they explore a large part of the
+space and they store much of what they explore. In a large or infinite state
+space that becomes inefficient, and often impossible, and it is especially
+wasteful when the path is not part of the answer at all. On the right, local
+search. It looks for a good state, not for the path to it. The answer is a
+state that is optimal or near-optimal, and how the algorithm arrived there is
+thrown away. It explores only the neighbourhood of the state it currently
+holds. This suits combinatorial problems such as n-queens, where the final
+configuration is itself the goal. Three differences follow from that, and they
+are worth memorising. First, the goal state is unknown: the search is driven by
+the value of a state, not by comparison with a target we already have. Second,
+the path is not important. Third, there is no search tree at all, so memory
+does not grow as the problem grows.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Local Search Algorithm}
+
+\vspace{-0.10cm}
+\begin{block}{Definition}
+\scriptsize A \textbf{local search} algorithm holds \textbf{one complete
+state}, repeatedly replaces it by a \textbf{neighbouring} state that scores
+better on an \textbf{objective function}, and returns the last state it holds.
+It stores no path and no history.
+\end{block}
+
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.64,
+   st/.style={circle,draw=success!70!black,very thick,fill=success!25,
+              minimum size=0.54cm,inner sep=0pt,font=\tiny\bfseries},
+   cur/.style={circle,draw=danger,very thick,fill=danger!18,
+               minimum size=0.62cm,inner sep=0pt,font=\tiny\bfseries},
+   nb/.style={circle,draw=primary!45,fill=white,minimum size=0.50cm,
+              inner sep=0pt,font=\tiny,text=primary!70}]
+  \node[cur] (c) at (0,0) {17};
+  \foreach \a/\v in {60/18,120/14,180/16,240/15,300/13}
+     \node[nb] at (\a:1.55) {\v};
+  \node[st] (n) at (0:1.55) {12};
+  \foreach \a in {60,120,180,240,300}
+     \draw[primary!35] (c) -- (\a:1.55);
+  \draw[->,>=Stealth,success!70!black,very thick] (c) -- (n);
+  \node[font=\tiny,text=danger,above] at (0,0.36) {current state};
+  \node[font=\tiny,text=success!55!black,below] at (1.65,-0.32) {best move};
+  \node[font=\tiny,text=primary!55,align=center] at (0,-2.20)
+       {possible next states, scored by $h$;\\only the red one is stored ---
+        the rest are dropped};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.53\textwidth}
+\begin{exampleblock}{How it works}
+\scriptsize
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\item \textbf{Start} from a current solution --- a complete state.
+\item \textbf{Improve} by moving to a better \textit{neighbouring} state.
+\item \textbf{Forget} everything else: only the current state is kept.
+\item \textbf{Repeat} until no neighbouring state is better.
+\end{itemize}
+\end{exampleblock}
+
+\vspace{-0.05cm}
+\begin{alertblock}{Cost of storing one state}
+\scriptsize It is \textbf{not systematic}: it may revisit a state, and it may
+never explore the region where the optimal solution lies.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.04cm}
+{\centering\scriptsize It never \textbf{backtracks}: no earlier state is
+stored, so there is no state to go back to.\par}
+
+\note{%
+Here is the definition we will use for the rest of the lecture. A local search
+algorithm holds one complete state. It repeatedly replaces that state by a
+neighbouring state which scores better on an objective function. When it can no
+longer do that, it returns the state it is holding. It stores no path and no
+history. Read the procedure on the right. Start from a current solution, which
+is a complete state, not a partial one. Improve by moving to a better
+neighbouring state. Forget everything else, because only the current state is
+kept. Repeat until no neighbour is better. Now look at the picture, which shows
+one step. The red circle is the current state, with seventeen conflicts. Around
+it are its possible next states, each scored. The best of them has twelve, and
+the algorithm moves there. Every other circle in that picture is generated,
+scored, and thrown away. What do we gain? Memory is constant, one state,
+whatever the size of the space, so the method scales to spaces where systematic
+search is unusable, and it is anytime: stop it whenever you like and it still
+has an answer. What do we give up? Systematicity, because it can visit the same
+state twice and may never see the region where the optimum lies. And
+guarantees: it is neither complete nor optimal. Local search never backtracks,
+because no earlier state is stored. In other words: it is like depth-first
+search that only moves forward.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The 8-Queens Problem}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\vspace{0.05cm}
+\centering
+\board[0.66]{\startboard}
+\par\vspace{0.08cm}
+{\scriptsize One queen per column. Two on a shared\\ row or diagonal attack
+each other.}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{The task}
+Place 8 queens on an $8\times 8$ board so that no two attack each other.
+\end{block}
+
+\begin{exampleblock}{The answer is the board}
+Not the order in which the queens were placed. Two people who reach this board
+by different routes have produced the same answer.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This problem is used throughout the lecture. Place eight queens on an
+eight by eight chessboard so that no two queens attack each other. A queen
+attacks along its row, along its column, and along both diagonals. The board
+on the left is a legal arrangement of eight queens, but it is not a solution,
+because several pairs attack each other. Notice what the answer is. The answer
+is the final board. If two students reach this same board by placing the
+queens in a different order, they have produced the same answer. The order is
+not part of it. This is a problem where the path is not the answer.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{8-Queens: Defining the Search}
+
+\vspace{0.05cm}
+{\centering\small \textbf{Four definitions} fix the problem, before any
+algorithm runs.\par}
+\vspace{0.30cm}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 1 \enspace State space}
+\small All possible \textbf{arrangements of 8 queens} on the board.
+\vspace{0.08cm}
+\centerline{one per column: $8^8 = 16{,}777{,}216$ boards}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 2 \enspace State representation}
+\small One arrangement, written as an \textbf{array of 8 numbers}:
+$s_i$ is the row of the queen in column $i$.
+\vspace{0.08cm}
+\centerline{$s = [5,6,7,4,5,6,7,6]$}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.30cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 3 \enspace Objective function}
+\small The number of \textbf{pairs of queens that attack} each other.
+\vspace{0.08cm}
+\centerline{$h(s) \in [0,28]$ --- minimise it; a solution has $h = 0$}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 4 \enspace Local neighbourhood}
+\small All boards reached by moving \textbf{one queen within its column}.
+\vspace{0.08cm}
+\centerline{$8$ columns $\times\ 7$ other rows $= 56$ neighbours}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Four questions define a local search problem, and you answer all four before
+you choose an algorithm. Question one: which states exist? Here, all boards
+with one queen in each column, which is eight to the power eight, about sixteen
+point eight million. Question two: how is one state written down? As an array
+of eight numbers, where the i-th number is the row of the queen in column i.
+That representation is doing real work, because two queens cannot share a
+column when each column holds exactly one number. The column conflict is not
+detected and repaired; it cannot be written down. Question three: how good is a
+state? h of s is the number of attacking pairs, which runs from zero to
+twenty-eight, and a solution is any board with h equal to zero. Question four:
+what counts as one move? Moving one queen within its own column, which gives
+eight columns times seven other rows, fifty-six neighbours of every state. On
+the four-queens board the same four answers give two hundred and fifty-six
+states and twelve neighbours. Remember these four questions. They come back
+unchanged for the travelling salesman, and that is the point: they are a
+method, not a fact about chessboards.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{State-Space Size}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Any 8 of the 64 squares}
+$\binom{64}{8} = 4{,}426{,}165{,}368$, about 4.4 billion states.
+\end{block}
+
+\begin{block}{One queen per column}
+$8^8 = 16{,}777{,}216$. The representation removes a factor of \textbf{264}
+before the search begins.
+\end{block}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{A state is 8 numbers}
+$[5,6,7,4,5,6,7,6]$ --- the row of the queen in each column, left to right.
+\end{exampleblock}
+
+\begin{alertblock}{Column conflicts become impossible}
+They are not detected and repaired. They cannot be written down.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\centering
+\begin{tikzpicture}[x=0.78cm]
+  % bar length = log10(number of states); 1 unit = one factor of ten
+  \foreach \d in {0,...,10}
+    \draw[primary!20] (\d,-0.05) -- (\d,1.05);
+  \foreach \d in {0,5,10}
+    \node[font=\tiny,text=primary!55,below] at (\d,-0.05) {$10^{\d}$};
+  \fill[danger!70] (0,0.62) rectangle (9.646,0.98);
+  \node[font=\tiny,text=white,anchor=east] at (9.6,0.80)
+       {any 8 of 64 squares: $4.4\times10^{9}$};
+  \fill[success!80!black] (0,0.08) rectangle (7.225,0.44);
+  \node[font=\tiny,text=white,anchor=east] at (7.18,0.26)
+       {one per column: $1.7\times10^{7}$};
+  \draw[primary!60,dashed] (7.225,0.44) -- (7.225,0.62);
+  \draw[<->,>=Stealth,thick,primary] (7.28,0.26) -- (9.60,0.26);
+  \node[font=\tiny\bfseries,text=primary,anchor=west] at (9.70,0.26)
+       {$\times 264$ smaller};
+\end{tikzpicture}
+\par
+{\scriptsize Log scale: each grid line is a factor of ten. Counts from
+\texttt{tmp/queens\_data.py}, section~1.\par}
+
+\note{%
+Count the states before choosing an algorithm. If a state is any eight squares
+out of sixty-four, there are sixty-four choose eight states, which is four
+point four billion. Systematic search will not finish. Now change the
+representation. Require exactly one queen in each column. A state is then eight
+numbers, one per column, each between one and eight. That is eight to the power
+eight, about sixteen point eight million. The representation alone removed a
+factor of two hundred and sixty-four. More important than the size is what it
+removed. In this representation two queens cannot share a column, because each
+column holds exactly one number. The algorithm never checks for a column
+conflict and never repairs one. It cannot occur. A good representation deletes
+a class of errors rather than detecting it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Objective Function}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\board[0.62]{\startboard}
+\par\vspace{0.06cm}
+{\scriptsize \textbf{17 attacking pairs.}\\ A solution is any board with 0.}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{The objective function $h(s)$}
+$h(s)$ is the number of pairs of queens that attack each other. There are
+$\binom{8}{2}=28$ pairs in total, so $0 \le h \le 28$.
+\end{block}
+
+\begin{alertblock}{The goal test becomes $h(s)=0$}
+$h=0$ is a solution. $h=1$ is not a solution, and it is not \textit{nearly} a
+solution either --- but it is closer than $h=17$, and the search can use that.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now we need a way to compare two boards. Count the pairs of queens that attack
+each other. Call that number h of s. The board on the left has seventeen
+attacking pairs. There are twenty-eight pairs of queens in total, so h runs
+from zero to twenty-eight. A solution is any board with h equal to zero.
+Notice what has changed since lecture three. In lecture three the goal test
+returned true or false. Here we compute a number, and local search uses that
+number to compare boards. A board with one conflict is not a
+solution. It is not nearly a solution either, because you may not be able to
+reach a solution from it in one move. But it is closer than a board with
+seventeen conflicts, and an algorithm can follow that ordering. Some texts use
+utility equal to minus h and maximise it. The two are the same statement.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Objective, Cost, Utility, Fitness}
+
+{\small Four words for the same object: \textbf{a function that maps a state to
+a number}. Only the direction of ``better'' changes.\par}
+\vspace{0.12cm}
+
+{\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Name} & \textbf{Better means} & \textbf{Typical use} &
+\textbf{8-queens form} \\
+\midrule
+Cost $h(s)$        & smaller & search, optimisation & conflicts, $0 \le h \le 28$\\
+Energy $E(s)$      & smaller & simulated annealing  & $E = h$ \\
+Utility $U(s)$     & larger  & agents, game theory  & $U = -h$, so $-28 \le U \le 0$\\
+Fitness $f(s)$     & larger  & genetic algorithms   & $f = 28 - h$, so $0 \le f \le 28$\\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.18cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{The scale does not matter}
+\small Only the \textbf{ordering} matters. $U=-2$ is better than $U=-17$;
+$f=26$ is better than $f=11$. Both statements say the same thing about the
+same two boards.
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{The direction does matter}
+\small A rule written for ``larger is better'' and fed a cost will drive the
+search towards the \textbf{worst} states, and it will not raise an error.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\centering\scriptsize This lecture minimises $h$, except in Part 4, where
+selection requires ``larger is better''.\par}
+
+\note{%
+You will meet four words in the textbooks, and they name the same object: a
+function that takes a state and returns a number. Cost, written h of s, and
+energy, written E of s, are written so that smaller is better. Utility, written
+U, and fitness, written f, are written so that larger is better. For eight
+queens, the cost is the number of attacking pairs, between zero and
+twenty-eight. The utility is minus that number, so it runs from minus
+twenty-eight up to zero, and a solution has utility zero. The fitness is
+twenty-eight minus the conflicts, which is the number of pairs that do not
+attack, so a solution scores twenty-eight. Two lessons. First, the scale means
+nothing. What matters is the ordering of states, not whether the best state
+scores zero or twenty-eight. Second, the direction means everything. If you
+write a selection rule that assumes larger is better and you hand it a cost,
+the program will breed from the worst states in the population. It will not
+crash and it will not warn you. The population simply gets worse, generation
+after generation.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Minimisation and Maximisation}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{The same problem, twice}
+\small
+\centerline{$\displaystyle \argminop_{s} h(s)
+   \quad\equiv\quad \argmaxop_{s}\; \bigl(-h(s)\bigr)$}
+\vspace{0.06cm}
+Negating the objective turns one into the other. The state returned is
+identical.
+\end{block}
+
+\begin{exampleblock}{What changes in the code}
+\small One comparison operator. \textbf{Nothing else.} Hill climbing maximises
+$-h$; gradient descent minimises $h$. The steps are the same.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.80]
+  \begin{scope}
+    \draw[primary!40,->] (-0.2,0) -- (5.6,0);
+    \draw[primary!40,->] (-0.2,-0.1) -- (-0.2,2.5)
+      node[above,font=\tiny,text=primary!70,align=center] {utility\\$-h$};
+    \draw[secondary,very thick] plot[smooth,tension=0.7]
+      coordinates{(0.1,0.5)(1.1,1.5)(2.0,1.0)(3.0,2.2)(4.2,0.8)(5.3,1.3)};
+    \fill[success!70!black] (3.0,2.2) circle (2.2pt);
+    \node[font=\tiny,text=success!50!black,above] at (3.0,2.3) {maximise};
+    \draw[->,>=Stealth,thick,success!70!black] (2.2,1.25) -- (2.85,2.05);
+  \end{scope}
+  \begin{scope}[yshift=-3.0cm]
+    \draw[primary!40,->] (-0.2,2.6) -- (5.6,2.6);
+    \draw[primary!40,->] (-0.2,2.7) -- (-0.2,0.1)
+      node[below,font=\tiny,text=primary!70,align=center] {cost\\$h$};
+    \draw[danger,very thick] plot[smooth,tension=0.7]
+      coordinates{(0.1,2.1)(1.1,1.1)(2.0,1.6)(3.0,0.4)(4.2,1.8)(5.3,1.3)};
+    \fill[success!70!black] (3.0,0.4) circle (2.2pt);
+    \node[font=\tiny,text=success!50!black,below] at (3.0,0.3) {minimise};
+    \draw[->,>=Stealth,thick,success!70!black] (2.2,1.35) -- (2.85,0.55);
+  \end{scope}
+  \node[font=\tiny,text=primary!60,align=center] at (2.75,-3.45)
+       {the same curve, flipped: the answer is the same state};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+A short slide, because the point is short, but students lose marks on it every
+year. Minimising h of s and maximising minus h of s are the same problem. Not
+similar problems, the same one. The state returned is identical. All that
+changes in the code is one comparison operator. This is why the literature is
+full of pairs of names that mean the same thing. Hill climbing maximises minus h;
+gradient descent minimises h; they take the same steps to the same state.
+Simulated annealing is described with energy, which we minimise, and the
+textbook writes the same algorithm with value, which it maximises. Look at the
+picture: one curve and its reflection. The peak of the upper curve and the
+valley of the lower curve are the same state. So when you read a new algorithm,
+your first question is not what it computes but which direction is better in
+this paper. Then you know which comparison operator the code uses.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Neighbourhood Design}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{8-queens: move one queen in its column}
+$8$ columns $\times\ 7$ other rows $= \mathbf{56}$ neighbours of every state.
+\end{block}
+
+\begin{exampleblock}{Why in its column, and not anywhere}
+Moving a queen to another column would create the column conflicts the
+representation was chosen to prevent.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Travelling salesman: two choices}
+\centering
+\begin{tikzpicture}[scale=0.46,
+    city/.style={circle,fill=primary,inner sep=1.1pt},
+    lbl/.style={font=\tiny,text=primary!80,align=center}]
+  % Six cities on a hexagon; tour lengths and crossings checked in Python.
+  \foreach \dx/\name in {0/a,3.3/b,6.6/c}
+    \foreach \i in {1,...,6}
+      \coordinate (\name\i) at ($(\dx,0)+({60*\i+30}:1)$);
+  % start tour 1-2-4-3-5-6: one crossing
+  \draw[secondary,thick] (a1)--(a2) (a4)--(a3) (a5)--(a6)--(a1);
+  \draw[danger,very thick] (a2)--(a4) (a3)--(a5);
+  % swap cities 1 and 6: 6-2-4-3-5-1, two crossings
+  \draw[secondary,thick] (b4)--(b3) (b1)--(b6);
+  \draw[danger,very thick] (b6)--(b2) (b2)--(b4) (b3)--(b5) (b5)--(b1);
+  % 2-opt, reverse the segment 4-3: 1-2-3-4-5-6, no crossing
+  \draw[success!80!black,very thick] (c1)--(c2)--(c3)--(c4)--(c5)--(c6)--cycle;
+  \foreach \name in {a,b,c}\foreach \i in {1,...,6}\node[city] at (\name\i) {};
+  \node[lbl] at (0,-1.9) {start\\1 crossing};
+  \node[lbl] at (3.3,-1.9) {swap 2 cities\\2 crossings};
+  \node[lbl] at (6.6,-1.9) {2-opt\\0 crossings};
+  \draw[->,>=Stealth,primary!50] (1.2,0) -- (2.1,0);
+  \draw[->,>=Stealth,primary!50] (4.5,0) -- (5.4,0);
+\end{tikzpicture}
+\end{block}
+
+\begin{alertblock}{Neighbourhood size}
+Too small: the search stops early. Too large: one step costs as much as
+systematic search.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The third design decision is the neighbourhood. Which states count as one move
+away? For eight queens we move one queen within its own column. There are
+eight columns and seven other rows in each, so every state has exactly
+fifty-six neighbours. Why within its column? Because moving a queen to a
+different column would put two queens in one column, and that is the error the
+representation was chosen to make impossible. For the travelling salesman
+problem there are two common choices. Swapping two cities is cheap but changes
+the tour very little. The two-opt move reverses a whole segment of the tour,
+which can remove a crossing in a single move. The size of the neighbourhood is
+a trade-off. Too small and the search soon finds no better neighbour. Too large and
+evaluating one step costs as much as systematic search. This is your decision,
+not the algorithm's.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{TSP: Defining the Search}
+
+\vspace{0.05cm}
+{\centering\small \textbf{The same four definitions.} Visit $n$ cities once
+each, return to the start, by the shortest tour.\par}
+\vspace{0.30cm}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 1 \enspace State space}
+\small All possible \textbf{tours} that visit each of the $n$ cities once.
+\vspace{0.08cm}
+\centerline{$(n-1)!/2$ tours --- $181{,}440$ at $n = 10$}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 2 \enspace State representation}
+\small One tour, written as a \textbf{permutation of the cities}, in visiting
+order.
+\vspace{0.08cm}
+\centerline{$s = [A,B,C,E,D]$}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.30cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 3 \enspace Objective function}
+\small The \textbf{total length of the tour}, including the leg home.
+\vspace{0.02cm}
+\centerline{$\displaystyle h(s)=\sum_{i=1}^{n} d(c_i, c_{i+1}),
+   \quad c_{n+1} = c_1$ --- minimise it}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{\small 4 \enspace Local neighbourhood}
+\small All tours reached by \textbf{swapping two cities}, or by
+\textbf{reversing a segment} (2-opt).
+\vspace{0.08cm}
+\centerline{45 or 35 neighbours at $n = 10$}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+The same four questions, for a problem that is not a chessboard. Visit n cities
+exactly once each, return to the start, and make the tour as short as possible.
+Question one, which states exist: all tours, and there are n minus one
+factorial over two of them, a hundred and eighty-one thousand at ten cities and
+more than ten to the one hundred and fifty-five at a hundred. Question two, how
+is one state written: as a permutation of the cities. Note a property that
+eight queens does not have quite so cleanly. Every permutation is a legal tour,
+so the search can never produce an invalid state and never needs a repair step.
+Question three, how good is a state: the total length of the tour, the sum of
+the distances between consecutive cities, including the leg home. We minimise
+it. Question four, what is one move away: two common answers. Swapping two
+cities gives forty-five neighbours at ten cities, and it is cheap but changes
+the tour very little. The two-opt move reverses a segment and gives thirty-five
+neighbours, and it can remove a crossing in a single move. One fact worth
+keeping: if two edges of a tour cross, uncrossing them always shortens the
+tour, so a crossing is never optimal. Now put this slide beside the previous
+one. The two problems have nothing in common, but the four questions are
+identical.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Local Search Memory and Guarantees}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Search in Lecture 03}
+Frontier, reached set, parent pointers. Memory grows with the number of states
+seen. BFS on 8-queens would store millions.
+\end{block}
+\centering
+\begin{tikzpicture}[scale=0.5,
+    n/.style={circle,draw=primary,fill=secondary!20,inner sep=1.3pt},
+    f/.style={circle,draw=primary,fill=accent!60,inner sep=1.3pt}]
+  \node[n] (r) at (0,0) {};
+  \foreach \x [count=\k] in {-2.4,0,2.4}{
+    \node[n] (m\k) at (\x,-0.9) {};
+    \draw[primary!50] (r) -- (m\k);
+    \foreach \dx in {-0.8,0,0.8}
+      \draw[primary!50] (m\k) -- (\x+\dx,-1.8) node[f] {};}
+  \node[font=\tiny,text=primary,anchor=west] at (3.4,-1.8)
+       {frontier keeps growing};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Local search}
+One current state. Memory is constant --- eight numbers --- whether the space
+holds $10^7$ states or $10^{70}$. Hence its \textbf{scalability}.
+\end{block}
+\centering
+\board[0.20]{\startboard}\hspace{0.2cm}%
+\raisebox{0.7cm}{\scriptsize $[5,6,7,4,5,6,7,6]$ --- the whole memory}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{alertblock}{Lost: completeness and optimality}
+The search cannot report that no solution exists,
+and it cannot prove the state it returns is the best one. It is not
+systematic: parts of the space are never seen.
+\end{alertblock}
+
+\note{%
+Compare the two families directly. The algorithms of lecture three keep a
+frontier, a reached set, and a parent pointer for every node generated. Memory
+grows with the number of states seen. Breadth-first search on eight queens
+would store millions of boards. Local search keeps one state. Memory is
+constant: eight numbers, whether the space contains ten million states or ten
+to the power seventy. That is the gain, and it is a large one. Now the price.
+Local search is not complete and not optimal. It cannot tell you that no
+solution exists, because it never examines the whole space. And when it
+returns a board, it cannot tell you that no better board exists. In lecture
+three, A star with an admissible heuristic gave you a guarantee. Here there is
+no guarantee. You get an answer and a measurement of how good it is.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Convex and Non-Convex Problems}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\centering
+{\scriptsize\textbf{Convex}: one valley\par}
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=5.7cm,height=3.0cm,xmin=-3,xmax=3,ymin=-0.3,ymax=4.6,
+  xtick=\empty,ytick=\empty,xlabel={states},ylabel={cost},
+  xlabel style={yshift=0.15cm}]
+  \addplot[success!70!black,domain=-2.1:2.1,samples=60] {x^2};
+  \addplot[only marks,mark=*,mark size=2pt,danger] coordinates {(0,0)};
+  \node[font=\tiny,text=danger,anchor=west] at (axis cs:0.35,0.75)
+       {the only optimum};
+  \draw[danger,->,>=Stealth] (axis cs:0.32,0.62) -- (axis cs:0.08,0.15);
+\end{axis}
+\end{tikzpicture}
+\begin{block}{Convex}
+\small A problem is \textbf{convex} when its landscape has a \textbf{single
+valley}. Then every local optimum is the global optimum: walk downhill from
+anywhere and you arrive at the answer.\\
+\scriptsize Linear programming, least squares, SVM training.
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\centering
+{\scriptsize\textbf{Non-convex}: many valleys\par}
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=5.7cm,height=3.0cm,xmin=-3,xmax=3,ymin=-0.3,ymax=4.6,
+  xtick=\empty,ytick=\empty,xlabel={states},ylabel={cost},
+  xlabel style={yshift=0.15cm}]
+  \addplot[danger,domain=-2.4:2.4,samples=120] {0.55*x^2 + 1.5*sin(deg(3*x)) + 1.6};
+  \addplot[only marks,mark=*,mark size=2pt,danger]
+      coordinates {(-1.55,1.05)(0.55,0.35)};
+  \node[font=\tiny,text=primary!70,anchor=south east] at (axis cs:-1.4,1.3)
+       {local};
+  \node[font=\tiny,text=success!50!black,anchor=north west]
+       at (axis cs:0.65,0.6) {global};
+\end{axis}
+\end{tikzpicture}
+\begin{alertblock}{Non-convex}
+\small A problem is \textbf{non-convex} when its landscape has \textbf{several
+valleys} and only one is deepest. The start state decides the valley it ends in.\\
+\scriptsize $n$-queens, TSP, timetabling, protein folding, neural networks ---
+every problem in this lecture.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+{\centering\small On a convex problem, hill climbing alone finds the global
+optimum. Our problems are non-convex.\par}
+
+\note{%
+One piece of vocabulary that explains why the rest of the lecture exists. A
+problem is convex when its landscape has a single valley, like the bowl on the
+left. Convexity has a strong consequence: every local optimum is the global
+optimum. Walk downhill from anywhere at all and you arrive at the answer, and
+you can prove you have arrived. Fitting a straight line by least squares is
+convex. Linear programming is convex. Training a support vector machine is
+convex. For these, hill climbing, under the name gradient descent, is the whole
+story. The right-hand curve is non-convex. It has several valleys, and only one
+of them is the deepest. Now the start state decides which valley the search
+ends in, and no downhill walk can tell you whether it landed in the deep valley or a shallow
+one. Eight queens is non-convex. The travelling salesman problem is non-convex.
+Timetabling, protein folding, and training a neural network are non-convex.
+Every problem in this lecture is on the right-hand side, and if it were
+otherwise, the lecture would end at hill climbing.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Hill Climbing}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill-Climbing Search}
+
+\vspace{-0.12cm}
+{\centering\small \textbf{Hill climbing} repeatedly moves to the best
+neighbour of the current state, and stops when no neighbour is better.\par}
+\vspace{0.10cm}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+{\scriptsize\textsc{Hill-Climbing}(\textit{problem})}
+
+\vspace{-0.1cm}
+{\scriptsize
+\begin{algorithmic}[1]
+\STATE \alert<1>{$current \leftarrow$ a randomly generated state}
+\WHILE{true}
+  \STATE \alert<2>{$neighbour \leftarrow$ the best of
+         \textsc{Neighbours}($current$)}
+  \IF{\alert<3>{$h(neighbour) \ge h(current)$}}
+     \RETURN \alert<4>{$current$}
+  \ENDIF
+  \STATE \alert<2>{$current \leftarrow neighbour$}
+\ENDWHILE
+\end{algorithmic}}
+
+\vspace{0.1cm}
+{\scriptsize Minimising $h$. \textsc{Neighbours} returns all 56.}
+\end{column}
+\begin{column}{0.41\textwidth}
+\only<1>{\begin{block}{No frontier}
+There is nothing to pop. The loop holds one state and replaces it.
+\end{block}}
+\only<2>{\begin{block}{Steepest ascent}
+All 56 neighbours are evaluated, and the best one is taken.
+\end{block}}
+\only<3>{\begin{alertblock}{The stopping rule}
+It stops when nothing is \textbf{better} --- not when the problem is solved.
+\end{alertblock}}
+\only<4>{\begin{alertblock}{No stored alternative}
+The state it returns is the state it was holding. Nothing was saved from
+earlier, because nothing was stored.
+\end{alertblock}}
+
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}
+  \useasboundingbox (-0.2,-0.35) rectangle (5.6,2.35);
+  \only<1>{%
+    \node at (1.2,1.0) {\board[0.26]{\startboard}};
+    \node[lsnote,anchor=west,align=left] at (2.55,1.35)
+         {memory: \textbf{this board}};
+    \node[lsnote=danger,anchor=west,align=left] at (2.55,0.75)
+         {no queue, no reached set};}
+  \only<2>{%
+    \node[circle,draw=primary,fill=secondary!20,font=\tiny] (c) at (0.5,1.0)
+         {$17$};
+    \foreach \v/\y/\s in {18/2.1/,14/1.55/,12/1.0/b,13/0.45/,16/-0.1/}{
+      \ifnum\pdfstrcmp{\s}{b}=0
+        \node[tilebest] (t\v) at (3.2,\y) {\v};
+        \draw[->,>=Stealth,success!80!black,very thick] (c) -- (t\v);
+      \else
+        \node[tileseen] (t\v) at (3.2,\y) {\v};
+        \draw[->,>=Stealth,primary!35] (c) -- (t\v);
+      \fi}
+    \node[lsnote,anchor=west,align=left] at (3.55,1.0)
+         {best of\\all 56};}
+  \only<3->{%
+    \begin{scope}[scale=0.44]
+      \lscurve
+      \only<3>{\node[lsdot] at (8.4,2.62) {};
+        \node[lsnote=danger] at (8.4,3.45) {no neighbour better: stop};
+        \node[lsnote=success!60!black] at (4.6,4.3) {solved is up here};}
+      \only<4>{%
+        \foreach \x/\y in {6.4/0.85,7.4/1.70}
+          \node[lsdot=primary!25] at (\x,\y) {};
+        \node[lsdot] at (8.4,2.62) {};
+        \node[lsnote=primary!55] at (7.0,-0.25) {earlier states: forgotten};
+        \node[lsnote=danger] at (8.4,3.45) {return current};}
+    \end{scope}}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the whole algorithm. Start from a randomly generated state. Repeat:
+evaluate every neighbour, take the best one, and move to it. Stop when no
+neighbour is better than the current state. Return the current state. There is
+no frontier, so there is nothing to pop and nothing to order. There is no
+reached set, so a state can be visited twice. Look carefully at line four,
+because the rest of the lecture is about this line. The algorithm stops when no
+neighbour is better. It does not stop when the problem is solved. Those are
+different conditions, and the difference is the subject of the next four
+slides. One more point on line six. When it returns, it returns the state it
+happens to be holding. It cannot return something better that it saw earlier,
+because it did not store anything earlier.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill Climbing and Greedy Best-First Search: Differences}
+
+{\small Both take ``the best-looking option now''. They are different
+algorithms, and the examination question is usually about the difference.\par}
+\vspace{0.12cm}
+
+{\centering
+\scriptsize
+\begin{tabular}{@{}p{2.5cm}p{4.3cm}p{4.3cm}@{}}
+\toprule
+ & \textbf{Greedy best-first (L03)} & \textbf{Hill climbing (L04)} \\
+\midrule
+What is stored   & A frontier and a reached set   & One state \\
+A node is        & A \textit{partial} plan        & A \textit{complete} candidate answer \\
+Score used       & $h(n)$, estimated distance to the goal & $h(s)$, quality of this state \\
+Can it back up?  & Yes --- another frontier node is taken & No --- the previous state is gone \\
+Stops when       & A node passes the goal test    & No neighbour is better \\
+Returns          & A path                         & A state \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.18cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{What both share: a greedy choice}
+\small Both are \textbf{greedy}: they commit to the best immediate option and
+never reconsider the reasoning that led there.
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{Effect of a bad choice}
+\small A bad greedy choice in L03 costs time --- the frontier still holds the
+alternative. A bad choice here is permanent: nothing else was kept.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+A warning about two algorithms that sound alike. Greedy best-first search, from
+lecture three, and hill climbing, from today, both take the best-looking option
+available at this moment. They are not the same algorithm, and the difference
+is the usual examination question. Greedy best-first search keeps a frontier
+and a reached set; hill climbing keeps one state. In greedy best-first search a
+node is a partial plan, a route that has not reached the goal yet; in hill
+climbing a state is a complete candidate answer, a whole board. Greedy
+best-first search scores a node by h of n, the estimated distance still to
+travel; hill climbing scores a state by how good that state is in itself. Then
+the decisive line. Greedy best-first search can back up, because when the branch
+it chose turns out badly, the other nodes are still sitting in the frontier.
+Hill climbing cannot back up, because there is nothing to back up to. So both
+algorithms are greedy, but a greedy mistake in lecture three costs you time,
+and a greedy mistake today is permanent.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Hill-Climbing Step on 8-Queens}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\centering
+\board[0.80]{
+\node[cell] at (0.5,7.5) {18};
+\node[bestcell] at (1.5,7.5) {12};
+\node[cell] at (2.5,7.5) {14};
+\node[cell] at (3.5,7.5) {13};
+\node[cell] at (4.5,7.5) {13};
+\node[bestcell] at (5.5,7.5) {12};
+\node[cell] at (6.5,7.5) {14};
+\node[cell] at (7.5,7.5) {14};
+\node[cell] at (0.5,6.5) {14};
+\node[cell] at (1.5,6.5) {16};
+\node[cell] at (2.5,6.5) {13};
+\node[cell] at (3.5,6.5) {15};
+\node[bestcell] at (4.5,6.5) {12};
+\node[cell] at (5.5,6.5) {14};
+\node[bestcell] at (6.5,6.5) {12};
+\node[cell] at (7.5,6.5) {16};
+\node[cell] at (0.5,5.5) {14};
+\node[bestcell] at (1.5,5.5) {12};
+\node[cell] at (2.5,5.5) {18};
+\node[cell] at (3.5,5.5) {13};
+\node[cell] at (4.5,5.5) {15};
+\node[bestcell] at (5.5,5.5) {12};
+\node[cell] at (6.5,5.5) {14};
+\node[cell] at (7.5,5.5) {14};
+\node[cell] at (0.5,4.5) {15};
+\node[cell] at (1.5,4.5) {14};
+\node[cell] at (2.5,4.5) {14};
+\node[qq] at (3.5,4.5) {\faChessQueen};
+\node[cell] at (4.5,4.5) {13};
+\node[cell] at (5.5,4.5) {16};
+\node[cell] at (6.5,4.5) {13};
+\node[cell] at (7.5,4.5) {16};
+\node[qq] at (0.5,3.5) {\faChessQueen};
+\node[cell] at (1.5,3.5) {14};
+\node[cell] at (2.5,3.5) {17};
+\node[cell] at (3.5,3.5) {15};
+\node[qq] at (4.5,3.5) {\faChessQueen};
+\node[cell] at (5.5,3.5) {14};
+\node[cell] at (6.5,3.5) {16};
+\node[cell] at (7.5,3.5) {16};
+\node[cell] at (0.5,2.5) {17};
+\node[qq] at (1.5,2.5) {\faChessQueen};
+\node[cell] at (2.5,2.5) {16};
+\node[cell] at (3.5,2.5) {18};
+\node[cell] at (4.5,2.5) {15};
+\node[qq] at (5.5,2.5) {\faChessQueen};
+\node[cell] at (6.5,2.5) {15};
+\node[qq] at (7.5,2.5) {\faChessQueen};
+\node[cell] at (0.5,1.5) {18};
+\node[cell] at (1.5,1.5) {14};
+\node[qq] at (2.5,1.5) {\faChessQueen};
+\node[cell] at (3.5,1.5) {15};
+\node[cell] at (4.5,1.5) {15};
+\node[cell] at (5.5,1.5) {14};
+\node[qq] at (6.5,1.5) {\faChessQueen};
+\node[cell] at (7.5,1.5) {16};
+\node[cell] at (0.5,0.5) {14};
+\node[cell] at (1.5,0.5) {14};
+\node[cell] at (2.5,0.5) {13};
+\node[cell] at (3.5,0.5) {17};
+\node[bestcell] at (4.5,0.5) {12};
+\node[cell] at (5.5,0.5) {14};
+\node[bestcell] at (6.5,0.5) {12};
+\node[cell] at (7.5,0.5) {18};
+}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Each number: $h$ of one neighbour}
+\small $h$ \textit{after} moving that column's queen to that row. Current
+board: $h=17$.
+\end{block}
+
+\begin{exampleblock}{The move: $17 \rightarrow 12$}
+\small Eight squares tie at 12. Hill climbing takes one at random and
+discards the other seven.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the step, drawn in full. The board holds the state we have been using,
+with seventeen attacking pairs. Every empty square carries a number. That
+number is the count of attacking pairs you would get if you moved the queen in
+that square's column to that square's row. So the board shows all fifty-six
+neighbours at once. Read a few of them. Moving the first column's queen to the
+top row gives eighteen, which is worse. Moving it to the bottom row gives
+fourteen, which is better. The green squares are the best available: they all
+give twelve. There are eight of them. Hill climbing moves to one of those
+eight, chosen at random, and forgets the other seven. Seventeen to twelve is a
+large improvement in one move. That is why hill climbing looks convincing at
+this point in the lecture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill-Climbing Trace on 4-Queens}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\only<1>{\boardiv{\hcAA}}\only<2>{\boardiv{\hcAB}}%
+\only<3>{\boardiv{\hcAC}}\only<4>{\boardiv{\hcAD}}
+\par\vspace{0.12cm}
+{\scriptsize
+\only<1>{$[1,1,1,1]$ --- \textbf{6 conflicts}}%
+\only<2>{$[1,4,1,1]$ --- \textbf{3 conflicts}}%
+\only<3>{$[2,4,1,1]$ --- \textbf{1 conflict}}%
+\only<4>{$[2,4,1,3]$ --- \textbf{0 conflicts}}}
+\end{column}
+\begin{column}{0.54\textwidth}
+\only<1>{%
+\begin{block}{12 neighbours, not 56}
+4 columns $\times$ 3 other rows. Every empty square shows the conflicts after
+moving that column's queen there.
+\end{block}
+\begin{alertblock}{Maximum conflict board}
+All four queens on row 1, so all 6 pairs attack.
+\end{alertblock}}
+\only<2>{%
+\begin{exampleblock}{Move taken: $6 \rightarrow 3$}
+Two squares tied at 3. Column 2 went to row 4.
+\end{exampleblock}
+\begin{block}{Re-evaluate the board}
+The numbers have all changed. They are recomputed from the new board, not
+carried over.
+\end{block}}
+\only<3>{%
+\begin{exampleblock}{Move taken: $3 \rightarrow 1$}
+Column 1 went to row 2. One conflict left: columns 3 and 4 share row 1.
+\end{exampleblock}
+\begin{block}{One square shows 0}
+Column 4, row 3. There is exactly one move to a solution, and it is visible.
+\end{block}}
+\only<4>{%
+\begin{exampleblock}{Solved in three moves}
+$6 \rightarrow 3 \rightarrow 1 \rightarrow 0$, ending at $[2,4,1,3]$.
+\end{exampleblock}
+\begin{block}{What it cost}
+Three moves, 12 neighbours evaluated at each: 36 evaluations. No board was
+ever stored twice.
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+The same algorithm on a smaller board, so that every number fits and you can
+check each step by hand. Four queens, one per column, twelve neighbours instead
+of fifty-six. Start at a maximum-conflict board: all four queens on row one, so
+all six pairs attack. Every empty square shows the conflicts you would get by
+moving that column's queen there. The best available is three, and two squares
+tie at it. Take the first: column two to row four. Now evaluate the new board. The
+numbers are all different, because they are recomputed from the new position,
+not carried over from the old one. The best is now one. Take it. One conflict
+remains: columns three and four both sit on row one. And now one square shows
+zero. Column four to row three. Six, three, one, zero, in three moves. The cost
+was thirty-six evaluations of the conflict count, and at no point did the
+algorithm store more than one board.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Failure on a Plateau}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\only<1>{\boardiv{\hcBA}}\only<2>{\boardiv{\hcBB}}%
+\only<3>{\boardiv{\hcBC}}\only<4>{\boardiv{\hcBD}}%
+\only<5>{\boardiv{\hcBE}}
+\par\vspace{0.12cm}
+{\scriptsize
+\only<1>{$[1,1,1,4]$ --- \textbf{4 conflicts}}%
+\only<2>{$[2,1,1,4]$ --- \textbf{2 conflicts}}%
+\only<3>{$[2,3,1,4]$ --- \textbf{1 conflict}}%
+\only<4>{$[2,4,1,4]$ --- \textbf{1 conflict}}%
+\only<5>{$[2,4,1,3]$ --- \textbf{0 conflicts}}}
+\end{column}
+\begin{column}{0.54\textwidth}
+\only<1>{%
+\begin{block}{One queen moved, nothing else}
+The same board as before, with the fourth queen on row 4 instead of row 1.
+\end{block}
+\begin{exampleblock}{Best available: 2}
+Four squares tie at it.
+\end{exampleblock}}
+\only<2>{%
+\begin{exampleblock}{Move taken: $4 \rightarrow 2$}
+Column 1 to row 2. Best available now: 1.
+\end{exampleblock}
+\begin{block}{Two improvements so far}
+Two moves, two improvements. Nothing looks wrong yet.
+\end{block}}
+\only<3>{%
+\begin{alertblock}{Hill climbing stops at 1 conflict}
+The best neighbour also has 1 conflict. Equal is not better, so the algorithm
+stops and returns this board.
+\end{alertblock}
+\begin{block}{An equal-quality neighbour}
+One neighbour is \textbf{equal}, not worse. This is a plateau, not a peak.
+\end{block}}
+\only<4>{%
+\begin{exampleblock}{Allow the equal move}
+Column 2 to row 4. Still 1 conflict --- by the objective function, nothing
+happened.
+\end{exampleblock}
+\begin{block}{Re-evaluate the board}
+One square shows 0.
+\end{block}}
+\only<5>{%
+\begin{exampleblock}{Solved}
+The flat region was a \textbf{shoulder}, not a plateau. The equal-quality move
+made a later improvement possible.
+\end{exampleblock}
+\begin{block}{This is the 98.6\,\% case}
+On 8-queens almost every failure looks like this one.
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Now change one queen in the starting board and run the same algorithm. Four
+conflicts. The best neighbour has two, and four squares tie at it. Take one.
+Two conflicts. The best neighbour has one. Take it. One conflict, and two
+improvements in a row, so nothing looks wrong. Now evaluate the twelve
+neighbours. The best of them also has one conflict. Not fewer. Equal. The rule
+says stop when nothing is better, and equal is not better, so hill climbing
+returns this board and stops, one conflict away from a solution. The highlighted
+square is equal, not worse, which means this is a
+plateau and not a peak. So allow the equal move and see what happens. Column
+two to row four. Still one conflict, so by the objective function nothing at
+all has happened. But read the board again. One square now shows zero. The flat
+region was a shoulder. The equal move from one conflict to one conflict made the
+move to zero conflicts possible, and this is the four queens version of the
+ninety-eight point six per cent we measured on the eight queens board.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Local Optimum}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\board[0.62]{\qn{1}{2}\qn{2}{8}\qn{3}{5}\qn{4}{1}\qn{5}{4}%
+             \qnhot{6}{6}\qnhot{7}{7}\qn{8}{3}}
+\par\vspace{0.06cm}
+{\scriptsize $[2,8,5,1,4,6,7,3]$ --- \textbf{1 conflict}}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{One pair left}
+Columns 6 and 7 hold rows 6 and 7: adjacent columns, adjacent rows, so they
+share a diagonal.
+\end{block}
+
+\begin{alertblock}{All 56 neighbours are worse}
+The best of them has 2 conflicts. Hill climbing returns this board and stops.
+The board has only one conflict, but no improving move is available.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is a board where hill climbing stops for good. This board has one conflict. The queens in columns six
+and seven sit on rows six and seven. Adjacent columns, adjacent rows, so they
+lie on a diagonal and they attack each other. Everything else on this board is
+correct. Now evaluate all fifty-six neighbours. The best of them has two
+conflicts. Every single move makes the board worse. The stopping rule therefore
+applies, and hill climbing returns this board. The algorithm is one
+conflict away from a solution, it can see all fifty-six ways to move, and
+every one of them increases the number of conflicts. It stops here, and it will stop here every
+time, because nothing in the algorithm is random once the state is fixed.
+This state is called a local optimum.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill-Climbing Performance}
+
+\vspace{0.05cm}
+{\centering\small 10\,000 random starting boards, steepest-ascent hill
+climbing\par}
+\vspace{0.15cm}
+
+{\centering
+\small
+\begin{tabular}{@{}p{4.6cm}rp{5.0cm}@{}}
+\toprule
+\textbf{Outcome} & \textbf{Share} & \textbf{Steps taken} \\
+\midrule
+Solved ($h=0$)      & 14.1\,\% & 4.1 on average \\
+Stopped with $h>0$  & 85.9\,\% & 3.0 on average \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.2cm}
+\begin{alertblock}{Failed runs: 3 moves, often 1 conflict left}
+Of the failures, 57\,\% stop with exactly one conflict remaining. The whole
+run is over in three moves.
+\end{alertblock}
+
+\vspace{-0.1cm}
+{\scriptsize\centering Measured by \texttt{tmp/queens\_data.py}, section~3.
+Russell \& Norvig (2021) report 14\,\% for the same experiment.\par}
+
+\note{%
+Numbers, from ten thousand random starting boards. Hill climbing solves eight
+queens fourteen point one times in a hundred. It stops without a solution in
+the other eighty-six. When it succeeds it takes about four moves. When it
+fails it takes about three. Two things deserve attention. First, it is fast.
+Whichever way it ends, the run is over in three or four moves, because
+fifty-six neighbours of a bad board almost always contain a large improvement,
+and those improvements run out quickly. Second, it fails close to the answer.
+Of the boards where it fails, fifty-seven per cent have exactly one conflict
+left. The search does not end on bad boards. It reaches a board one move
+from a solution and then finds no better neighbour. Russell and Norvig report fourteen per cent for this same experiment,
+and our own measurement agrees.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The State-Space Landscape}
+
+\vspace{-0.1cm}
+\centering
+\begin{tikzpicture}[xscale=0.93,yscale=1.02]
+  \draw[primary!40,->] (-0.2,0) -- (12.4,0)
+        node[right,font=\tiny,text=primary!70,xshift=-0.1cm,yshift=-0.25cm]
+        {states};
+  \draw[primary!40,->] (-0.2,0) -- (-0.2,4.2)
+        node[above,font=\tiny,text=primary!70,align=center] {objective\\value};
+
+  \lscurve
+
+  \fill[danger] (7.4,1.70) circle (2.6pt);
+  \draw[danger,thick,->] (7.55,1.82) -- (8.2,2.45);
+  \node[font=\tiny,text=danger,below right] at (7.35,1.66) {current};
+
+  \node[font=\tiny\bfseries,text=success!60!black] at (4.6,3.95)
+        {global maximum};
+  \node[font=\tiny\bfseries,text=warning!70!black] at (8.4,2.98)
+        {local maximum};
+  \node[font=\tiny\bfseries,text=primary!70] at (2.65,1.44) {shoulder};
+  \node[font=\tiny\bfseries,text=primary!70,align=center] at (11.4,2.32)
+        {plateau};
+  \draw[primary!35,dashed] (4.6,0) -- (4.6,3.60);
+  \draw[primary!35,dashed] (8.4,0) -- (8.4,2.62);
+\end{tikzpicture}
+
+\vspace{-0.05cm}
+{\scriptsize\centering Hill climbing from the marked state reaches the local
+maximum and stops there. It never sees the higher peak on the left.\par}
+
+\note{%
+This picture is the standard way to think about local search. The horizontal
+axis is the space of states, arranged so that neighbours are next to each
+other. The vertical axis is the objective value. Hill climbing is a walk that
+only ever goes upward, and stops when both sides go down. Four features matter.
+The global maximum is the answer you want. A local maximum is higher than
+everything next to it but lower than the global maximum, and hill climbing
+stops there. A plateau is a flat region: neighbours are equal, so no move is an
+improvement, and the stopping rule applies. A shoulder is a flat region that
+continues upward afterwards, and this is the important one, because the
+algorithm cannot tell a shoulder from a plateau while it is standing on it.
+Start at the red dot and walk uphill. You arrive at the local maximum on the
+right and stop. The higher peak is on the other side of the valley, and the
+algorithm never learns that it exists.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Landscape Vocabulary and What Each One Needs}
+
+{\centering
+\tiny
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}p{1.8cm}p{4.6cm}p{4.4cm}@{}}
+\toprule
+\textbf{Feature} & \textbf{Definition} & \textbf{What it needs} \\
+\midrule
+Global optimum & The best state in the whole space & Nothing --- this is the answer \\
+Local optimum  & Better than every neighbour, but not the best overall & A move to a \textbf{worse} state: annealing, restarts \\
+Plateau        & A flat region: the neighbours have the \textbf{same} value, and it leads nowhere & A cap on sideways moves, then a restart \\
+Shoulder       & A flat region that \textbf{rises again} on the far side & \textbf{Sideways moves} --- and they are nearly free \\
+Ridge          & A narrow rising crest that no single move follows & Larger or combined moves;\newline a different neighbourhood \\
+\bottomrule
+\end{tabular}\par}
+
+
+\vspace{0.20cm}
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\centering
+{\scriptsize\textbf{A ridge}, seen from above\par}
+\vspace{0.04cm}
+\begin{tikzpicture}[scale=0.52]
+  \foreach \i/\sh in {0/12,1/22,2/34,3/48,4/64}
+    \fill[secondary!\sh] (\i*0.62-0.31,\i*0.62-0.31) rectangle ++(0.62,0.62);
+  \draw[primary!35,step=0.62] (-0.31,-0.31) grid (3.41,3.41);
+  \draw[success!70!black,very thick,->,>=Stealth] (0,0) -- (2.75,2.75);
+  \node[font=\tiny,text=success!50!black,rotate=45,above] at (1.3,1.3)
+       {the crest rises};
+  \draw[danger,thick,->,>=Stealth] (1.24,1.24) -- (1.24,0.45);
+  \draw[danger,thick,->,>=Stealth] (1.24,1.24) -- (0.45,1.24);
+  \node[font=\tiny,text=danger,align=center] at (1.55,-0.95)
+       {every single move steps down};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.57\textwidth}
+\vspace{0.25cm}
+\begin{alertblock}{What hill climbing sees at the current state}
+\small A local optimum shows every neighbour strictly worse. A plateau and a
+shoulder both show an \textbf{equal} neighbour --- and are indistinguishable.
+The only way to tell is to walk, which is why sideways moves need a limit.
+\end{alertblock}
+
+\end{column}
+\end{columns}
+
+\note{%
+Five words, and the fix that goes with each. At a global optimum nothing is
+better anywhere, and there is nothing to do. At a local optimum every neighbour
+is strictly worse, and the only way out is to accept a worse state, which is
+what simulated annealing does and what a restart does by starting over. On a
+plateau some neighbour is equal and the flat ground leads nowhere; you need a
+limit on the number of sideways moves. On a shoulder some
+neighbour is equal and the ground rises again afterwards; a sideways move gets
+you across, and it costs almost nothing. The fifth word is the ridge, and it is
+the one students have not met. A ridge is a narrow rising crest. Look at the
+picture, seen from above. The crest runs diagonally and it goes up. But the
+moves available to the algorithm are one step north, south, east or west, and
+every one of them steps off the crest and goes down. The way up is diagonal and
+there is no diagonal move. So the algorithm stops on ground that rises, and the
+fix is not a better rule, it is a better neighbourhood. Now the point that
+matters most: standing on flat ground, a plateau and a shoulder give exactly
+the same reading. The algorithm cannot tell them apart, which is why sideways
+moves must have a limit. On eight queens, ninety-eight point six per cent of
+failures are flat ground and only one point four per cent are true local
+optima, so the cheap fix covers almost everything.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Measured Causes of Failure}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\textbf{Plateau:} $[5,7,4,1,8,6,3,6]$, $h=1$}\par
+\begin{tikzpicture}
+\begin{axis}[lsaxis,ybar=0pt,width=5.9cm,height=3.2cm,bar width=0.34cm,
+  xtick={1,...,5},xmin=0.4,xmax=5.6,ymin=0,ymax=34,ytick={0,10,20,30},
+  xlabel={$h$ of the neighbour (bar height = number of neighbours)},
+  xlabel style={yshift=0.1cm}]
+  \addplot[ybar,fill=success!75,draw=none] coordinates {(1,5)};
+  \addplot[ybar,fill=secondary!35,draw=none]
+      coordinates {(2,13)(3,21)(4,15)(5,2)};
+  \draw[danger,dashed,thick] (axis cs:1,0) -- (axis cs:1,34);
+  \node[font=\tiny,text=success!60!black,anchor=west] at (axis cs:1.08,31)
+       {5 neighbours are \textbf{equal}};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\textbf{Local optimum:} $[2,8,5,1,4,6,7,3]$, $h=1$}\par
+\begin{tikzpicture}
+\begin{axis}[lsaxis,ybar=0pt,width=5.9cm,height=3.2cm,bar width=0.34cm,
+  xtick={1,...,5},xmin=0.4,xmax=5.6,ymin=0,ymax=34,ytick={0,10,20,30},
+  xlabel={$h$ of the neighbour (bar height = number of neighbours)},
+  xlabel style={yshift=0.1cm}]
+  \addplot[ybar,fill=danger!55,draw=none]
+      coordinates {(2,16)(3,26)(4,12)(5,2)};
+  \draw[danger,dashed,thick] (axis cs:1,0) -- (axis cs:1,34);
+  \node[font=\tiny,text=danger,anchor=west] at (axis cs:1.08,31)
+       {none equal: all 56 are worse};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.02cm}
+{\centering\tiny Dashed line: the current board's $h=1$. All 56 neighbours
+counted.\par}
+\vspace{0.12cm}
+
+\centering
+\begin{tikzpicture}
+  \fill[success!75] (0,0) rectangle (12.33,0.42);
+  \fill[danger!80] (12.33,0) rectangle (12.5,0.42);
+  \node[font=\scriptsize\bfseries,text=white] at (6.1,0.21)
+       {98.6\,\% of 3\,404 failures: a plateau (an equal neighbour exists)};
+  \draw[danger,thick] (12.42,0.42) -- (12.42,0.62)
+       node[above left,font=\scriptsize\bfseries,text=danger,inner sep=1pt,
+            xshift=2pt] {1.4\,\%: a true local optimum};
+\end{tikzpicture}
+
+\vspace{0.08cm}
+\begin{block}{The fix each cause needs}
+\small A plateau needs only an \textbf{equal} move. A local optimum needs a
+temporary move to a \textbf{worse} state.
+\end{block}
+
+\vspace{-0.05cm}
+{\scriptsize\centering \texttt{tmp/queens\_data.py}, sections~3b and 10.\par}
+
+\note{%
+The previous slide showed a local optimum, and that is the explanation usually
+given for why hill climbing fails. Let us check it. Take every run that failed
+and ask a precise question: is every neighbour strictly worse, or is there a
+neighbour that is equally good? Out of three thousand four hundred and four
+failed runs, only forty-seven, that is one point four per cent, had every
+neighbour strictly worse. In the other ninety-eight point six per cent there
+was a neighbour with exactly the same number of conflicts. The search was not
+on a peak. It was on a plateau, and it stopped because the rule says stop when
+nothing is better. Equal is not better. This distinction decides which fix we add
+next. To leave a peak you must accept a worse state. To cross a
+plateau you only have to accept an equal one, and that is far cheaper. The
+board shown two slides ago is the rare case, not the typical one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Sideways Moves}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{New stopping rule}
+Stop when no neighbour is better \textit{or equal}. The search can now move
+across a flat region.
+\end{block}
+
+\begin{alertblock}{Why there must be a limit}
+On a true plateau it may continue indefinitely. A limit of 100 sideways moves
+ends the run.
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Measured on 8-queens}
+Solved: $14.1\,\% \rightarrow \mathbf{94.4\,\%}$\\
+Steps when solved: $4.1 \rightarrow 19.4$\\
+Work per run: $228 \rightarrow 1{,}244$ evaluations
+\end{exampleblock}
+
+\centering
+\begin{tikzpicture}[scale=0.50]
+  \lscurve
+  % the shoulder is crossed, then the climb continues
+  \node[lsdot] at (2.0,1.78) {};
+  \draw[lsmove=success!70!black] (2.1,2.02) -- (3.2,2.04);
+  \draw[lsmove=success!70!black] (3.5,2.15) -- (4.35,3.45);
+  \node[lsdot=success!70!black] at (4.6,3.60) {};
+  \node[lsnote=success!60!black] at (2.3,2.55) {shoulder:\\crossed};
+  % a true plateau: back and forth until the cap
+  \node[lsdot] at (10.9,1.92) {};
+  \draw[<->,>=Stealth,thick,danger] (10.9,2.18) -- (12.1,2.18);
+  \node[lsnote=danger] at (11.5,2.85) {plateau: stop\\after 100 moves};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\scriptsize\centering 2\,000 random starts, cap of 100 sideways moves;
+\texttt{tmp/queens\_data.py}, section~4.\par}
+
+\note{%
+The fix follows directly from the measurement. Allow the search to move to a
+neighbour that is equally good, not only to one that is better. One word in
+the stopping rule changes, and the search can now cross a flat region. The
+result: the solved rate goes from fourteen per cent to ninety-four per cent.
+That is the largest single improvement in this lecture, and it comes from
+changing one comparison. It is not free. The run now takes about nineteen
+moves instead of four, and about five times as much computation. And it needs
+a limit. If the flat region is a genuine plateau rather than a shoulder, the
+search will walk sideways forever, because every sideways move is legal and
+none of them is progress. We cap it at one hundred sideways moves. The
+algorithm still cannot tell a shoulder from a plateau. The cap ends the run
+after one hundred sideways moves in a row.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Random Restarts}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Repeat from new random states}
+Each run is independent and succeeds with probability $p$. The expected
+number of runs is $1/p$.
+\end{block}
+
+\begin{exampleblock}{Predicted, then measured}
+$p = 0.141 \Rightarrow 1/p = 7.1$ runs.\\
+Measured over 1\,000 trials: \textbf{7.53} runs, 24.1 steps.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Success depends on the stopping rule}
+The loop stops only at $h=0$, so ``100\,\% success'' comes from that rule,
+not from hill climbing.
+\end{alertblock}
+
+\begin{block}{When restarts cost too much}
+If $p$ is very small, $1/p$ restarts is not a plan. For $p=10^{-6}$ you need a
+better algorithm, not more attempts.
+\end{block}
+
+\centering
+\begin{tikzpicture}[scale=0.42]
+  \lscurve
+  % four independent runs; each climbs from its own random start
+  \foreach \sx/\sy/\ex/\ey/\c/\k in {
+      0.5/1.22/1.9/1.82/danger/1,
+      6.9/1.22/8.2/2.62/danger/2,
+      9.95/1.40/10.6/2.05/danger/3,
+      5.3/2.75/4.75/3.55/success!70!black/4}{
+    \node[lsdot=primary!45] at (\sx,\sy) {};
+    \draw[lsmove=\c] (\sx,\sy) -- (\ex,\ey);
+    \node[lsnote=primary,below left] at (\sx,\sy-0.05) {\k};}
+  \node[lsnote=success!60!black] at (4.6,4.05) {run 4 reaches it};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+The second fix needs no change to hill climbing at all. Run it, and if it
+fails, discard the board and run it again from a new random board. Each run
+is independent and succeeds with probability p. The number of runs until the
+first success follows a geometric distribution, so the expected number of runs
+is one over p. We measured p as zero point one four one, so we predict seven
+point one runs. Measured over a thousand trials: seven point five three. The
+prediction and the measurement are close, and that is worth more than either
+number alone. Now the warning. Random restart hill climbing succeeds one hundred per
+cent of the time, but that is not a discovery about hill climbing. It is the
+stopping rule: the loop is not allowed to stop until it has a solution. And
+one over p also tells you the cost. When p is one in a million, you expect a
+million runs, which is too many. Then you need a different algorithm.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Hill-Climbing Variants}
+
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Steepest ascent}
+\small Evaluate all 56, take the best. Most work per step, best step.
+\end{block}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[x=0.40cm]
+  \node[lsnote,anchor=east] at (-0.55,0) {current $h{=}5$};
+  \node[tileseen] at (0,0) {6};
+  \node[tileseen] at (1,0) {4};
+  \node[tileseen] at (2,0) {7};
+  \node[tilebest] at (3,0) {3};
+  \node[tileseen] at (4,0) {5};
+  \node[tileseen] at (5,0) {8};
+  \node[tileseen] at (6,0) {4};
+  \node[tileseen] at (7,0) {6};
+  \node[lsnote,below,align=center] at (3.5,-0.3) {all 8 evaluated,\\the best (3) taken};
+\end{tikzpicture}
+
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{block}{First choice}
+\small Generate neighbours at random, take the first improvement.
+\end{block}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[x=0.40cm]
+  \node[lsnote,anchor=east] at (-0.55,0) {current $h{=}5$};
+  \node[tileunseen] at (0,0) {?};
+  \node[tileunseen] at (1,0) {?};
+  \node[tileseen] at (2,0) {7};
+  \node[tileunseen] at (3,0) {?};
+  \node[tileunseen] at (4,0) {?};
+  \node[tileunseen] at (5,0) {?};
+  \node[tilebest] at (6,0) {4};
+  \node[tileunseen] at (7,0) {?};
+  \node[lsnote,below,align=center] at (3.5,-0.3) {7 seen, then 4: taken.\\the rest never evaluated};
+\end{tikzpicture}
+
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{block}{Stochastic}
+\small Choose among the uphill moves at random, larger gains more likely.
+\end{block}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[x=0.40cm]
+  \node[lsnote,anchor=east] at (-0.55,0) {current $h{=}5$};
+  \node[tileunseen] at (0,0) {6};
+  \node[tilebest] at (1,0) {4};
+  \node[tileunseen] at (2,0) {7};
+  \node[tileup] at (3,0) {3};
+  \node[tileunseen] at (4,0) {5};
+  \node[tileunseen] at (5,0) {8};
+  \node[tileup] at (6,0) {4};
+  \node[tileunseen] at (7,0) {6};
+  \node[lsnote,below,align=center] at (3.5,-0.3) {improving tiles outlined;\\one drawn at random};
+\end{tikzpicture}
+
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+{\centering\tiny Schematic: 8 neighbours of a board with $h=5$; green
+= the move taken.\par}
+\vspace{0.05cm}
+\begin{alertblock}{First-choice search reduces evaluation cost}
+With thousands of neighbours, evaluating all of them for one move is
+expensive. All three variants use the same stopping condition.
+\end{alertblock}
+
+\note{%
+Three variants, all of them still hill climbing. Steepest ascent is what we
+have used: evaluate all fifty-six neighbours and move to the best. First choice
+hill climbing generates neighbours in random order and moves to the first one
+that is an improvement, without looking at the rest. Stochastic hill climbing
+chooses at random among the uphill moves, with the larger improvements more
+likely to be chosen. With fifty-six neighbours the difference is small. With a
+problem whose states have ten thousand neighbours, steepest ascent spends ten
+thousand evaluations to take one step, and first choice usually finds an
+improvement in a handful. That is why first choice is the common one in
+practice. But note what does not change. All three stop when no neighbour is
+better. All three stop in the same places. The variants change the cost of a
+step, not the shape of the landscape.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Simulated Annealing}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Temporary Acceptance of Worse States}
+
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\centering
+\includegraphics[width=\linewidth]{annealing_metal_v2}
+\par\vspace{0.04cm}
+{\scriptsize If $T$ falls too fast, the search stays in the\\ first region it
+finds, as fast-cooled metal stays disordered.}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}{Limitation of improving moves}
+An algorithm that accepts only improving moves cannot leave a local optimum.
+\end{alertblock}
+
+\begin{block}{Simulated annealing}
+\small Always accept an improving move; accept a \textbf{worsening} move with a
+probability that falls over time. The \textbf{temperature} $T$ sets that
+probability, and the \textbf{cooling schedule} is the rule that lowers $T$.
+\end{block}
+
+\centering
+\vspace{-0.15cm}
+\begin{tikzpicture}[scale=0.38]
+  \lscurve
+  \node[lsdot] at (8.4,2.62) {};
+  % hot: a worse move is accepted and the search crosses the valley
+  \draw[lsmove=warning!85!black,dashed] (8.2,2.85) to[bend right=40] (5.5,2.95);
+  \node[lsnote=warning!70!black] at (6.9,4.15) {hot: accept worse,\\cross the valley};
+  % cold: ordinary climbing to the global maximum
+  \draw[lsmove=success!70!black] (5.3,2.95) -- (4.75,3.55);
+  \node[lsdot=success!70!black] at (4.6,3.60) {};
+  \node[lsnote=success!60!black] at (2.6,3.3) {cold: climb};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+Random restarts do not change the stopping rule. Each restart discards the
+current board and begins again. Now change the rule itself. Hill climbing
+cannot leave a peak because it never accepts a worse state. So allow it to
+accept a worse state. But be careful, because the opposite extreme is useless.
+An algorithm that accepts every move regardless of value is a random walk. It
+will visit every state eventually and it will keep none of them, because it
+has no reason to stay anywhere good. What we want is in between, and it should
+change over time. Early on, accept most bad moves and explore widely. Later,
+accept almost none and settle into the best region found. One number will
+control this, and it is called the temperature. The rule that lowers it over
+time is called the cooling schedule, and it is the real content of the
+algorithm.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Annealing in Metallurgy and in the Algorithm}
+
+{\small \textbf{Annealing} is a real process in metallurgy: heat a metal until
+its atoms move freely, then cool it slowly so they settle into an ordered,
+low-energy crystal. Cool it quickly and they freeze in a disordered,
+high-energy arrangement.\par}
+\vspace{0.14cm}
+
+{\centering
+\scriptsize
+\begin{tabular}{@{}p{3.2cm}p{4.0cm}p{4.3cm}@{}}
+\toprule
+ & \textbf{In the furnace} & \textbf{In the algorithm} \\
+\midrule
+The thing that moves & An atom's position & The current state $s$ \\
+What is being reduced & Energy of the arrangement & The objective $h(s)$ \\
+Temperature $T$ & How violently atoms move & How readily a worse state is\newline accepted \\
+Cooling schedule & How fast the furnace cools & How fast $T$ falls with $t$ \\
+Cooled too fast & Brittle metal, frozen defects & Stuck in the first region it found \\
+\bottomrule
+\end{tabular}\par}
+
+\vspace{0.18cm}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Source of the acceptance rule}
+\small The acceptance rule $e^{-\Delta E/T}$ is the Boltzmann factor from
+statistical physics. The algorithm is the physics, applied to states instead of
+atoms.
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{$T$ has no units}
+\small $T$ here is a number on the scale of $h$, not a temperature in degrees.
+If $\Delta E$ is typically 1 or 2, then $T$ starts near 1 or 2.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The name comes from metallurgy, so let us be precise about the process.
+Annealing is a real process used on metals. You heat the metal until its atoms
+have enough energy to move freely, and then you cool it slowly. While it is
+hot, an atom can move into a worse position, and that is what lets the material
+escape a bad arrangement. As it cools, those moves become rarer, and the atoms
+settle into an ordered, low-energy crystal. Cool it quickly instead and the
+atoms freeze wherever they happen to be, defects and all, and the metal is
+brittle. Read the table across. The atom's position becomes the current state.
+The energy of the arrangement becomes the objective function. The temperature
+becomes a number that controls how readily the search accepts a worse state.
+The rate of cooling in the furnace becomes the cooling schedule. And cooling
+too quickly means the same thing in both columns: you are stuck with whatever
+region you happened to be in. The link is also mathematical, because the
+acceptance rule we are about to write, e to the minus delta E over T, is the
+Boltzmann factor from statistical physics. One practical warning. The T in this
+algorithm is a plain number on the same scale as h. It is not degrees. If a
+typical bad move costs one or two conflicts, then a sensible starting
+temperature is around one or two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Acceptance Rule}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\begin{block}{For a move that makes things worse}
+\centerline{$P(\text{accept}) = e^{-\Delta E / T}$}
+$\Delta E = h(\text{next}) - h(\text{current}) > 0$. An improving move is
+always accepted.
+\end{block}
+
+{\centering\scriptsize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& $\Delta E = 1$ & $\Delta E = 2$ & $\Delta E = 5$ \\
+\midrule
+$T = 2.0$ & 0.607 & 0.368 & 0.082 \\
+$T = 1.0$ & 0.368 & 0.135 & 0.007 \\
+$T = 0.5$ & 0.135 & 0.018 & 0.000 \\
+$T = 0.1$ & 0.000 & 0.000 & 0.000 \\
+\bottomrule
+\end{tabular}\par
+\tiny \texttt{queens\_data.py}, section~7.\par}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=7.0cm,height=4.0cm,legend style={font=\tiny,
+  draw=primary!30},legend cell align=left,xmin=0,xmax=5.2,ymin=0,ymax=1.05,
+  xlabel={$\Delta E$ (how much worse)},ylabel={$P(\text{accept})$},
+  xtick={0,1,2,3,4,5},ytick={0,0.5,1},ylabel style={yshift=-0.2cm},
+  clip=false]
+  \addplot[warning!85!black,domain=0:5,samples=60] {exp(-x/2.0)};
+  \addplot[secondary,domain=0:5,samples=60] {exp(-x/1.0)};
+  \addplot[accent!70!black,domain=0:5,samples=60] {exp(-x/0.5)};
+  \addplot[primary,domain=0:5,samples=80] {exp(-x/0.1)};
+  \legend{$T=2.0$,$T=1.0$,$T=0.5$,$T=0.1$}
+  \addplot[only marks,mark=*,mark size=1.6pt,secondary]
+      coordinates {(1,0.368)(2,0.135)(5,0.007)};
+  \node[font=\tiny,text=secondary,anchor=south west] at (axis cs:1.02,0.37)
+       {0.368};
+  \node[font=\tiny,text=secondary,anchor=south west] at (axis cs:2.02,0.14)
+       {0.135};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{alertblock}{Effect of $\Delta E$ and of $T$}
+Larger $\Delta E$: lower $P(\text{accept})$. Lower $T$: lower $P$, so the
+search acts more like hill climbing.
+\end{alertblock}
+
+\note{%
+Here is the rule. If a move improves the board, take it. If a move makes the
+board worse by an amount delta E, take it with probability e to the minus delta
+E over T. Read the table in two directions, because both directions carry a
+design decision. Read across a row, at a fixed temperature of one: a move that
+costs one conflict is accepted thirty-seven times in a hundred, a move that
+costs two is accepted thirteen times, and a move that costs five is accepted
+seven times in a thousand. So a move that adds one conflict is often accepted,
+and a move that adds five almost never is. Now read down a column, at delta E equal to one. At temperature
+two the probability is zero point six. At temperature zero point one it is
+effectively zero. So at low temperature the algorithm accepts no worse move at
+all, which means it has become hill climbing. That is the design. Simulated
+annealing starts as a random walk and ends as hill climbing, and the
+temperature moves it from one to the other.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Simulated Annealing Algorithm}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+{\scriptsize\textsc{Simulated-Annealing}(\textit{problem}, \textit{schedule})}
+
+\vspace{-0.1cm}
+{\scriptsize
+\begin{algorithmic}[1]
+\STATE $current \leftarrow$ a randomly generated state
+\FORALL{$t = 1, 2, 3, \ldots$}
+  \STATE \alert<1>{$T \leftarrow \textit{schedule}(t)$}
+  \IF{$T$ is below the minimum}
+     \RETURN $current$
+  \ENDIF
+  \STATE \alert<2>{$next \leftarrow$ a \textbf{random} neighbour of $current$}
+  \STATE $\Delta E \leftarrow h(next) - h(current)$
+  \IF{\alert<3>{$\Delta E < 0$}}
+     \STATE $current \leftarrow next$
+  \ELSE
+     \STATE \alert<4>{$current \leftarrow next$ with probability
+            $e^{-\Delta E / T}$}
+  \ENDIF
+\ENDFOR
+\end{algorithmic}}
+\end{column}
+\begin{column}{0.41\textwidth}
+\only<1>{\begin{block}{$T$ falls with $t$}
+The schedule is a function of time only. It does not look at the board.
+\end{block}}
+\only<2>{\begin{exampleblock}{One neighbour, not 56}
+A step costs \textbf{one} evaluation. Hill climbing pays 56 for every step.
+\end{exampleblock}}
+\only<3>{\begin{block}{Improving moves: always accepted}
+The temperature never blocks a good move.
+\end{block}}
+\only<4>{\begin{alertblock}{The only line that differs}
+Delete this line and the code is first-choice hill climbing.
+\end{alertblock}}
+
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}
+  \useasboundingbox (-0.3,-0.45) rectangle (5.6,2.35);
+  \only<1>{%
+    \begin{axis}[lsaxis,width=5.4cm,height=3.3cm,xmin=0,xmax=600,ymin=0,
+      ymax=2.1,xlabel={step $t$},ylabel={$T$},xtick={0,300,600},
+      ytick={0,1,2},xlabel style={yshift=0.15cm}]
+      \addplot[danger,domain=0:600,samples=80] {2.0*0.995^x};
+      \node[font=\tiny,text=danger,anchor=south west] at (axis cs:260,0.9)
+           {$T = 2.0 \times 0.995^{t}$};
+    \end{axis}}
+  \only<2>{%
+    \node[font=\tiny\bfseries,text=primary] at (1.2,2.15) {hill climbing};
+    \node[font=\tiny\bfseries,text=primary] at (4.3,2.15) {annealing};
+    \node[circle,draw=primary,fill=secondary!20,inner sep=2pt] (h) at (1.2,0.9) {};
+    \foreach \a in {0,20,...,340}
+      \draw[->,>=Stealth,primary!45] (h) -- ++(\a:0.85);
+    \node[font=\tiny,text=primary] at (1.2,-0.25) {56 evaluations};
+    \node[circle,draw=primary,fill=secondary!20,inner sep=2pt] (s) at (4.3,0.9) {};
+    \draw[->,>=Stealth,success!70!black,very thick] (s) -- ++(35:0.9);
+    \node[font=\tiny,text=success!60!black] at (4.3,-0.25) {1 evaluation};}
+  \only<3->{%
+    \begin{scope}[scale=0.44]
+      \lscurve
+      \only<3>{%
+        \node[lsdot] at (7.4,1.70) {};
+        \draw[lsmove=success!70!black] (7.6,2.0) -- (8.25,2.75);
+        \node[lsnote=success!60!black] at (10.8,3.2) {$\Delta E<0$:\\always move};}
+      \only<4>{%
+        \node[lsdot] at (8.4,2.62) {};
+        \draw[lsmove=danger,dashed] (8.7,2.55) -- (9.5,1.95);
+        \node[lsnote=danger] at (10.4,3.3)
+             {worse: move with\\probability $e^{-\Delta E/T}$};
+        \node[lsnote=primary!60] at (6.0,-0.3)
+             {hill climbing never takes this arrow};}
+    \end{scope}}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+The algorithm, in full. At each step, read the temperature from the schedule.
+If it has fallen below the minimum, stop and return the current state.
+Otherwise pick one random neighbour, not all fifty-six, and compute delta E. If
+the neighbour is better, move to it. If it is worse, move to it with
+probability e to the minus delta E over T. Three things to notice. First, the
+schedule is a function of the step number alone. It does not look at the board
+and it does not know whether the search is doing well. Second, a step costs one
+evaluation, because only one neighbour is generated. Hill climbing pays
+fifty-six for every step it takes, so these two algorithms are not comparable
+by counting steps. Third, look at the line in the else branch. Delete it, and
+what remains is first-choice hill climbing. One line separates the two
+methods.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Tracing Annealing on 4-Queens}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\vspace{0.1cm}
+\only<1>{\sapair{\saCurA}{\saNxtA}}%
+\only<2>{\sapair{\saCurB}{\saNxtB}}%
+\only<3>{\sapair{\saCurC}{\saNxtC}}%
+\only<4>{\sapair{\saCurD}{\saNxtD}}%
+\only<5>{\sapair{\saCurE}{\saNxtE}}%
+\only<6>{\sapair{\saCurF}{\saNxtF}}
+\par\vspace{0.10cm}
+{\scriptsize
+\only<1>{$[2,2,2,4] \rightarrow [2,3,2,4]$}%
+\only<2>{$[2,3,2,4] \rightarrow [2,2,2,4]$}%
+\only<3>{$[2,2,2,4] \rightarrow [2,2,2,3]$}%
+\only<4>{$[2,2,2,3] \rightarrow [2,2,1,3]$}%
+\only<5>{$[2,2,1,3] \rightarrow [2,2,3,3]$}%
+\only<6>{$[2,2,1,3] \rightarrow [2,4,1,3]$}}
+
+\vspace{0.12cm}
+\begin{tikzpicture}[x=0.78cm,y=1.05cm]
+  % T per step and the outcome, revealed one step at a time
+  % (tmp/queens4_data.py, section 3)
+  \useasboundingbox (-0.5,-0.65) rectangle (6.1,1.35);
+  \draw[primary!40] (0.1,0) -- (6.0,0);
+  \node[font=\tiny,text=primary!70,anchor=east] at (0.1,1.0) {$T$};
+  \foreach \t/\T/\lab/\c [count=\k] in {
+      1/1.000/{better}/success!70!black,
+      2/0.800/{$P{=}.287$\\accepted}/warning!85!black,
+      3/0.640/{equal}/success!70!black,
+      4/0.512/{better}/success!70!black,
+      5/0.410/{$P{=}.087$\\refused}/danger,
+      6/0.328/{solved}/success!70!black}{
+    \only<\k->{%
+      \fill[secondary!25] (\t-0.22,0) rectangle (\t+0.22,\T);
+      \node[font=\tiny,text=primary,above] at (\t,\T) {\T};
+      \node[font=\tiny,text=\c,align=center,below] at (\t,-0.02) {\lab};}
+    \only<\k>{\fill[secondary!75] (\t-0.22,0) rectangle (\t+0.22,\T);}}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\only<1>{%
+\begin{block}{Step 1 \hfill $T = 1.000$}
+Column 2 to row 3. $\Delta E = -1$: better.
+\end{block}
+\begin{exampleblock}{Accepted with no random draw}
+The temperature never blocks an improving move.
+\end{exampleblock}}
+\only<2>{%
+\begin{alertblock}{Step 2 \hfill $T = 0.800$}
+Column 2 back to row 2. $\Delta E = +1$: worse.\\
+$P = e^{-1/0.8} = 0.287$, drew $u = 0.020$.
+\end{alertblock}
+\begin{exampleblock}{$u < P$, so it is accepted}
+The search has just accepted a temporary worsening. Hill climbing cannot
+make this move.
+\end{exampleblock}}
+\only<3>{%
+\begin{block}{Step 3 \hfill $T = 0.640$}
+Column 4 to row 3. $\Delta E = 0$: equal.
+\end{block}
+\begin{exampleblock}{Equal is always accepted}
+$e^{0/T} = 1$ at every temperature, so sideways moves are always accepted.
+\end{exampleblock}}
+\only<4>{%
+\begin{block}{Step 4 \hfill $T = 0.512$}
+Column 3 to row 1. $\Delta E = -2$: better.
+\end{block}
+\begin{exampleblock}{Down to 1 conflict}
+Accepted at once.
+\end{exampleblock}}
+\only<5>{%
+\begin{alertblock}{Step 5 \hfill $T = 0.410$}
+$\Delta E = +1$ --- \textbf{the same size of move as step 2}.\\
+$P = e^{-1/0.41} = 0.087$, drew $u = 0.521$.
+\end{alertblock}
+\begin{exampleblock}{$u > P$, so it is refused}
+$P$ fell from 0.287 to 0.087. Nothing else changed.
+\end{exampleblock}}
+\only<6>{%
+\begin{exampleblock}{Step 6 \hfill $T = 0.328$}
+Column 2 to row 4. $\Delta E = -2$. Solved: $[2,4,1,3]$.
+\end{exampleblock}
+\begin{block}{The same answer as before}
+Hill climbing reached this board too, from a different starting state.
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Six proposed moves, with the arithmetic shown each time. Step one: column two
+to row three, delta E is minus one, so the board improves and it is accepted
+with no random draw. Step two is the one to watch. The same queen goes back
+to row two, delta E is plus one, and the board gets worse. The probability is e
+to the minus one over zero point eight, which is zero point two eight seven. We
+draw zero point zero two zero, which is below it, so the move is accepted. The
+search has just undone its own progress deliberately, and hill climbing cannot
+do that. Step three has delta E zero, and e to the zero is one at every
+temperature, so sideways moves are always accepted. Step four improves by two. Now
+step five, and compare it with step two. Delta E is plus one again, exactly the
+same size of move. But the temperature has fallen to zero point four one, so
+the probability is zero point zero eight seven instead of zero point two eight
+seven, and this time the draw refuses it. Nothing changed except the
+temperature. Step six solves the board.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cooling Schedule Effects}
+
+\vspace{0.05cm}
+{\centering\small 400 runs of each schedule, $T_0 = 2.0$, geometric cooling
+$T \leftarrow \alpha T$\par}
+\vspace{0.12cm}
+
+\begin{columns}[T]
+\begin{column}{0.40\textwidth}
+\vspace{0.3cm}
+{\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Schedule} & \textbf{Solved} & \textbf{Evals} \\
+\midrule
+$\alpha = 0.995$ (slow)   & 87.8\,\% & 851 \\
+$\alpha = 0.98$           & 51.5\,\% & 371 \\
+$\alpha = 0.90$ (fast)    & 10.0\,\% & 92 \\
+\bottomrule
+\end{tabular}\par}
+\end{column}
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=7.4cm,height=4.0cm,ymode=log,xmin=0,xmax=2100,
+  ymin=5e-5,ymax=4,xlabel={step $t$},ylabel={temperature $T$ (log scale)},
+  xtick={0,500,1000,1500,2000},ytick={1e-4,1e-2,1},
+  yticklabels={$10^{-4}$,$10^{-2}$,$1$},clip=false]
+  \addplot[warning!85!black,domain=0:1976,samples=40] {2*0.995^x};
+  \addplot[secondary,domain=0:490,samples=40] {2*0.98^x};
+  \addplot[danger,domain=0:94,samples=30] {2*0.90^x};
+  \draw[primary!40,dashed] (axis cs:0,1e-4) -- (axis cs:2100,1e-4);
+  \node[font=\tiny,text=warning!70!black,anchor=south west]
+       at (axis cs:1150,0.01) {$\alpha=0.995$: 87.8\,\%};
+  \node[font=\tiny,text=secondary,anchor=west]
+       at (axis cs:500,0.0003) {$\alpha=0.98$: 51.5\,\%};
+  \node[font=\tiny,text=danger,anchor=west]
+       at (axis cs:100,0.012) {$\alpha=0.90$: 10.0\,\%};
+  \node[font=\tiny,text=primary!60,anchor=south east]
+       at (axis cs:2100,1e-4) {stop at $T_{\min}$};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{alertblock}{The theoretical guarantee is not usable}
+Cooling slowly enough to guarantee the global optimum means $T \propto
+1/\log t$ --- slower than enumerating the 16.8 million states.
+\end{alertblock}
+
+\vspace{-0.1cm}
+{\scriptsize\centering \texttt{tmp/queens\_data.py}, section~6.\par}
+
+\note{%
+The acceptance rule is fixed. The only thing left to choose is how fast the
+temperature falls, and that choice decides the solved rate. Three schedules,
+measured. Multiplying the temperature by zero point nine nine five each step
+solves the problem eighty-eight times in a hundred, using about eight hundred
+and fifty evaluations. Multiply by zero point nine eight and it drops to
+fifty-two per cent. Multiply by zero point nine and it falls to ten per
+cent. Same algorithm, same acceptance rule, same starting temperature. Only
+the cooling rate changed. When T falls too fast, worse moves stop being
+accepted early, and the search stays in the region where it was at that time.
+In other words: the same thing happens to metal that is cooled too quickly. Now the honest part. There is a theorem that says if the
+temperature falls slowly enough, in proportion to one over the logarithm of
+time, simulated annealing finds the global optimum with probability one. That
+schedule is slower than checking all sixteen point eight million states one by
+one. In practice, a fast geometric schedule is used, accepting a good answer
+rather than a certain one.%
+}
+
+\end{frame}
+
+%=====================================================================
+%---------------------------------------------------------------------
+\begin{frame}{Comparison of Single-State Methods}
+
+\vspace{0.05cm}
+{\centering\small The only fair axis is \textbf{objective-function
+evaluations}: one hill-climbing step costs 56 of them, one annealing step
+costs 1.\par}
+\vspace{0.08cm}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\vspace{0.35cm}
+{\centering
+\scriptsize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Method} & \textbf{Solved} & \textbf{Evals} \\
+\midrule
+Hill climbing, one run          & 14.1\,\%  & 228 \\
++ sideways moves                & 94.4\,\%  & 1\,244 \\
++ random restarts               & 100\,\%   & 1\,723 \\
+Simulated annealing             & 87.8\,\%  & \textbf{851} \\
+\bottomrule
+\end{tabular}\par}
+\end{column}
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[lsaxis,width=6.6cm,height=4.3cm,xmode=log,xmin=120,xmax=4000,
+  ymin=0,ymax=110,xlabel={evaluations per run (log scale)},
+  ylabel={solved (\%)},ytick={0,50,100},clip=false,
+  xtick={200,500,1000,2000},xticklabels={200,500,1\,000,2\,000}]
+  \fill[success!10] (axis cs:120,80) rectangle (axis cs:1500,110);
+  \node[font=\tiny,text=success!60!black,anchor=north west]
+       at (axis cs:126,108) {cheap and strong};
+  \addplot[only marks,mark=*,mark size=2pt,primary!60] coordinates {(228,14.1)};
+  \addplot[only marks,mark=*,mark size=2pt,secondary]
+      coordinates {(1244,94.4)(1723,100)};
+  \addplot[only marks,mark=*,mark size=2.4pt,success!70!black]
+      coordinates {(851,87.8)};
+  \node[font=\tiny,anchor=west] at (axis cs:255,14.1) {hill climbing};
+  \node[font=\tiny,anchor=north west] at (axis cs:1290,93) {sideways};
+  \node[font=\tiny,anchor=west] at (axis cs:1900,101) {restarts};
+  \node[font=\tiny,anchor=north,text=success!50!black] at (axis cs:851,85)
+       {\textbf{annealing}};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{alertblock}{Choosing a method by budget}
+\small Restarts are the only method here that always finishes, and they cost
+twice annealing. Annealing is the cheapest method that is also strong.
+\end{alertblock}
+
+\note{%
+Put the single-state methods on one table, and count evaluations of the
+objective function. This is the only fair axis. One hill-climbing step costs
+fifty-six evaluations, because it scores every neighbour before it moves. One
+annealing step costs one, because it scores a single proposal. Counting steps
+would compare quantities that are not the same size. The table shows that plain
+hill climbing is cheap and usually fails. Sideways moves reach ninety-four per
+cent for about five times the cost. Random restarts reach one hundred per cent
+for slightly more, and they are the only method here that always finishes.
+Simulated annealing reaches eighty-eight per cent for eight hundred and
+fifty-one evaluations, which makes it the cheapest of the strong methods. Read
+this as a budget question rather than a ranking. If you must have an answer,
+take restarts. If you have a fixed evaluation budget, take annealing.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Local Search}
+
+\begin{columns}[T]
+\begin{column}{0.56\textwidth}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{Three decisions define the problem}: how a state is written,
+what number scores it, and which states are neighbours.
+\item \textbf{Two causes of stopping look the same at the current state.} On 8-queens,
+98.6\,\% of failures are plateaus and 1.4\,\% are local optima.
+\item \textbf{Compare methods by evaluations, not by steps.} Here that makes
+simulated annealing the cheapest strong method.
+\end{enumerate}
+\end{column}
+\begin{column}{0.40\textwidth}
+\centering
+\vspace{0.2cm}
+\begin{tikzpicture}[scale=0.44]
+  \lscurve
+  \node[lsdot] at (2.6,1.79) {};
+  \node[lsnote=success!60!black] at (1.8,0.3) {flat: plateau or shoulder\\$\to$ sideways moves};
+  \node[lsdot] at (8.4,2.62) {};
+  \node[lsnote=danger] at (9.6,0.3) {local optimum\\$\to$ annealing, restarts};
+  \node[lsdot=success!70!black] at (4.6,3.60) {};
+  \node[lsnote=success!60!black] at (4.6,4.25) {goal};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\begin{block}{Learning Check}
+\small Given a board and its 56 neighbour values, which move does hill
+climbing make, does it stop there, and is that a local optimum or a plateau?
+\end{block}
+
+\vspace{0.04cm}
+{\centering\small \textbf{Still open:} every method today held \textbf{one}
+state, so it could only ever be in one place on that curve. Two good boards
+could never be combined, because the algorithm never held both. Lecture 04b
+keeps a \textbf{population}.\par}
+
+\note{%
+Three things to remember. First, the three design decisions come before the
+algorithm: the state representation, the objective function, and the
+neighbourhood. Change the representation and the size of the problem changes by
+a factor of two hundred and sixty-four, before any algorithm runs. Second,
+hill climbing stops for two causes that look the same at the current state. On
+eight queens, only one and a half per cent of failures are true local optima;
+ninety-eight and a half per cent are plateaus. Sideways moves cross a plateau
+and they are nearly free. Leaving a local optimum requires accepting a worse
+state, which is what simulated annealing does. Third, compare methods by
+counting evaluations of the objective function, and on this problem that makes
+annealing the cheapest strong method. Now the limit. Every method today held
+exactly one state, so at any moment it was in exactly one place on the
+landscape. Random restarts ran many searches, but one after another, sharing
+nothing. So one operation was impossible all lecture. If two boards are each
+good in a different region, nothing here can combine them, because nothing here
+ever holds two boards at once. Lecture four b keeps a population and defines an
+operator that builds a new state out of two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 04b} --- Genetic Algorithms}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~4.1.4}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

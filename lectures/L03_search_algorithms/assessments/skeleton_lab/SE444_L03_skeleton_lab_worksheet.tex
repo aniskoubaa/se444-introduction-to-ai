@@ -1,0 +1,262 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=2.2cm,bottom=2cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{array}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+\definecolor{codegreen}{HTML}{176B3A}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 — Introduction to Artificial Intelligence}
+\rhead{\small\color{accent}Search Skeleton Lab}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  language=Python,
+  basicstyle=\small\ttfamily,
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{codegreen},
+  showstringspaces=false,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{rule},
+  backgroundcolor=\color{soft},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+\newcounter{ansno}
+\newcommand{\answerbox}[1]{%
+  \par\vspace{4pt}%
+  \stepcounter{ansno}%
+  \noindent\TextField[
+    name=Answer\theansno,
+    multiline=true,
+    width=\linewidth,
+    height=#1cm,
+    charsize=10pt,
+    color=black,
+    backgroundcolor={0.976 0.984 0.992},
+    bordercolor={0.72 0.77 0.815},
+    borderwidth=0.6,
+    borderstyle=S,
+    value={}
+  ]{}%
+  \par\vspace{6pt}}
+
+\newcommand{\thead}[3]{%
+  \par%
+  \Needspace{5\baselineskip}%
+  \vspace{6pt}%
+  \noindent{\color{accent}\large\bfseries #1}\\[2pt]
+  {\small\color{black!60}\textbf{Suggested time:} #2 \quad\textbullet\quad \textbf{File:} \texttt{#3}}
+  \par\vspace{2pt}\hrule height 0.6pt\vspace{6pt}}
+
+\newcommand{\searchgraph}{%
+\par\noindent\fcolorbox{rule}{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+    \textbf{Directed weighted graph and heuristic:}\quad
+    \texttt{S -> A(2), B(1)};\quad
+    \texttt{A -> C(2), D(5)};\quad
+    \texttt{B -> A(1), D(4)};\\
+    \texttt{C -> G(5)};\quad
+    \texttt{D -> C(1), G(3)};\quad
+    \texttt{G ->}\\[2pt]
+    $h(S)=6,\ h(A)=5,\ h(B)=6,\ h(C)=4,\ h(D)=2,\ h(G)=0$.\\
+    Successors and equal-priority states are ordered alphabetically. A goal is accepted
+    when popped unless stated otherwise. This is Part C of the Week 3 review bank.}}\par\vspace{5pt}}
+
+\begin{document}
+\begin{Form}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} Search Skeleton Lab}\\[4pt]
+  {\large Five Algorithms, One Loop, Two Knobs}\\[6pt]
+  {\small SE 444 — Introduction to Artificial Intelligence \quad\textbullet\quad Alfaisal University}
+\end{center}
+
+\vspace{4pt}
+\noindent\begin{tikzpicture}
+  \draw[rule,fill=soft,rounded corners=3pt] (0,0) rectangle (\linewidth,1.9);
+  \node[anchor=north west,inner sep=0pt] at (0.4,1.72)
+    {\small Name:\ \TextField[name=StudentName,width=6.2cm,height=0.62cm,charsize=10pt,
+       bordercolor={0.72 0.77 0.815},backgroundcolor={1 1 1},borderwidth=0.6]{}%
+     \hspace{0.5cm} Student ID:\ \TextField[name=StudentID,width=4cm,height=0.62cm,charsize=10pt,
+       bordercolor={0.72 0.77 0.815},backgroundcolor={1 1 1},borderwidth=0.6]{}};
+  \node[anchor=north west,inner sep=0pt] at (0.4,0.85)
+    {\small Section:\ \TextField[name=Section,width=2.6cm,height=0.62cm,charsize=10pt,
+       bordercolor={0.72 0.77 0.815},backgroundcolor={1 1 1},borderwidth=0.6]{}%
+     \hspace{0.5cm} Date:\ \TextField[name=Date,width=3.2cm,height=0.62cm,charsize=10pt,
+       bordercolor={0.72 0.77 0.815},backgroundcolor={1 1 1},borderwidth=0.6]{}%
+     \hspace{0.5cm}\color{black!60} 6 tasks \quad 45 minutes};
+\end{tikzpicture}
+
+\vspace{8pt}
+{\small\textbf{The claim you are testing.} BFS, DFS, uniform-cost search, greedy
+best-first search and A$^*$ are not five algorithms. They are one loop with two
+knobs: the \textit{ordering discipline} of the frontier, and the \textit{key}
+used to order it. You will build the loop once and turn the knobs five times.}
+
+\vspace{4pt}
+{\small\textbf{How to work.} Open \texttt{se444\_search\_lab\_student.py} and complete
+the parts marked \texttt{TODO}. Run \texttt{python3 check\_lab.py} as often as you like;
+it reports each task separately. Write predictions in this worksheet
+\textit{before} you run the checker — a prediction you got wrong is the most
+useful thing you will produce today.}
+
+\vspace{4pt}
+\searchgraph
+
+% ------------------------------------------------------------------ T1
+\thead{Task 1. The FIFO frontier}{5 minutes}{se444\_search\_lab\_student.py}
+
+Complete \texttt{FIFOFrontier.push} and \texttt{FIFOFrontier.pop}. Note that
+\texttt{push} accepts a \texttt{key} argument and ignores it.
+
+Why does breadth-first search ignore the key? What is it ordering by instead?
+
+\answerbox{2.0}
+
+% ------------------------------------------------------------------ T2
+\thead{Task 2. The LIFO frontier}{5 minutes}{se444\_search\_lab\_student.py}
+
+Complete \texttt{LIFOFrontier}. Exactly one thing changes from Task 1.
+
+\textbf{Predict before running.} Successors are pushed in alphabetical order.
+From \texttt{S} we push \texttt{A} then \texttt{B}. Which one does DFS expand
+first, and why?
+
+\answerbox{2.0}
+
+% ------------------------------------------------------------------ T3
+\thead{Task 3. The priority frontier}{8 minutes}{se444\_search\_lab\_student.py}
+
+Complete \texttt{PriorityFrontier} using \texttt{heapq}. The course rule is that
+equal keys are broken alphabetically by state.
+
+\textbf{Do not write tie-breaking code.} Choose the order of the elements in the
+tuple you push so that \texttt{heapq} gives you the alphabetical tie-break for
+free. Write the tuple you pushed, and explain in one sentence why it works.
+
+\answerbox{2.5}
+
+% ------------------------------------------------------------------ T4
+\thead{Task 4. The admission rule}{12 minutes}{\ \ function \texttt{search}}
+
+Two lines inside \texttt{search} decide whether a child is put on the frontier.
+They are the entire difference between a \textit{reached set} and \textit{best-cost}
+logic:
+
+\begin{lstlisting}
+if cost_sensitive:
+    admit = ...   # the route to child is cheaper than any we knew
+else:
+    admit = ...   # child has never been seen at all
+\end{lstlisting}
+
+Write both. Then answer: the goal test in this loop happens when a state is
+\textbf{popped}, not when it is generated. Give a concrete route in the graph
+above that would be returned incorrectly if we tested on generation instead.
+
+\answerbox{3.2}
+
+% ------------------------------------------------------------------ T5
+\thead{Task 5. The evaluation keys}{5 minutes}{\ \ \texttt{key\_ucs}, \texttt{key\_greedy}, \texttt{key\_astar}}
+
+One line each. State what each algorithm orders its frontier by, then write the code.
+
+\answerbox{2.5}
+
+% ------------------------------------------------------------------ T6
+\thead{Task 6. The stale entry}{10 minutes}{\ \ function \texttt{search}}
+
+\texttt{heapq} has no decrease-key operation. When a cheaper route to a state is
+found, the older and more expensive entry stays in the heap and will be popped
+later. Write the condition that recognises such an entry.
+
+Then run UCS on the graph above and count how many times your guard fires.
+Now run it on \texttt{GRAPH2} in the same file and count again.
+
+\textbf{The guard fires zero times on the Part C graph.} Explain why — what has
+already happened by the time the superseded entry would reach the front of the
+heap? Then say what this tells you about testing a search implementation on one
+small graph.
+
+\answerbox{3.6}
+
+\newpage
+% ------------------------------------------------------------------ Results
+\thead{Part B. Results and analysis}{15 minutes}{\ \ \texttt{python3 check\_lab.py}}
+
+Fill this in from your own runs, then answer the four questions below.
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.6}
+\noindent\begin{tabular}{@{}>{\bfseries}p{2.1cm}|p{4.2cm}|p{1.8cm}|p{6.4cm}@{}}
+\textnormal{\bfseries Algorithm} & \textbf{Path returned} & \textbf{Cost} & \textbf{States expanded, in order} \\
+\hline
+BFS    & & & \\
+\hline
+DFS    & & & \\
+\hline
+UCS    & & & \\
+\hline
+Greedy & & & \\
+\hline
+A$^*$  & & & \\
+\end{tabular}
+
+\vspace{10pt}
+\textbf{B1.} The cheapest route costs 8. BFS returned a route costing 9. BFS is
+described as \textit{complete and optimal} — explain precisely why there is no
+contradiction here.
+
+\answerbox{2.6}
+
+\textbf{B2.} DFS returned the cost-8 route, which UCS and A$^*$ also found. Is
+DFS therefore optimal on this graph? Is it optimal in general? Distinguish the
+two questions carefully.
+
+\answerbox{2.6}
+
+\textbf{B3.} Greedy expanded the fewest states of any algorithm here and still
+returned the most expensive route. Name the state whose heuristic value misled
+it, and state what information greedy search discards that A$^*$ keeps.
+
+\answerbox{2.6}
+
+\textbf{B4.} A$^*$ expanded five states. UCS also expanded five states. The
+heuristic is admissible and consistent, so why did it buy nothing on this graph?
+What property would a graph need for A$^*$ to expand visibly fewer states than UCS?
+
+\answerbox{2.8}
+
+\vspace{6pt}
+\noindent\fcolorbox{rule}{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+    \textbf{Where this goes next.} You have now written the loop that
+    \textbf{Q37} of the Week 3 review bank asks you to complete from a skeleton,
+    and the bug that \textbf{Q39} asks you to diagnose is the Task 4 admission
+    rule with the wrong branch taken. Do both as homework.}}
+
+\end{Form}
+\end{document}

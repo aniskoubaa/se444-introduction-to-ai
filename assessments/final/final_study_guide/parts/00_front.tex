@@ -1,0 +1,61 @@
+% ================================================================ FRONT MATTER
+\begin{center}
+{\large\bfseries Alfaisal University}\\[4pt]
+{\LARGE\bfseries AI444 Introduction to Artificial Intelligence}\\[6pt]
+{\Huge\bfseries Final Exam Study Guide}\\[6pt]
+{\large Planning $\cdot$ Uncertainty $\cdot$ Bayes' rule $\cdot$ Bayesian networks $\cdot$ MDPs $\cdot$ Game theory}\\[3pt]
+{\normalsize Lectures L09a to L12b \quad$\cdot$\quad Fall 2026}
+\end{center}
+
+\begin{keybox}
+\textbf{One guide instead of nine.} The nine lecture study guides stay available for extra practice. This guide is the short path: one chapter per topic, the ideas you must hold, one worked example that shows \emph{how to think}, and a few problems to try alone. The answers are at the end, in Section~\ref{sec:answers}.
+
+\textbf{What this guide trains.} Not memory, but \textbf{reasoning}: reading a new situation, choosing the right tool, applying it step by step, and checking that the answer makes sense. Every scenario and every number here is new. The exam will also use new scenarios and new numbers, so practise the \emph{method}, not the answers.
+\end{keybox}
+
+\section*{How to use this guide}
+\begin{tabularx}{\linewidth}{@{}p{30mm}X@{}}\toprule
+Pass & What to do\\\midrule
+\textbf{1. Read} & For each chapter, read the \Key{Key ideas} box and the \Caution{Traps}. Close the page and say the ideas aloud in your own words.\\
+\textbf{2. Follow} & Cover the worked example with a sheet of paper. Read only the question, try it, then uncover one step at a time.\\
+\textbf{3. Try alone} & Do the \textcolor{amber!80!black}{\textbf{Your turn}} problems on paper, with a calculator and without notes. Then compare with Section~\ref{sec:answers}. Mark every step you missed, not only the final number.\\
+\textbf{4. Mix} & Do the mixed practice in Section~\ref{sec:mixed}. There, the chapter title does not tell you the tool: you must choose it.\\
+\textbf{5. Last day} & Read only the one-page summary in Section~\ref{sec:sheet} and the Traps boxes.\\\bottomrule
+\end{tabularx}
+
+\section*{The four-step routine for every problem}
+\begin{center}
+\begin{tikzpicture}[node distance=4mm, box/.style={draw=blue!60,fill=light,rounded corners=2pt,text width=32mm,minimum height=17mm,align=center,font=\small}]
+\node[box] (a) {\textbf{1. Read}\\What is given?\\What is asked?};
+\node[box,right=of a] (b) {\textbf{2. Name the tool}\\Which rule or\\algorithm fits?};
+\node[box,right=of b] (c) {\textbf{3. Apply}\\Write every step\\with the numbers};
+\node[box,right=of c] (d) {\textbf{4. Check}\\Does the answer\\make sense?};
+\draw[bnarr] (a)--(b); \draw[bnarr] (b)--(c); \draw[bnarr] (c)--(d);
+\end{tikzpicture}
+\end{center}
+Step 4 catches most lost marks. A probability above 1, a heuristic larger than the real cost, a ``Nash equilibrium'' that one player wants to leave: each of these is a signal to go back one step. Every worked example in this guide ends with a check.
+
+\section*{Recognise the problem, then choose the tool}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{62mm}>{\raggedright\arraybackslash}X@{}}\toprule
+When the question gives you \dots & Use \dots\\\midrule
+a start state, action schemas (\PRE, \ADD, \DEL) and a goal & planning: applicability, \Res, forward or backward search, heuristics (Ch.~\ref{sec:planning})\\
+a full joint table of probabilities & sum, divide, normalise (Ch.~\ref{sec:prob})\\
+$P(\text{evidence}\cond\text{cause})$ and a prior, but asks for $P(\text{cause}\cond\text{evidence})$ & Bayes' rule, or count with 1\,000 cases (Ch.~\ref{sec:bayes})\\
+a graph with arrows and small tables, and asks ``independent?'' & d-separation (Ch.~\ref{sec:bn})\\
+the same graph, and asks for a number such as $P(X\cond e)$ & enumeration or variable elimination (Ch.~\ref{sec:inference})\\
+states, actions with chance outcomes, rewards, a discount $\gamma$ & expected utility, Bellman, value iteration (Ch.~\ref{sec:mdp})\\
+two or more decision makers and a payoff matrix & best responses, Nash equilibrium, mixed strategy (Ch.~\ref{sec:games})\\\bottomrule
+\end{tabularx}
+
+\section*{How exam answers are marked}
+\begin{itemize}
+\item \textbf{Show your steps.} A correct method earns marks even after a small arithmetic mistake. A later part that correctly uses your wrong number from an earlier part can still earn full marks.
+\item \textbf{MCQ}: one letter. \textbf{MSQ}: every correct letter. An exact set gives 1 point; one missing or one extra letter gives 0.5; two or more mistakes give 0. So do not add a letter you are unsure of only ``to be safe''.
+\item Round to 3 decimal places. Short phrases and tables are fine: marks are for the reasoning, not for English grammar.
+\item A formula page is attached to the exam (Bayes' rule, the network product, Bellman, \Res). Your memory is for \emph{when} to use each formula, not for the formula itself.
+\end{itemize}
+
+\setcounter{tocdepth}{1}
+\renewcommand{\contentsname}{Contents}
+\tableofcontents
+\newpage

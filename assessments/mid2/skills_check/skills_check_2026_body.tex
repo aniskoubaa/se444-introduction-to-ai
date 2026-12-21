@@ -1,0 +1,408 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=20mm,right=18mm,top=17mm,bottom=18mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,tabularx,graphicx,enumitem,fancyhdr,lastpage,xcolor,needspace,mdframed}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\definecolor{seblue}{HTML}{183477}
+\definecolor{solutionbg}{HTML}{F3F7FC}
+\definecolor{scenebg}{HTML}{FAF7EE}
+\definecolor{axbg}{HTML}{EEF6EE}
+\hypersetup{colorlinks=true,linkcolor=seblue,urlcolor=seblue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.15}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.18em,parsep=0pt,leftmargin=2em}
+\setlist[itemize]{topsep=0.2em,itemsep=0.1em,parsep=0pt}
+\hyphenpenalty=10000\exhyphenpenalty=10000
+% ---- Logistics: edit once the slot is confirmed ----
+\newcommand{\ExamDate}{To be announced}
+\newcommand{\ExamTime}{75 minutes}
+\newcommand{\ExamRoom}{AssessX (proctored, in class)}
+% ----------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small AI444 Midterm 2 Skills Check Fall 2026\ifsolutions\ --- Solutions\fi}
+\fancyhead[R]{\small Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\Question}[5]{\Needspace{8\baselineskip}\subsection*{Question #1 --- #2 \hfill #3, #4 min, CLO #5}}
+\newcommand{\PartHead}[1]{\Needspace{16\baselineskip}\section*{#1}}
+\newcommand{\Part}[2]{\par\Needspace{6\baselineskip}\smallskip\textbf{(#1)}~[#2]~}
+% AssessX item tag: #1 item number, #2 question type, #3 points, #4 auto-graded?
+\newcommand{\AX}[4]{\par\nopagebreak{\raggedleft\scriptsize\colorbox{axbg}{\textsf{AssessX item #1 \textperiodcentered{} #2 \textperiodcentered{} #3 pt \textperiodcentered{} #4}}\par}}
+\newmdenv[linecolor=seblue!35,backgroundcolor=solutionbg,linewidth=0.7pt,roundcorner=3pt,innertopmargin=7pt,innerbottommargin=7pt,innerrightmargin=9pt,innerleftmargin=9pt,skipabove=7pt,skipbelow=9pt]{solutionframe}
+\newmdenv[linecolor=black!25,backgroundcolor=scenebg,linewidth=0.6pt,roundcorner=3pt,innertopmargin=6pt,innerbottommargin=6pt,innerrightmargin=8pt,innerleftmargin=8pt,skipabove=5pt,skipbelow=6pt]{sceneframe}
+\newcommand{\Answer}[1]{\ifsolutions\begin{solutionframe}{\color{seblue}\bfseries Solution}\par\smallskip #1\end{solutionframe}\fi}
+% one solution row: bold label on the left, content hangs beside it
+\newcommand{\Step}[2]{\par\smallskip\noindent\begin{tabularx}{\linewidth}{@{}>{\bfseries\raggedright}p{29mm}>{\raggedright\arraybackslash}X@{}}#1 & #2\end{tabularx}}
+% final answer row, highlighted
+\newcommand{\Final}[1]{\par\smallskip\noindent\colorbox{seblue!10}{\begin{tabularx}{\dimexpr\linewidth-2\fboxsep}{@{}>{\bfseries\raggedright}p{29mm}>{\raggedright\arraybackslash}X@{}}Answer & #1\end{tabularx}}}
+% marking table: rows "criterion & pts \\"
+\newcommand{\Marks}[1]{\par\medskip{\small\renewcommand{\arraystretch}{1.1}\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X r@{}}\toprule\textbf{Marking} & \textbf{Points}\\\midrule #1\bottomrule\end{tabularx}}}
+\newcommand{\Skill}[1]{\par\smallskip{\footnotesize\itshape\color{black!60} Skill re-tested: #1}}
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\T}{\mathrm{T}}
+\newcommand{\F}{\mathrm{F}}
+\newcommand{\C}[1]{\mathrm{#1}}
+% ---- shared scenario box ----
+\newcommand{\TimetableBox}{%
+\begin{sceneframe}
+\textbf{Scenario: the Sunday lecture timetable.} The department must place five lectures on Sunday. Each lecture gets \textbf{one time slot}: slot 1 (8:00), slot 2 (10:00) or slot 3 (12:00).\par\smallskip
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l >{\raggedright\arraybackslash}X@{}}
+Lectures & AI artificial intelligence, ML machine learning, DB databases, NET networks, SEC cyber security.\\
+Rule 1 & \textbf{Shared students or shared professor $\Rightarrow$ different slots.} Each pair below shares a student group or a professor: ML--DB, AI--DB, DB--NET, ML--SEC, NET--SEC, NET--ML.\\
+Rule 2 & \textbf{AI is not in slot 3} (the AI professor teaches at another campus at noon).\\
+Rule 3 & \textbf{NET is not in slot 1} (the network lab opens at 10:00).\\
+Rule 4 & \textbf{AI is in an earlier slot than ML} (the ML lecture builds on that day's AI lecture).
+\end{tabularx}
+\end{sceneframe}}
+\begin{document}
+\thispagestyle{empty}
+
+\begin{minipage}[t]{0.79\textwidth}
+\vspace{0pt}\bfseries
+Alfaisal University College of Engineering \& Advanced Computing\\
+Department of Software Engineering\\
+AI444 Introduction to Artificial Intelligence
+\end{minipage}\hfill
+\begin{minipage}[t]{0.15\textwidth}
+\vspace{0pt}\raggedleft\includegraphics[height=29mm,keepaspectratio]{../../mid1_support/assets/alfaisal_logo.png}
+\end{minipage}
+
+\vspace{4mm}
+\begin{center}{\LARGE\bfseries AI444 Midterm 2 --- Skills Check}\\[2mm]{\large CSP, propositional logic and first-order logic}\ifsolutions\\[2mm]{\color{seblue}\large\bfseries INSTRUCTOR SOLUTIONS}\fi\end{center}
+\vspace{3mm}
+
+\begin{tabular}{@{}p{42mm}p{118mm}@{}}
+\textbf{Student Name:} & \hrulefill\\[4mm]
+\textbf{ID Number:} & \hrulefill\\[4mm]
+\textbf{Professor Name:} & Prof. Anis Koubaa
+\end{tabular}
+
+\vspace{6mm}
+\begin{tabular}{|>{\bfseries}p{39mm}|p{65mm}|}\hline
+Date & \centering\arraybackslash \ExamDate\\\hline
+Duration & \centering\arraybackslash \ExamTime\\\hline
+Platform & \centering\arraybackslash \ExamRoom\\\hline
+Total & \centering\arraybackslash 20 points\\\hline
+\end{tabular}
+
+\vspace{6mm}
+\underline{Purpose}\par
+This exam gives every student a second chance on the three skills where Midterm 2 lost most marks. It uses \textbf{new scenarios}, so it tests the skill, not memory of the old answers.
+\begin{center}\small
+\begin{tabular}{|l|l|c|}\hline
+\textbf{This exam} & \textbf{Replaces, if higher} & \textbf{Midterm 2 points}\\\hline
+Questions 1--2 (CSP, 7 pts) & Midterm 2, Q4--Q5 & 4.5\\\hline
+Questions 3--4 (propositional logic, 6.5 pts) & Midterm 2, Q7--Q8 & 5.25\\\hline
+Question 5 (first-order logic, 6.5 pts) & Midterm 2, Q9--Q10 & 4.75\\\hline
+\end{tabular}
+\end{center}
+Each block is scaled to its Midterm 2 points. A student keeps the higher of the two marks for that block, so nobody can lose marks.
+
+\vspace{3mm}
+\underline{Instructions}
+\begin{itemize}[label=$\rhd$,leftmargin=12mm,itemsep=0pt,topsep=2pt]
+\item \emph{Closed book. The exam runs on AssessX under proctoring. The University's code of ethics applies.}
+\item \emph{Show your steps. A correct method can still earn marks after a small mistake. An answer with no reason may earn only part of the marks.}
+\item \emph{Use the tables given in each question. You may write T/F, $\neg$, $\lor$, $\land$, $\Rightarrow$ as \texttt{\char`\~}, \texttt{|}, \texttt{\&}, \texttt{=>} when typing.}
+\end{itemize}
+
+\vspace{3mm}
+\begin{center}
+\begin{tabular}{|>{\bfseries}l|p{20mm}|>{\centering\arraybackslash}p{16mm}|>{\centering\arraybackslash}p{16mm}|}\hline
+Question & \centering\arraybackslash\textbf{Mark} & \textbf{Full} & \textbf{Minutes}\\\hline
+1: Model the lecture timetable (CSP) & & 2.5 & 10\\\hline
+2: Search on the timetable (FC, AC-3, MRV, LCV) & & 4.5 & 20\\\hline
+3: Training schedule (truth table, entailment) & & 3.25 & 12\\\hline
+4: Library access (CNF, refutation, a world) & & 3.25 & 13\\\hline
+5: Mentors (FOL semantics and inference) & & 6.5 & 20\\\hline
+Total & & 20 & 75\\\hline
+\end{tabular}
+\end{center}
+
+\newpage
+\textbf{Symbols.} $\neg$ not, $\land$ and, $\lor$ or (one or both), $\Rightarrow$ implies, $\Leftrightarrow$ if and only if, $\models$ entails, $\bot$ the empty clause, $\forall$ for every, $\exists$ there is at least one. MRV = minimum remaining values. LCV = least constraining value. FC = forward checking.
+
+% =====================================================================
+\PartHead{Part A --- Constraint satisfaction (7 points)}
+\Question{1}{Model the lecture timetable}{2.5 points}{10}{1.1}
+\TimetableBox
+
+\Part{a}{1}Write the CSP: the variables $X$, the domains $D$ and the constraints $C$. Say where Rules 2, 3 and 4 go ($D$ or $C$) and why.\AX{1}{essay}{1}{manual}
+
+\Answer{%
+\Step{Variables}{$X=\{\C{AI},\C{ML},\C{DB},\C{NET},\C{SEC}\}$}
+\Step{Domains}{$D(\C{AI})=\{1,2\}$ \hfill (Rule 2 removes slot 3)\par
+$D(\C{NET})=\{2,3\}$ \hfill (Rule 3 removes slot 1)\par
+$D(\C{ML})=D(\C{DB})=D(\C{SEC})=\{1,2,3\}$}
+\Step{Constraints}{Rule 1: $\C{ML}\neq\C{DB}$, $\C{AI}\neq\C{DB}$, $\C{DB}\neq\C{NET}$, $\C{ML}\neq\C{SEC}$, $\C{NET}\neq\C{SEC}$, $\C{NET}\neq\C{ML}$\par
+Rule 4: $\C{AI}<\C{ML}$ \hfill (seven constraints in total)}
+\Step{Placement}{Rules 2 and 3 name \textbf{one} lecture: unary, so they shrink $D$.\par
+Rule 4 names \textbf{two} lectures: binary, so it goes in $C$.}
+\Marks{$X$ & 0.1\\ Both reduced domains (0.15 each) & 0.3\\ Seven constraints ($-0.05$ per missing or wrong one; $\C{AI}<\C{ML}$ required) & 0.4\\ Placement with the reason & 0.2\\}}
+
+\Part{b}{0.75}List the edges of the constraint graph, then give the degree of each lecture.\AX{2}{fill\_in\_blank}{0.75}{auto (degrees)}
+
+\Answer{%
+\Step{Edges}{ML--DB, AI--DB, DB--NET, ML--SEC, NET--SEC, NET--ML, and AI--ML (from Rule 4)}
+\Step{Degrees}{\begin{tabular}[t]{@{}*{5}{c}@{}}\toprule AI & ML & DB & NET & SEC\\\midrule 2 & 4 & 3 & 3 & 2\\\bottomrule\end{tabular}}
+\Marks{Seven edges, AI--ML included & 0.4\\ Five degrees (0.07 each, follow-through from the edges) & 0.35\\}}
+
+\Part{c}{0.75}(i) How many complete assignments are there (every lecture gets one slot from its domain, constraints not checked)? (ii) An unpruned search tree may pick any unassigned lecture at each level. How many leaves does it have?\AX{3--4}{numerical ×2}{0.4 + 0.35}{auto}
+
+\Answer{%
+\Step{(i) Multiply}{$|D(\C{AI})|\cdot|D(\C{ML})|\cdot|D(\C{DB})|\cdot|D(\C{NET})|\cdot|D(\C{SEC})| = 2\cdot3\cdot3\cdot2\cdot3$}
+\Step{(ii) Orders}{$5!=120$ lecture orders, each ending in the same 108 assignments}
+\Final{(i) $108$ \qquad (ii) $120\times108=12\,960$}
+\Marks{(i) 108 & 0.4\\ (ii) 12\,960 (follow-through from (i)) & 0.35\\}}
+\Skill{Midterm 2 Q4, with a second unary rule and a new ordering constraint.}
+
+\Question{2}{Search on the timetable}{4.5 points}{20}{2.2}
+Use the domains and constraints of Question 1.
+
+\Part{a}{2}Run backtracking search with forward checking. Lecture order: \textbf{SEC, DB, ML, AI, NET}. Try slots in the order 1, 2, 3. Write one row per assignment with the updated domains of the unassigned lectures. Write ``backtrack'' when a domain becomes empty. Give the final timetable and the number of backtracks.\AX{5}{essay (table)}{2}{manual}
+
+\begin{center}\small
+\begin{tabular}{|c|p{20mm}|p{13mm}|p{13mm}|p{13mm}|p{13mm}|p{13mm}|>{\raggedright\arraybackslash}p{30mm}|}\hline
+\# & Assignment & SEC & DB & ML & AI & NET & Note\\\hline
+\ifsolutions
+1 & SEC $=1$ & -- & $\{1,2,3\}$ & $\{2,3\}$ & $\{1,2\}$ & $\{2,3\}$ & ML, NET lose 1\\\hline
+2 & DB $=1$ & -- & -- & $\{2,3\}$ & $\{2\}$ & $\{2,3\}$ & AI loses 1\\\hline
+3 & ML $=2$ & -- & -- & -- & $\{\}$ & $\{3\}$ & AI empty: \textbf{backtrack}\\\hline
+4 & ML $=3$ & -- & -- & -- & $\{2\}$ & $\{2\}$ & \\\hline
+5 & AI $=2$ & -- & -- & -- & -- & $\{2\}$ & \\\hline
+6 & NET $=2$ & -- & -- & -- & -- & -- & all assigned\\\hline
+\else
+1 & & & & & & & \\\hline
+2 & & & & & & & \\\hline
+3 & & & & & & & \\\hline
+4 & & & & & & & \\\hline
+5 & & & & & & & \\\hline
+6 & & & & & & & \\\hline
+7 & & & & & & & \\\hline
+\fi
+\end{tabular}
+\end{center}
+
+\Answer{%
+\Step{Method}{Each row: assign, then remove clashing slots from the neighbours only.}
+\Step{Backtrack}{Row 3. ML $=2$ forces AI into slot 1 (Rule 4), but DB $=1$ already removed slot 1 from AI.}
+\Final{SEC $=1$, DB $=1$, ML $=3$, AI $=2$, NET $=2$; \textbf{one backtrack}. This is the only solution of the CSP.}
+\Marks{Six rows (assignment and domains, 0.2 each) & 1.2\\ Backtrack at ML $=2$ with its reason & 0.4\\ Final timetable & 0.2\\ Number of backtracks & 0.2\\}}
+
+\Part{b}{1.5}In a different branch, the search has assigned only NET $=3$ and SEC $=1$. (i) Give the five domains after forward checking. Does FC report a problem? (ii) Run AC-3: for each removal, write the arc, the value and the new domain. What does AC-3 return, and what must the search do? (iii) In one sentence: why did FC not see it?\AX{6}{essay}{1.5}{manual}
+
+\Answer{%
+\Step{(i) After FC}{NET $\{3\}$, SEC $\{1\}$, ML $\{2\}$ (not 3, not 1), DB $\{1,2\}$, AI $\{1,2\}$.\par No domain is empty, so FC reports \textbf{no problem}.}
+\Step{(ii) AC-3}{\begin{tabular}[t]{@{}clll@{}}\toprule Step & Arc & Removed, because & New domain\\\midrule
+1 & AI$\to$ML & 2: AI $=2$ needs ML $>2$ & $D(\C{AI})=\{1\}$\\
+2 & DB$\to$AI & 1: clashes with AI $=1$ & $D(\C{DB})=\{2\}$\\
+3 & DB$\to$ML & 2: clashes with ML $=2$ & $D(\C{DB})=\{\}$\\\bottomrule\end{tabular}}
+\Final{AC-3 returns \textbf{false}, so the search must \textbf{backtrack}. (Any arc order reaches an empty domain.)}
+\Step{(iii) Why FC missed}{FC checks only the lecture just assigned against its neighbours. The conflict is among AI, DB and ML, which are all unassigned.}
+\Marks{(i) Five domains and ``no problem'' & 0.4\\ (ii) Chain of removals to an empty domain & 0.8\\ (ii) ``false, so backtrack'' & 0.15\\ (iii) Reason & 0.15\\}}
+
+\Part{c}{1}Nothing is assigned. (i) Which lecture does MRV choose first? There is a tie: break it with the degree heuristic. (ii) For AI, which slot does LCV try first? Give the counts.\AX{7--8}{multiple\_choice ×2}{0.5 + 0.5}{auto}
+
+\Answer{%
+\Step{(i) MRV}{Values left: AI 2, NET 2, ML 3, DB 3, SEC 3. \textbf{Tie} between AI and NET.}
+\Step{(i) Degree}{AI 2, NET 3, so NET wins.}
+\Step{(ii) LCV}{\begin{tabular}[t]{@{}lll@{}}\toprule Try & Values removed from neighbours & Count\\\midrule
+AI $=1$ & ML 1 (Rule 4), DB 1 & 2\\
+AI $=2$ & ML 1 and 2 (Rule 4), DB 2 & 3\\\bottomrule\end{tabular}}
+\Final{(i) \textbf{NET} \qquad (ii) \textbf{AI $=1$} (removes fewer values: 2 versus 3)}
+\Marks{(i) Tie named with degrees & 0.25\\ (i) NET & 0.25\\ (ii) Both counts & 0.3\\ (ii) AI $=1$ & 0.2\\}}
+\Skill{Midterm 2 Q5: forward checking, AC-3, MRV and LCV, now with the degree tie-break.}
+
+% =====================================================================
+\PartHead{Part B --- Propositional logic (6.5 points)}
+\Question{3}{The training schedule}{3.25 points}{12}{2.2 / 2.1}
+\begin{sceneframe}
+Symbols: $H$ = ``a heat alert is issued'', $O$ = ``outdoor training is held'', $G$ = ``the indoor gym is booked''.
+\begin{enumerate}
+\item If a heat alert is issued, outdoor training is not held.
+\item Outdoor training is held or the indoor gym is booked (or both).
+\item The indoor gym is booked only if there is no heat alert (the gym becomes a cooling shelter during alerts).
+\end{enumerate}
+\end{sceneframe}
+
+\Part{a}{0.75}Write sentences 1, 2 and 3 in propositional logic.\AX{9}{essay}{0.75}{manual}
+\Answer{%
+\Step{Sentence 1}{$H\Rightarrow\neg O$}
+\Step{Sentence 2}{$O\lor G$}
+\Step{Sentence 3}{$G\Rightarrow\neg H$ \hfill (``$P$ only if $Q$'' is $P\Rightarrow Q$)}
+\Marks{Each sentence (0.25 each). The converse $\neg H\Rightarrow G$ for sentence 3 earns 0. & 0.75\\}}
+
+\Part{b}{1}Complete the truth table and mark the models of KB $=\{1,2,3\}$.\AX{10}{essay (table)}{1}{manual}
+\begin{center}\small
+\begin{tabular}{|c|c|c|c|c|c|c|}\hline
+$H$ & $O$ & $G$ & 1 & 2 & 3 & Model?\\\hline
+\ifsolutions
+F&F&F&T&F&T&\\\hline F&F&T&T&T&T&\textbf{yes}\\\hline F&T&F&T&T&T&\textbf{yes}\\\hline F&T&T&T&T&T&\textbf{yes}\\\hline
+T&F&F&T&F&T&\\\hline T&F&T&T&T&F&\\\hline T&T&F&F&T&T&\\\hline T&T&T&F&T&F&\\\hline
+\else
+F&F&F&&&&\\\hline F&F&T&&&&\\\hline F&T&F&&&&\\\hline F&T&T&&&&\\\hline
+T&F&F&&&&\\\hline T&F&T&&&&\\\hline T&T&F&&&&\\\hline T&T&T&&&&\\\hline
+\fi
+\end{tabular}
+\end{center}
+\Answer{%
+\Step{Rule}{A row is a model when sentences 1, 2 and 3 are all T.}
+\Final{Three models: $(H,O,G)=(\F,\F,\T)$, $(\F,\T,\F)$, $(\F,\T,\T)$.}
+\Marks{Three sentence columns (follow-through from (a)) & 0.6\\ Models marked & 0.4\\}}
+
+\Part{c}{0.75}Does KB $\models\neg H$? Does KB $\models G$? For a ``no'', name the world that shows it.\AX{11}{essay}{0.75}{manual}
+\Answer{%
+\Step{KB $\models\neg H$?}{Look at $H$ in the three models: F, F, F.\quad \textbf{Yes.}}
+\Step{KB $\models G$?}{Look at $G$ in the three models: T, F, T.\quad \textbf{No.}}
+\Final{$\neg H$: yes. \quad $G$: no, the model $H=\F, O=\T, G=\F$ has $G$ false.}
+\Marks{$\neg H$ with its reason & 0.35\\ $G$: ``no'' with the world & 0.4\\ A bare yes or no earns 0.1 each & \\}}
+
+\Part{d}{0.75}The coach deletes sentence 3. Which answer in (c) changes? Give the world that shows it. How many models does KB have now?\AX{12}{essay}{0.75}{manual}
+\Answer{%
+\Step{New model}{Row $H=\T, O=\F, G=\T$ failed only sentence 3. Without it, the row becomes a model.}
+\Step{Effect}{$H$ is now T in one model, so KB $\models\neg H$ becomes \textbf{no}. KB $\models G$ stays no.}
+\Final{``KB $\models\neg H$'' changes to no (world TFT). Four models: FFT, FTF, FTT, TFT.}
+\Marks{Changed answer with its world & 0.5\\ Count of 4 & 0.25\\}}
+\Skill{Midterm 2 Q7, with ``only if'' and a different entailment.}
+
+\Question{4}{Library access}{3.25 points}{13}{2.2 / 2.1}
+\begin{sceneframe}
+Symbols: $I$ = ID valid, $F$ = fines paid, $A$ = access granted, $L$ = a book was returned late, $W$ = a warning is sent.
+\begin{enumerate}
+\item If the ID is valid and the fines are paid, access is granted.
+\item The fines are paid or a book was returned late.
+\item If a book was returned late, a warning is sent.
+\item The ID is valid.
+\end{enumerate}
+\end{sceneframe}
+
+\Part{a}{0.75}Translate sentences 1--4 and convert each one to CNF (sentence 1: one line per step). Which clause is not Horn?\AX{13}{essay}{0.75}{manual}
+\Answer{%
+\Step{Sentence 1}{$(I\land F)\Rightarrow A$\par
+$\neg(I\land F)\lor A$ \hfill (remove $\Rightarrow$)\par
+$\neg I\lor\neg F\lor A$ \hfill (De Morgan)}
+\Step{Sentence 2}{$F\lor L$}
+\Step{Sentence 3}{$L\Rightarrow W$, so $\neg L\lor W$}
+\Step{Sentence 4}{$I$}
+\Final{Not Horn: $F\lor L$ (two positive literals).}
+\Marks{Four sentences in CNF (0.15 each) & 0.6\\ Non-Horn clause & 0.15\\}}
+
+\Part{b}{1.5}Prove by refutation that KB $\models A\lor W$ (access is granted or a warning is sent). Number every line; for each step name the two clauses and the symbol you cancel.\AX{14}{essay (table)}{1.5}{manual}
+\Answer{%
+\Step{Set-up}{Negate the query: $\neg(A\lor W)=\neg A\land\neg W$, which gives \textbf{two} clauses.}
+\Step{Steps}{\begin{tabular}[t]{@{}rlll@{}}\toprule Line & Clause & From & Cancel\\\midrule
+5 & $\neg A$ & negated query & \\
+6 & $\neg W$ & negated query & \\
+7 & $\neg L$ & 3, 6 & $W$\\
+8 & $F$ & 2, 7 & $L$\\
+9 & $\neg I\lor A$ & 1, 8 & $F$\\
+10 & $A$ & 9, 4 & $I$\\
+11 & $\bot$ & 10, 5 & $A$\\\bottomrule\end{tabular}}
+\Final{The empty clause is reached, so KB $\models A\lor W$. Any correct order is accepted.}
+\Marks{Negated query as two clauses & 0.3\\ Five labelled steps (0.2 each) & 1.0\\ $\bot$ and conclusion & 0.2\\}}
+
+\Part{c}{1}Does KB entail $A$? (i) Start from $I=\T$ and $A=\F$; use sentences 1, 2 and 3 in this order to find $F$, $L$ and $W$. Write the world. (ii) Check all four sentences. (iii) Does KB $\models A$? (iv) Which single fact, added to KB, would make KB $\models A$?\AX{15}{essay}{1}{manual}
+\Answer{%
+\Step{(i) Build}{Sentence 1 with $I=\T$, $A=\F$ forces $F=\F$.\par Sentence 2 then forces $L=\T$. Sentence 3 then forces $W=\T$.\par World: $I=\T, F=\F, A=\F, L=\T, W=\T$.}
+\Step{(ii) Check}{1: $I\land F$ is F, so T.\quad 2: $L$ is T.\quad 3: $W$ is T.\quad 4: $I$ is T.}
+\Final{(iii) \textbf{No}: this model of KB has $A$ false. \quad (iv) Add $F$: with $I$, sentence 1 gives $A$.}
+\Marks{World & 0.4\\ Four checks & 0.2\\ ``No'' with the reason & 0.2\\ Fact $F$ & 0.2\\}}
+\Skill{Midterm 2 Q8: CNF, refutation, and a ``no'' shown by a world.}
+
+% =====================================================================
+\PartHead{Part C --- First-order logic (6.5 points)}
+\Question{5}{Mentors}{6.5 points}{20}{2.2 / 2.1}
+\begin{sceneframe}
+\textbf{World $W$.} Four people: Huda, Ali, Reem, Fahad.\par
+$\p{Senior}$: Huda and Reem only.\par $\p{Mentors}(x,y)$, ``$x$ mentors $y$'', holds only for: Huda$\to$Ali, Huda$\to$Reem, Reem$\to$Fahad, Fahad$\to$Ali.\par
+Function $\p{Advisor}(x)$ returns one person: \quad
+\begin{tabular}{|c|c|c|c|c|}\hline $x$ & Huda & Ali & Reem & Fahad\\\hline $\p{Advisor}(x)$ & Huda & Huda & Huda & Reem\\\hline\end{tabular}
+\end{sceneframe}
+
+\Part{a}{1.25}True or false in $W$? For $\exists$ give the witness; for a false $\forall$ give the object that breaks it; for a term, name its object first.\AX{16}{essay}{1.25}{manual}
+\par (i) $\exists x\ \p{Senior}(x)\land\p{Mentors}(x,\C{Fahad})$\par (ii) $\forall x\ \p{Mentors}(x,\C{Ali})\Rightarrow\p{Senior}(x)$\par (iii) $\p{Mentors}(\p{Advisor}(\C{Fahad}),\C{Fahad})$
+\Answer{%
+\Step{(i)}{Who mentors Fahad? Reem. Is Reem senior? Yes.\quad \textbf{True}, witness Reem.}
+\Step{(ii)}{Who mentors Ali? Huda and Fahad. Fahad is not senior.\quad \textbf{False}, Fahad breaks it.}
+\Step{(iii)}{Term first: $\p{Advisor}(\C{Fahad})=\C{Reem}$. Does Reem mentor Fahad? Yes.\quad \textbf{True}.}
+\Marks{(i) & 0.35\\ (ii) & 0.45\\ (iii) & 0.45\\ In each: verdict about 40\%, witness, breaker or object about 60\% & \\}}
+
+\Part{b}{1.5}Write in first-order logic, then say if each is true in $W$: (i) ``Exactly one person mentors Fahad.'' (ii) ``Reem mentors at least two different people.''\AX{17}{essay}{1.5}{manual}
+\Answer{%
+\Step{(i) Formula}{$\exists x\ \p{Mentors}(x,\C{Fahad})\land\forall y\,(\p{Mentors}(y,\C{Fahad})\Rightarrow y=x)$}
+\Step{(i) In $W$}{Only Reem mentors Fahad.\quad \textbf{True}.}
+\Step{(ii) Formula}{$\exists x\,\exists y\ \neg(x=y)\land\p{Mentors}(\C{Reem},x)\land\p{Mentors}(\C{Reem},y)$}
+\Step{(ii) In $W$}{Reem mentors only Fahad.\quad \textbf{False}.}
+\Marks{(i) formula with the uniqueness part & 0.6\\ (ii) formula with $\neg(x=y)$ & 0.6\\ Both truth values & 0.3\\}}
+
+\Part{c}{0.75}Give the most general unifier, or write ``fail'' and say why.\AX{18}{essay}{0.75}{manual}
+\par (i) $\p{Mentors}(x,\p{Advisor}(y))$ and $\p{Mentors}(\C{Huda},\p{Advisor}(\C{Ali}))$\par (ii) $\p{Mentors}(x,x)$ and $\p{Mentors}(\p{Advisor}(z),\C{Ali})$\par (iii) $\p{Mentors}(x,\p{Advisor}(x))$ and $\p{Mentors}(\C{Reem},y)$
+\Answer{%
+\Step{(i)}{Argument 1: $x/\C{Huda}$. Argument 2: $\p{Advisor}(y)$ vs $\p{Advisor}(\C{Ali})$ gives $y/\C{Ali}$.\par MGU $\{x/\C{Huda},\ y/\C{Ali}\}$.}
+\Step{(ii)}{Argument 1: $x/\p{Advisor}(z)$. Argument 2 becomes $\p{Advisor}(z)$ vs the constant Ali.\par \textbf{Fail}: a function term never unifies with a constant.}
+\Step{(iii)}{Argument 1: $x/\C{Reem}$. Argument 2: $y/\p{Advisor}(\C{Reem})$.\par MGU $\{x/\C{Reem},\ y/\p{Advisor}(\C{Reem})\}$.}
+\Marks{Each pair (0.25 each); ``fail'' with no reason earns 0.1 & 0.75\\}}
+
+\Part{d}{1.25}Skolemize and write as clauses:\par (i) $\exists s\ \p{Senior}(s)\land\p{Mentors}(s,\C{Ali})$\par (ii) $\forall s\ \p{Student}(s)\Rightarrow\exists m\ \p{Mentors}(m,s)$\par In one sentence: why does (ii) need a function, not a constant?\AX{19}{essay}{1.25}{manual}
+\Answer{%
+\Step{(i)}{$\exists s$ is outside every $\forall$: replace $s$ by a new constant $S_1$.\par Clauses: $\p{Senior}(S_1)$ and $\p{Mentors}(S_1,\C{Ali})$.}
+\Step{(ii)}{$\exists m$ is inside $\forall s$: replace $m$ by a new function $M(s)$, drop $\forall$, remove $\Rightarrow$.\par Clause: $\neg\p{Student}(s)\lor\p{Mentors}(M(s),s)$.}
+\Step{Why}{Each student may have a different mentor, so the mentor depends on $s$. One constant would give every student the same mentor.}
+\Marks{(i) & 0.3\\ (ii) & 0.55\\ Reason & 0.4\\}}
+
+\Part{e}{1.75}A knowledge base in clause form:\AX{20}{essay (table)}{1.75}{manual}
+\begin{center}
+C1: $\p{Student}(\C{Ali})$ \qquad C2: $\neg\p{Student}(s)\lor\p{Mentors}(M(s),s)$\\ C3: $\neg\p{Mentors}(m,t)\lor\neg\p{Student}(t)\lor\p{Helps}(m,t)$
+\end{center}
+Query: $\exists h\ \p{Helps}(h,\C{Ali})$, ``does someone help Ali?'' (i) Is every clause a definite clause? Could forward chaining answer the query? (ii) Prove the query by refutation, giving the unifier at every step. (iii) Who helps Ali?
+\Answer{%
+\Step{(i) Definite?}{Yes: each clause has exactly one positive literal. Forward chaining works:\par C1 + C2 give $\p{Mentors}(M(\C{Ali}),\C{Ali})$; then C3 gives $\p{Helps}(M(\C{Ali}),\C{Ali})$.}
+\Step{(ii) Refutation}{\begin{tabular}[t]{@{}rlll@{}}\toprule Line & Clause & From & Unifier\\\midrule
+4 & $\neg\p{Helps}(h,\C{Ali})$ & negated query & \\
+5 & $\neg\p{Mentors}(h,\C{Ali})\lor\neg\p{Student}(\C{Ali})$ & 4, C3 & $\{m/h,\ t/\C{Ali}\}$\\
+6 & $\neg\p{Mentors}(h,\C{Ali})$ & 5, C1 & $\{\}$\\
+7 & $\neg\p{Student}(\C{Ali})$ & 6, C2 & $\{s/\C{Ali},\ h/M(\C{Ali})\}$\\
+8 & $\bot$ & 7, C1 & $\{\}$\\\bottomrule\end{tabular}}
+\Final{(iii) Follow $h$: $h/M(\C{Ali})$. \textbf{Ali's mentor} helps Ali. The KB proves this person exists without knowing the name.}
+\Marks{(i) & 0.25\\ (ii) Unifiers & 0.5\\ (ii) Steps & 0.6\\ (ii) $\bot$ & 0.15\\ (iii) & 0.25\\}}
+\Skill{Midterm 2 Q9--Q10: truth in a world, counting with equality, unification, Skolemization, refutation and reading the answer.}
+
+% =====================================================================
+\ifsolutions
+\newpage\PartHead{AssessX build plan}
+Twenty items, 20 points, 75 minutes. Five are auto-graded; the other fifteen are essay items graded with the marking lines above and the Midterm 2 Human-Like scheme (reasoning in any form, implied steps, follow-through).
+\begin{center}\small
+\begin{tabular}{|c|l|l|c|c|c|}\hline
+Item & Part & AssessX type & Points & Minutes & Grading\\\hline
+1 & Q1(a) & essay & 1 & 4 & manual\\
+2 & Q1(b) & fill\_in\_blank (5 degrees) & 0.75 & 3 & auto\\
+3 & Q1(c)(i) & numerical (108) & 0.4 & 2 & auto\\
+4 & Q1(c)(ii) & numerical (12960) & 0.35 & 1 & auto\\
+5 & Q2(a) & essay (table template) & 2 & 9 & manual\\
+6 & Q2(b) & essay & 1.5 & 7 & manual\\
+7 & Q2(c)(i) & multiple\_choice (NET) & 0.5 & 2 & auto\\
+8 & Q2(c)(ii) & multiple\_choice (AI $=1$) & 0.5 & 2 & auto\\
+9 & Q3(a) & essay & 0.75 & 3 & manual\\
+10 & Q3(b) & essay (table template) & 1 & 4 & manual\\
+11 & Q3(c) & essay & 0.75 & 3 & manual\\
+12 & Q3(d) & essay & 0.75 & 2 & manual\\
+13 & Q4(a) & essay & 0.75 & 3 & manual\\
+14 & Q4(b) & essay (table template) & 1.5 & 6 & manual\\
+15 & Q4(c) & essay & 1 & 4 & manual\\
+16 & Q5(a) & essay & 1.25 & 3 & manual\\
+17 & Q5(b) & essay & 1.5 & 4 & manual\\
+18 & Q5(c) & essay & 0.75 & 3 & manual\\
+19 & Q5(d) & essay & 1.25 & 4 & manual\\
+20 & Q5(e) & essay (table template) & 1.75 & 6 & manual\\\hline
+ & & \textbf{Total} & \textbf{20} & \textbf{75} & \\\hline
+\end{tabular}
+\end{center}
+All answers were checked by a solver: the CSP has exactly one solution (SEC 1, DB 1, ML 3, AI 2, NET 2); the FC trace has one backtrack; the truth-table models and both refutations are verified.
+\fi
+\end{document}

@@ -1,0 +1,1583 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 08a: First-Order Logic -- Objects, Relations and Quantifiers
+%
+% Teaching story (each step is forced by the failure of the one before):
+%   L07c ended on the limit of propositional logic: one symbol per fact,
+%   so the same rule is copied for every square, every flight, every airport.
+%   -> a fact has parts: objects and a relation (Part 1)
+%   -> a world is objects + relations; symbols name them; a model is a small
+%      world, and an atomic sentence is checked by lookup (Part 2)
+%   -> one sentence per flight is still one copy per flight
+%      -> quantifiers, the two traps, nesting, negation, translation (Part 3)
+%   -> the domain has no fixed size: how will the agent reason? -> L08b.
+% Spine example: the L07b/L07c airport agent, lifted to objects.
+%   The world W: flights F1, F2, F3; airports RUH (Riyadh), JED (Jeddah).
+%   Departs = {(F1,RUH),(F2,JED),(F3,RUH)}; Storm = LowVis = {RUH};
+%   Delayed = {F1,F3}; Next(F1) = F3.
+% Contrast example, once: the monster cave rule in one sentence.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 8.
+%
+% Split from the combined L08 deck on 2026-10-24 (instructor: "yes do",
+% after agreeing the deck is two lectures). The combined source is archived
+% in ../tmp/combined_2026-10-24/. Every truth value, count, unifier and
+% derivation on a slide was checked by script on 2026-10-24 (see docs/).
+% Legacy source: legacy/L08_first_order_logic/text.md (47 slides, 2025).
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+
+\title[First-Order Logic]{First-Order Logic}
+\subtitle{Objects, Relations and Quantifiers}
+
+% ---------------------------------------------------------------------
+% Local helpers (same names and colours as L07b and L07c).
+\newcommand{\tT}{{\color{success!75!black}\textbf{T}}}
+\newcommand{\tF}{{\color{danger}\textbf{F}}}
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+% Predicate and constant names, upright so they read as names.
+\newcommand{\p}[1]{\mathit{#1}}
+\newcommand{\cF}[1]{\mathrm{F#1}}
+\newcommand{\RUH}{\mathrm{RUH}}
+\newcommand{\JED}{\mathrm{JED}}
+\newcommand{\Dep}{\p{Departs}}
+\newcommand{\Del}{\p{Delayed}}
+\newcommand{\Low}{\p{LowVis}}
+\newcommand{\Sto}{\p{Storm}}
+\newcommand{\Rai}{\p{Rain}}
+\newcommand{\Nxt}{\p{Next}}
+\newcommand{\Fl}{\p{Flight}}
+\newcommand{\Ap}{\p{Airport}}
+\newcommand{\sub}[1]{\{#1\}}
+% The L07c spine symbols, for the callbacks.
+\newcommand{\sS}{\ensuremath{S}}
+\newcommand{\sV}{\ensuremath{V}}
+\newcommand{\sD}{\ensuremath{D}}
+
+% Flowchart styles (same visual grammar as L05, L06, L07b, L07c).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  ffail/.style={fbase,rounded rectangle,fill=danger!12},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% Colour means what the block colours mean: indigo concept, green proved or
+% true, amber uncertain or added, red refuted or false.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  flabi/.style={font=\tiny\bfseries,text=primary!65},
+  hot/.style={draw=warning!85!black,line width=1.6pt,rounded corners=3pt,
+    inner sep=1.5pt},
+}
+\newcommand{\drumat}[2]{%
+  \begin{scope}[shift={#1}]
+    \fill[secondary!16] (-0.92,-0.72) rectangle (0.92,0.52);
+    \draw[secondary!65,thick] (-0.92,-0.72) -- (-0.92,0.52);
+    \draw[secondary!65,thick] (0.92,-0.72) -- (0.92,0.52);
+    \fill[secondary!30] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (-0.92,-0.72) arc (180:360:0.92 and 0.24);
+    \node[font=\scriptsize\bfseries,text=primary] at (0,-0.12) {#2};
+  \end{scope}}
+
+% ---- The airport world W, drawn the same way on every slide -------------
+% \airworld[scale]{extra}: flights are rectangles (amber = Delayed),
+% airports are circles, a solid arrow is Departs, the dashed arrow is Next.
+% Node names F1 F2 F3 RUH JED are available to the extra drawings.
+\tikzset{
+  wfl/.style={chip,font=\scriptsize\bfseries,minimum width=1.05cm,
+    minimum height=0.52cm},
+  wfld/.style={wfl,chipy},
+  wap/.style={circle,draw=secondary!70,fill=secondary!14,thick,
+    font=\scriptsize\bfseries,text=primary,minimum size=0.98cm,inner sep=0pt},
+  wdep/.style={->,>=Stealth,thick,primary!70},
+  wrl/.style={font=\tiny,text=primary!60,fill=white,inner sep=0.8pt},
+}
+% \airbody: the drawing only, for use inside any tikzpicture.
+\newcommand{\airbody}{%
+  \node[wfld] (F1) at (0,1.75) {\faPlane\ F1};
+  \node[wfld] (F3) at (1.85,1.75) {\faPlane\ F3};
+  \node[wfl]  (F2) at (3.85,1.75) {\faPlane\ F2};
+  \node[wap] (RUH) at (0.92,0) {RUH};
+  \node[wap] (JED) at (3.85,0) {JED};
+  \draw[wdep] (F1) -- node[wrl] {Departs} (RUH);
+  \draw[wdep] (F3) -- node[wrl] {Departs} (RUH);
+  \draw[wdep] (F2) -- node[wrl] {Departs} (JED);
+  \draw[->,>=Stealth,thick,dashed,secondary] (F1) -- node[above,
+    font=\tiny\bfseries,text=secondary] {Next} (F3);
+  \node[font=\normalsize,text=warning!70!black] (wind) at (-0.35,0.05) {\faWind};
+  \node[font=\tiny\bfseries,text=warning!55!black,align=center,anchor=north]
+    at (0.92,-0.52) {Storm, LowVis};}
+% \airworld[scale]{extra}: the world as its own picture.
+\newcommand{\airworld}[2][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \airbody
+  #2
+\end{tikzpicture}}
+% The legend that goes under a full-size world.
+\newcommand{\worldlegend}{%
+\begin{tikzpicture}[every node/.style={font=\tiny,text=primary!70,anchor=west}]
+  \node[chipy,minimum width=0.30cm,minimum height=0.22cm,inner sep=0pt] at (0,0) {};
+  \node at (0.20,0) {Delayed};
+  \node at (1.25,0) {\faPlane\ flight};
+  \node[circle,draw=secondary!70,fill=secondary!14,inner sep=2pt] at (2.30,0) {};
+  \node at (2.45,0) {airport};
+  \node[text=warning!70!black] at (3.35,0) {\faWind};
+  \node at (3.62,0) {storm};
+\end{tikzpicture}}
+
+% ---- The knowledge-base console (same notation as L07a) -----------------
+\definecolor{kbtellc}{RGB}{86,156,214}
+\definecolor{kbaskc}{RGB}{255,189,46}
+\definecolor{kbinfc}{RGB}{80,220,150}
+\newcommand{\kbtell}{{\color{kbtellc}\bfseries TELL}}
+\newcommand{\kbask}{{\color{kbaskc}\bfseries ASK}}
+\newcommand{\kbinf}{{\color{kbinfc}\bfseries INFERRED}}
+\newcommand{\kbold}[1]{{\color{termfg!62!black}#1}}
+\newcommand{\kbnote}[1]{{\color{termcom}// #1}}
+\newtcolorbox{kbconsole}[1][]{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.5pt, arc=6pt, outer arc=6pt,
+  left=6pt, right=6pt, top=3.5pt, bottom=3.5pt,
+  title={\termdots\hfill{\scriptsize Knowledge Base}},
+  colbacktitle=termbar, coltitle=termfg, toptitle=2.5pt, bottomtitle=2.5pt,
+  lefttitle=8pt, titlerule=0pt,
+  fontupper=\ttfamily\scriptsize\color{termfg},
+  before skip=1pt, after skip=3pt, #1}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 08a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~8}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.35cm}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.58cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+  \draw[secondary!45,line width=2pt] (0,3.90) -- (0,0);
+  \foreach \y/\n/\t/\b in {
+    3.90/1/{Why we need objects}/{One symbol per fact does not scale.},
+    2.60/2/{Objects, relations and functions}/{Terms, sentences, and a model as a small world.},
+    1.30/3/{Quantifiers}/{$\forall$ and $\exists$: one sentence for every object, and two mistakes.},
+    0.00/4/{Practice}/{Three exercises on a new world: course registration.}}{
+    \node[badge] at (0,\y) {\n};
+    \node[ttl] at (0.50,\y) {\t};
+    \node[bdy] at (0.50,{\y-0.46}) {\b};}
+\end{tikzpicture}
+
+\note{%
+Lecture 07c ended with a problem it could not solve. In propositional logic,
+every fact is one symbol, so the same rule must be written again for every
+square of the cave and for every flight at the airport. This lecture builds a
+richer language that fixes that problem, in three parts, then practises it. Part 1 shows why we
+need objects. Part 2 builds the language: terms, sentences, and models. Part 3
+adds the two quantifiers, for all and there exists, and the two common
+mistakes with their connectives. Part 4 practises all of this on a new world. How an agent reasons in this language is the
+subject of the next lecture, 08b.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Explain} why one symbol per fact does not scale.
+\item \textbf{Name} the terms and the sentences in a formula.
+\item \textbf{Check} a sentence in a small model.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Translate} English with $\forall$ and $\exists$.
+\item \textbf{Avoid} the two connective mistakes, and read nested quantifiers.
+\item \textbf{Negate} a quantified sentence.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a few English sentences and a small world.
+\begin{cardlist}
+\item \textbf{Write} each one in first-order logic.
+\item \textbf{Check} it in the world, object by object.
+\item \textbf{Name} the witness of every $\exists$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+These are the six skills of this lecture. You can explain why propositional
+logic needs one copy of a rule for every object. You can say which parts of a
+formula name objects and which parts are true or false, and you can check a
+sentence in a small world. Then the quantifiers: translate English with for
+all and there exists, avoid the two common connective mistakes, read nested quantifiers,
+and write the opposite of a quantified sentence. The green card is the
+examination question. You translate a few sentences, you check each one in a
+small world, object by object, and for every there exists you name the object
+that makes it true.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Why We Need Objects}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% L07c's airport KB, copied for 3 flights and 2 airports: 8 sentences
+% (2 storm rules + 6 delay rules). First-order logic: 2. Checked in
+% the 2026-10-24 check script (pl_count(3,2) = 8).
+\begin{frame}{Two Rules Become Eight Sentences}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.940,every node/.style={transform shape},
+  pc/.style={chipd,font=\scriptsize,minimum width=3.15cm,minimum height=0.44cm,
+    inner sep=2pt},
+  pcs/.style={pc,draw=warning!60!black,fill=warning!10,text=primary}]
+  \node[flabi,anchor=south] at (0,3.05) {propositional logic: one symbol per fact};
+  \node[pcs] (s1) at (0,2.70) {$S_{\RUH} \limplies V_{\RUH}$};
+  \node[pcs] (s2) at (0,2.18) {$S_{\JED} \limplies V_{\JED}$};
+  \node[pc] (d1) at (0,1.50) {$P_{1,\RUH} \land V_{\RUH} \limplies D_1$};
+  \node[pc] (d2) at (0,0.98) {$P_{1,\JED} \land V_{\JED} \limplies D_1$};
+  \node[pc] (d3) at (0,0.46) {$P_{2,\RUH} \land V_{\RUH} \limplies D_2$};
+  \node[pc] (d4) at (0,-0.06) {$P_{2,\JED} \land V_{\JED} \limplies D_2$};
+  \node[pc] (d5) at (0,-0.58) {$P_{3,\RUH} \land V_{\RUH} \limplies D_3$};
+  \node[pc] (d6) at (0,-1.10) {$P_{3,\JED} \land V_{\JED} \limplies D_3$};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},primary!55]
+    ($(d1.south west)+(-0.12,0.42)$) -- ($(d6.south west)+(-0.12,0)$)
+    node[midway,left=5pt,font=\tiny\bfseries,text=primary!70,align=right]
+    {one idea,\\6 copies};
+  \draw[farr] (1.75,0.80) -- (2.45,0.80);
+  \node[flabi,anchor=south] at (3.95,1.95) {first-order logic};
+  \node[chipg,text width=3.2cm,font=\scriptsize] at (3.95,1.30)
+    {$\Sto(a) \limplies \Low(a)$};
+  \node[chipg,text width=3.2cm,font=\scriptsize] at (3.95,0.30)
+    {$\Dep(f,a) \land \Low(a)$\\$\limplies \Del(f)$};
+  \node[font=\scriptsize\bfseries,text=success!50!black] at (3.95,-0.45)
+    {2 sentences};
+  \node[font=\scriptsize\bfseries,text=danger!80!black] at (0,-1.62)
+    {8 sentences};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Lecture 07c: one airport}
+\small $\sS \limplies \sV$, \ $\sV \limplies \sD$, \ $\sS$. Three
+symbols, and the proof took five lines.
+\end{block}
+
+\vspace{0.06cm}
+\begin{alertblock}{Two airports, three flights}
+\small Every symbol must name its airport and its flight. The same two rules
+become \textbf{8 sentences}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us start from the airport agent of Lecture 07c. It knew three things: a
+sandstorm makes visibility low, low visibility delays departures, and a
+sandstorm is blowing. That was for one airport, King Khalid International in
+Riyadh. Now the operations centre watches two airports, Riyadh and Jeddah,
+and three flights. In propositional logic a symbol has no parts, so every
+symbol must carry its airport and its flight in its name. Look at the left
+side. The storm rule is written twice, once per airport. The delay rule is
+written six times, once for every pair of flight and airport. Eight sentences,
+and they say only two ideas. On the right, in green, is what we will be able
+to write by the end of Part 3: two sentences, whatever the number of flights.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Linear chart: PL sentences = flights x airports + airports. FOL = 2.
+% Values: the 2026-10-24 check script (303 and 1010 at 100 flights).
+\begin{frame}{The Cost of One Symbol per Fact}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[x=0.062cm,y=0.0052cm,
+  pt/.style={circle,inner sep=1.7pt},
+  pl/.style={font=\tiny\bfseries,fill=white,inner sep=1pt}]
+  \foreach \y in {0,250,500,750,1000}{
+    \draw[primary!15] (0,\y) -- (100,\y);
+    \node[font=\tiny,text=primary!70,anchor=east] at (0,\y) {\y};}
+  \draw[primary!50] (0,0) -- (100,0);
+  \draw[primary!50] (0,0) -- (0,1080);
+  \foreach \x in {0,25,50,75,100}{
+    \node[font=\tiny,text=primary!70,anchor=north] at (\x,0) {\x};}
+  \node[flabi,anchor=north] at (50,-90) {number of flights};
+  \node[flabi,anchor=south,rotate=90] at (-15,540) {sentences to write};
+  \draw[danger,very thick] (0,10) -- (100,1010);
+  \node[pt,fill=danger] at (100,1010) {};
+  \node[pl,text=danger!80!black,anchor=east] at (97,1035) {10 airports: $1\,010$};
+  \draw[warning!80!black,very thick] (0,3) -- (100,303);
+  \node[pt,fill=warning!80!black] at (100,303) {};
+  \node[pl,text=warning!55!black,anchor=south east] at (99,318) {3 airports: 303};
+  \draw[success!65!black,line width=1.6pt] (0,2) -- (100,2);
+  \node[pl,text=success!45!black,anchor=south west] at (30,22)
+    {first-order logic: 2, for any number};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{alertblock}{Every new flight adds copies}
+\small One copy of the delay rule per airport. The copies say
+\textbf{nothing new}.
+\end{alertblock}
+
+\vspace{0.06cm}
+\begin{alertblock}{A rule we cannot write}
+\small ``\emph{Every} flight from a stormy airport is delayed'' --- including
+flights added tomorrow.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now let us count. With one symbol per fact, the delay rule needs one copy for
+every pair of a flight and an airport. With three airports and one hundred
+flights, that is three hundred and three sentences, in amber. With ten
+airports it is more than one thousand, in red. And every one of these copies
+says the same thing. The green line is first-order logic: two sentences, for
+any number of flights. The second card shows a bigger problem. A list of
+copies covers only the flights we listed. It cannot say every flight,
+including the flight that is added to the schedule tomorrow. To say every, we
+need a new language.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Inside a Fact: Objects and a Relation}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.380,every node/.style={transform shape},
+  big/.style={font=\large,inner sep=2pt}]
+  \node[flabi,anchor=west] at (-2.6,2.55) {propositional logic};
+  \node[chipd,font=\large,minimum width=1.6cm] (pp) at (-1.5,1.95) {$P_{1,\RUH}$};
+  \node[font=\scriptsize,text=primary!65,anchor=west,align=left] at (-0.45,1.95)
+    {one symbol:\\the logic sees no parts};
+  \node[flabi,anchor=west] at (-2.6,1.30) {first-order logic};
+  \node[big,text=secondary] (rel) at (-1.55,0.30) {$\Dep$};
+  \node[big] (o1) at (-0.10,0.30) {$(\cF{1},$};
+  \node[big] (o2) at (1.00,0.30) {$\RUH)$};
+  \draw[decorate,decoration={brace,amplitude=4pt},secondary!70]
+    ($(rel.north west)+(0,0.04)$) -- ($(rel.north east)+(0,0.04)$)
+    node[midway,above=4pt,font=\tiny\bfseries,text=secondary] {relation};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},success!60!black]
+    ($(o1.south west)+(0.10,-0.04)$) -- ($(o1.south east)+(-0.06,-0.04)$)
+    node[midway,below=4pt,font=\tiny\bfseries,text=success!50!black] {object};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},success!60!black]
+    ($(o2.south west)+(0,-0.04)$) -- ($(o2.south east)+(-0.10,-0.04)$)
+    node[midway,below=4pt,font=\tiny\bfseries,text=success!50!black] (ob) {object};
+  \node[big] (q) at (-0.30,-1.05) {$\Dep(\cF{3},\ \textcolor{success!50!black}{\RUH})$};
+  \node[font=\scriptsize,text=primary!65,anchor=north,align=center] at (-0.30,-1.40)
+    {the logic now sees that both facts\\are about the \textbf{same airport}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Objects}
+\small The things the world is made of: flights, airports, squares of a cave.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Relations}
+\small What holds between objects: \emph{departs from}, \emph{is next to},
+\emph{is delayed}.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{A part can become a variable}
+\small A part can be replaced by a \textbf{variable}: $\Dep(f, \RUH)$, for
+any flight $f$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Why does propositional logic need so many copies? Because a symbol has no
+parts. P one RUH is one symbol, and the logic cannot see that it is about
+flight one and about Riyadh. First-order logic writes the same fact with
+parts: Departs, F one, RUH. Departs is a relation, and F one and RUH are
+objects. Now look at the second fact at the bottom. It contains the same
+object, RUH, and the logic can see that. This is the whole idea of the lecture: a fact is
+made of objects and a relation between them. And the green card says why it
+helps. Once a fact has parts, we can replace one part by a variable, and talk
+about any flight at all.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% AIMA Figure 8.1 (ontological commitment), as two pictures of a world.
+\begin{frame}{What a World Contains: Facts or Objects}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.232,every node/.style={transform shape},
+  lamp/.style={circle,draw=primary!60,thick,minimum size=0.62cm,
+    font=\scriptsize\bfseries,inner sep=0pt}]
+  \draw[primary!35,rounded corners=5pt] (-2.95,0.55) rectangle (2.95,2.35);
+  \node[flabi,anchor=north west] at (-2.88,2.30) {propositional: a world gives
+    each symbol true or false};
+  \node[lamp,fill=success!30] at (-1.6,1.18) {$S$};
+  \node[lamp,fill=success!30] at (-0.55,1.18) {$V$};
+  \node[lamp,fill=success!30] at (0.50,1.18) {$D$};
+  \node[lamp,fill=white] at (1.55,1.18) {$R$};
+  \node[font=\tiny,text=primary!60] at (2.45,1.18) {T/F};
+  \draw[primary!35,rounded corners=5pt] (-2.95,-3.05) rectangle (2.95,0.25);
+  \node[flabi,anchor=north west] at (-2.88,0.20) {first-order: a world is
+    objects and relations};
+  \node at (0,-1.50) {\airworld[0.74]{}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Propositional logic}
+\small The world holds \textbf{facts}. Each fact is true or false, and
+nothing more.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{First-order logic}
+\small The world holds \textbf{objects}, \textbf{relations} between them,
+and the facts these make true.
+\end{exampleblock}
+
+\vspace{0.04cm}
+{\scriptsize\color{primary!70} The name: a variable stands for an
+\textbf{object}, never for a relation.\par}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the same difference, drawn as two worlds. In propositional logic, a
+world gives each symbol the value true or false. S, V and D are true, and R is
+false. That is all a world can contain. In first-order logic, a world contains
+objects and the relations between them. There are
+three flights and two airports. Arrows show which flight departs from which
+airport, the wind marks the sandstorm at Riyadh, and the amber flights are
+delayed. The textbook calls this the commitment of the language: what it
+assumes the world contains. Propositional logic assumes facts. First-order
+logic assumes objects and relations. The name first-order means that a
+variable may stand for an object, but not for a relation.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Objects, Relations and Functions}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Airport World}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\airworld[1.474]{}
+\vspace{0.10cm}
+\worldlegend
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Five objects}
+\small Three flights, $\cF{1}, \cF{2}, \cF{3}$, and two airports, Riyadh
+($\RUH$) and Jeddah ($\JED$).
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Relations}
+\small \textbf{On one object}: $\Sto$, $\Low$, $\Del$.\\
+\textbf{On two objects}: $\Dep$, the arrows.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{One function}
+\small $\Nxt(\cF{1})$ is $\cF{3}$: the next flight on the same route.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the world we keep for the whole lecture, so take a moment to read it.
+There are five objects: three flights and two airports, Riyadh and Jeddah.
+Some relations hold on one object. They are also called properties. A storm
+and low visibility hold at Riyadh, and flights one and three are delayed, in
+amber. One relation holds between two objects: departs from. Each solid arrow
+is one pair in that relation. Flight one and flight three depart from Riyadh,
+and flight two departs from Jeddah. The dashed arrow is a function. A function
+takes an object and gives back one object. Next of flight one is flight
+three: the next flight on the same route.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Kinds of Symbol}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.066,every node/.style={transform shape},
+  grp/.style={draw=primary!35,rounded corners=4pt,fill=primary!3},
+  gt/.style={font=\scriptsize\bfseries,text=primary,anchor=west},
+  gm/.style={font=\tiny,text=primary!65,anchor=east}]
+  \draw[grp] (-3.45,1.25) rectangle (3.45,2.45);
+  \node[gt] at (-3.37,2.20) {Constant symbols};
+  \node[gm] at (3.37,2.20) {name \textbf{one object}};
+  \foreach \x/\t in {-2.25/F1,-1.20/F2,-0.15/F3,0.95/RUH,2.10/JED}
+    \node[chip,font=\scriptsize] at (\x,1.62) {\t};
+  \draw[grp] (-3.45,-0.30) rectangle (3.45,0.95);
+  \node[gt] at (-3.37,0.70) {Predicate symbols};
+  \node[gm] at (3.37,0.70) {name a \textbf{relation}};
+  \node[chip,font=\scriptsize] at (-2.60,0.08) {$\Sto(\cdot)$};
+  \node[chip,font=\scriptsize] at (-1.10,0.08) {$\Low(\cdot)$};
+  \node[chip,font=\scriptsize] at (0.50,0.08) {$\Del(\cdot)$};
+  \node[chip,font=\scriptsize] at (2.30,0.08) {$\Dep(\cdot,\cdot)$};
+  \draw[grp] (-3.45,-1.85) rectangle (3.45,-0.60);
+  \node[gt] at (-3.37,-0.85) {Function symbols};
+  \node[gm] at (3.37,-0.85) {name an object \textbf{through another}};
+  \node[chip,font=\scriptsize] at (-1.30,-1.45) {$\Nxt(\cdot)$};
+  \node[font=\scriptsize,text=primary!75] at (0.95,-1.45)
+    {$\Nxt(\cF{1})$ names $\cF{3}$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Arity}
+\small The number of arguments. $\Del$ takes one, $\Dep$ takes two:
+\emph{flight}, then \emph{airport}.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Writing convention}
+\small \textbf{Capital}: constants, predicates, functions.\\
+\textbf{Lower case}: variables, such as $f$, $a$, $x$.
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Order of arguments}
+\small $\Dep(\cF{1}, \RUH)$ is a fact. \ $\Dep(\RUH, \cF{1})$ says an
+airport departs from a flight.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+To talk about this world, the language has three kinds of symbol. A constant
+names one object: F one, RUH. A predicate names a relation, and it becomes
+true or false once we give it objects. A function names an object through
+another object: next of F one is a way to name flight three without using its
+name. The number of arguments is called the arity. Delayed takes one argument,
+Departs takes two, and their order is fixed: first the flight, then the
+airport. The red card shows why the order matters. Swap the two arguments
+and the sentence says that an airport departs from a flight. It is still a
+legal sentence, and it is false. Finally, the convention used in the textbook
+and in this course: capitals for names, lower case for variables.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Terms and Sentences}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.693,every node/.style={transform shape},
+  sen/.style={chipg,font=\small},
+  trm/.style={chip,draw=secondary!70,fill=secondary!12,font=\small},
+  lk/.style={->,>=Stealth,thick,primary!55}]
+  \node[sen] (s) at (0,2.2) {$\Dep(\Nxt(\cF{1}),\ \RUH)$};
+  \node[trm] (t1) at (-1.15,0.95) {$\Nxt(\cF{1})$};
+  \node[trm] (t2) at (1.25,0.95) {$\RUH$};
+  \node[trm] (t3) at (-1.15,-0.25) {$\cF{1}$};
+  \draw[lk] (s) -- (t1); \draw[lk] (s) -- (t2); \draw[lk] (t1) -- (t3);
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=south] at (0,2.55)
+    {sentence: \textbf{true} or \textbf{false}};
+  \node[font=\tiny\bfseries,text=secondary!80!black,anchor=north,align=center]
+    at (0.05,-0.62) {terms: each one names an \textbf{object}};
+  \node[font=\tiny,text=primary!60,anchor=west] at (-1.02,0.35) {a term inside a term};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Definition: term}
+\small Names an object. A \textbf{constant}, a \textbf{variable}, or a
+\textbf{function} applied to terms.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Definition: atomic sentence}
+\small A \textbf{predicate} applied to terms. It is true or false.
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{Two kinds of expression}
+\small In Lecture 07b everything was a sentence. Here, $\Nxt(\cF{1})$ is
+\textbf{not} true or false: it is a flight.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+In propositional logic every expression was a sentence, true or false. Now
+there are two kinds of expression, and you must keep them apart. A term names
+an object. It is a constant, a variable, or a function applied to terms, so
+terms can sit inside terms, as the figure shows: F one is inside next of F
+one. An atomic sentence is a predicate applied to terms, and it is true or
+false. Read the tree from the bottom. F one is a flight. Next of F one is also
+a flight, flight three. RUH is an airport. And Departs of those two is a
+sentence, in green, because it can be true or false. The red card is the
+mistake to avoid. Never ask whether next of F one is true. It is not a
+claim. It is a flight.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Model}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.207,every node/.style={transform shape}]
+  \draw[secondary!50,thick,dashed,rounded corners=6pt] (-0.95,-0.95)
+    rectangle (4.55,2.35);
+  \node[font=\scriptsize\bfseries,text=secondary,anchor=south west] at (-0.95,2.35)
+    {domain: 5 objects};
+  \airbody
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{Definition: model}
+\small A \textbf{domain}, a non-empty set of objects, and an
+\textbf{interpretation}: what each symbol refers to.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{The interpretation in this model}
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}l@{\ \ $\mapsto$\ \ }l@{}}
+$\cF{1}$, $\RUH$, \ldots & one object each \\
+$\Nxt$ & the dashed arrow: $\cF{1} \mapsto \cF{3}$ \\
+$\Dep$ & $\{(\cF{1},\RUH), (\cF{2},\JED), (\cF{3},\RUH)\}$ \\
+$\Del$ & $\{\cF{1}, \cF{3}\}$ \\
+$\Sto$, $\Low$ & $\{\RUH\}$ \\
+\end{tabular}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+In Lecture 07b, a model was one row of a truth table. In first-order logic, a
+model is a small world, and it has two parts. The domain is the set of
+objects, inside the dashed frame. It must contain at least one object, and
+here it has five. The interpretation says what every symbol refers to. Read
+the green card. Every constant refers to one object. The function Next refers
+to the dashed arrow, from flight one to flight three. The predicate Departs
+refers to a set of pairs: the three solid arrows. Delayed refers to a set of
+single objects, the two amber flights, and Storm and LowVis both refer to the
+set that holds only Riyadh. When the relations have one or two arguments, a
+model can always be drawn as a graph like this one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: three atomic sentences checked on the world. Values checked in
+% the 2026-10-24 check script.
+\begin{frame}{Truth of an Atomic Sentence}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\airworld[1.313]{%
+  \node[hot,fit=(F1)(RUH),visible on=<1>] {};
+  \node[hot,draw=danger,fit=(F2)(JED),visible on=<2>] {};
+  \node[draw=danger,very thick,dashed,circle,minimum size=1.20cm,
+    visible on=<2>] at (RUH) {};
+  \node[hot,fit=(F1)(F3),visible on=<3>] {};
+  \node[hot,fit=(F3)(RUH),visible on=<4->] {};
+}
+\vspace{0.06cm}
+\worldlegend
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{How to check an atomic sentence}
+\small Turn every term into its object. Then check whether the tuple is in
+the relation.
+\end{block}
+\vspace{0.04cm}
+\only<1>{\begin{exampleblock}{$\Dep(\cF{1}, \RUH)$ \quad \tT}
+\small Is the pair $(\cF{1}, \RUH)$ an arrow? Yes.
+\end{exampleblock}}
+\only<2>{\begin{alertblock}{$\Dep(\cF{2}, \RUH)$ \quad \tF}
+\small $\cF{2}$'s arrow goes to $\JED$. The pair $(\cF{2}, \RUH)$ is not in
+the relation.
+\end{alertblock}}
+\only<3>{\begin{block}{$\Dep(\Nxt(\cF{1}), \RUH)$ \quad step 1}
+\small First the term: follow the dashed arrow. $\Nxt(\cF{1})$ is $\cF{3}$.
+\end{block}}
+\only<4->{\begin{exampleblock}{$\Dep(\Nxt(\cF{1}), \RUH)$ \quad \tT}
+\small Now the pair $(\cF{3}, \RUH)$. It is an arrow, so the sentence is
+true.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+How do we decide whether an atomic sentence is true in a model? The rule is
+in the top card. Turn every term into its object, then check whether the
+tuple of objects is in the relation. Three examples. Departs F one RUH: is
+there an arrow from flight one to Riyadh? Yes, so the sentence is true.
+Departs F two RUH: flight two's arrow goes to Jeddah, so the pair is not in
+the relation, and the sentence is false. The third example has a function
+inside it. First we turn the term into an object: next of F one is flight
+three. Then we check the pair flight three and Riyadh. It is an arrow, so the
+sentence is true. Notice that no truth table was needed. We only checked
+whether one tuple is in one relation.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Connectives and Equality}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.006,every node/.style={transform shape},
+  rw/.style={chip,font=\scriptsize,anchor=west,minimum height=0.50cm},
+  vv/.style={font=\scriptsize,anchor=west}]
+  \node[flabi,anchor=west] at (-3.0,2.55) {the connectives of Lecture 07b};
+  \node[rw] at (-3.0,2.0) {$\neg\Del(\cF{2})$};
+  \node[vv] at (3.85,2.0) {\tT};
+  \node[rw] at (-3.0,1.35) {$\Sto(\RUH) \land \Low(\RUH)$};
+  \node[vv] at (3.85,1.35) {\tT};
+  \node[rw] at (-3.0,0.70) {$\Dep(\cF{1},\RUH) \land \Low(\RUH) \limplies \Del(\cF{1})$};
+  \node[vv] at (3.85,0.70) {\tT};
+  \node[flabi,anchor=west] at (-3.0,-0.05) {and one new symbol: equality};
+  \node[rw] at (-3.0,-0.60) {$\Nxt(\cF{1}) = \cF{3}$};
+  \node[vv] at (3.85,-0.60) {\tT};
+  \node[rw] at (-3.0,-1.25) {$\cF{1} = \cF{3}$};
+  \node[vv] at (3.85,-1.25) {\tF};
+  \node[flabi] at (3.95,2.55) {in the world};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Same connectives, same tables}
+\small $\neg, \land, \lor, \limplies, \liff$ combine sentences exactly as in
+Lecture 07b.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Equality}
+\small $t_1 = t_2$ is true when the two terms name the \textbf{same object}.
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Still one flight per sentence}
+\small The third line speaks about $\cF{1}$ only. For $\cF{3}$ we would
+write it again.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Atomic sentences combine with the same five connectives as in Lecture 07b,
+with the same truth tables. Flight two is not delayed: true. A storm and low
+visibility at Riyadh: true. The third line is the delay rule for flight one,
+and it is true in our world. There is one new symbol, equality. It is true
+when two terms name the same object. Next of F one equals F three is true,
+and F one equals F three is false. But read the red card. The third line
+speaks about flight one only. For flight three we would have to write it
+again, and again for every new flight. That is the problem of Part 1, still
+unsolved. The next part solves it.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Quantifiers}
+%=====================================================================
+
+% \qrow{y}{object}{instance}{value}{style}: one object checked, in the
+% vertical lists of the quantifier slides.
+\newcommand{\qrow}[5]{%
+  \node[chip,font=\scriptsize\bfseries,minimum width=0.95cm] at (-2.75,#1) {#2};
+  \node[#5,font=\scriptsize,minimum width=4.55cm,anchor=west] at (-2.10,#1) {#3};
+  \node[font=\small] at (3.70,#1) {#4};}
+
+%---------------------------------------------------------------------
+% Checked in the 2026-10-24 check script: true for all five objects.
+\begin{frame}{Definition: Universal Quantifier}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.026,every node/.style={transform shape}]
+  \node[chip,font=\small,draw=secondary,thick] at (0,2.75)
+    {$\forall x\ \ \Dep(x, \RUH) \limplies \Del(x)$};
+  \node[flabi] at (0,2.22) {replace $x$ by every object, one at a time};
+  \qrow{1.65}{F1}{$\Dep(\cF{1},\RUH) \limplies \Del(\cF{1})$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,1.33) {$\land$};
+  \qrow{1.00}{F2}{$\Dep(\cF{2},\RUH) \limplies \Del(\cF{2})$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,0.68) {$\land$};
+  \qrow{0.35}{F3}{$\Dep(\cF{3},\RUH) \limplies \Del(\cF{3})$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,0.03) {$\land$};
+  \qrow{-0.30}{RUH}{$\Dep(\RUH,\RUH) \limplies \Del(\RUH)$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,-0.62) {$\land$};
+  \qrow{-0.95}{JED}{$\Dep(\JED,\RUH) \limplies \Del(\JED)$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=success!45!black] at (0,-1.55)
+    {all five true, so the $\forall$ sentence is true};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Definition: $\forall x\ P$}
+\small ``For all $x$''. True when $P$ is true for \textbf{every} object
+put in place of $x$.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{$\forall$ as a big $\land$}
+\small $P(\cF{1}) \land P(\cF{2}) \land \dots \land P(\JED)$: one part per
+object.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{In words}
+\small Every flight from Riyadh is delayed. One sentence, for any number of
+flights.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the first quantifier, for all, written as an upside-down A. For all x,
+if x departs from Riyadh, then x is delayed. How do we check it? We replace x
+by every object of the domain, one at a time, and check each copy. There are
+five objects, so there are five copies on the left. Flight one departs from
+Riyadh and is delayed: true. Flight two does not depart from Riyadh, so the
+implication is true. Flight three: true. And the two airports do not depart
+from anywhere, so their copies are also true. All five are true, so the
+sentence is true. You can think of for all as a big and, with one part per
+object. And it is one sentence, whatever the number of flights.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Checked in the 2026-10-24 check script: the and-version fails at F2, RUH, JED.
+\begin{frame}{For All Uses an Implication}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.61\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}c c c@{}}
+\toprule
+$x$ & $\Dep(x,\RUH) \limplies \Del(x)$ & $\Dep(x,\RUH) \land \Del(x)$ \\
+\midrule
+$\cF{1}$ & \tT & \tT \\
+$\cF{2}$ & \tT & \cellcolor{danger!12}\tF \\
+$\cF{3}$ & \tT & \tT \\
+$\RUH$ & \tT & \cellcolor{danger!12}\tF \\
+$\JED$ & \tT & \cellcolor{danger!12}\tF \\
+\midrule
+$\forall x$ & \cellcolor{success!16}\textbf{true} &
+  \cellcolor{danger!16}\textbf{false} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.35\textwidth}
+\begin{alertblock}{Mistake: $\forall$ with $\land$}
+\small $\forall x\ \Dep(x,\RUH) \land \Del(x)$ says that
+\textbf{everything}, even Jeddah airport, departs from Riyadh and is delayed.
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Correct pattern for $\forall$}
+\small $\forall x\ \ \p{Kind}(x) \limplies \p{Property}(x)$\\
+The $\limplies$ limits the claim to the right objects.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the first of two mistakes that appear in every examination. We want
+to say: every flight from Riyadh is delayed. The correct sentence uses an
+implication, in the middle column. It is true for all five objects. Now
+replace the implication by and, in the right column. For flight two the copy
+is false, and for the two airports it is false too. So the sentence is false.
+Why? Read it aloud: for every x, x departs from Riyadh and x is delayed. It
+claims that every object of the world departs from Riyadh, including Jeddah
+airport. That is not what we meant. The green card gives the pattern to
+remember. With for all, use an implication. The left side of the implication
+picks the objects the claim is about.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Existential Quantifier}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.026,every node/.style={transform shape}]
+  \node[chip,font=\small,draw=secondary,thick] at (0,2.75)
+    {$\exists x\ \ \Dep(x, \RUH) \land \Del(x)$};
+  \node[flabi] at (0,2.22) {replace $x$ by every object: is one copy true?};
+  \qrow{1.65}{F1}{$\Dep(\cF{1},\RUH) \land \Del(\cF{1})$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,1.33) {$\lor$};
+  \qrow{1.00}{F2}{$\Dep(\cF{2},\RUH) \land \Del(\cF{2})$}{\tF}{chipr}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,0.68) {$\lor$};
+  \qrow{0.35}{F3}{$\Dep(\cF{3},\RUH) \land \Del(\cF{3})$}{\tT}{chipg}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,0.03) {$\lor$};
+  \qrow{-0.30}{RUH}{$\Dep(\RUH,\RUH) \land \Del(\RUH)$}{\tF}{chipr}
+  \node[font=\scriptsize\bfseries,text=primary] at (3.70,-0.62) {$\lor$};
+  \qrow{-0.95}{JED}{$\Dep(\JED,\RUH) \land \Del(\JED)$}{\tF}{chipr}
+  \node[font=\scriptsize\bfseries,text=success!45!black] at (0,-1.55)
+    {at least one true, so the $\exists$ sentence is true};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Definition: $\exists x\ P$}
+\small ``There exists an $x$''. True when $P$ is true for \textbf{at least
+one} object put in place of $x$.
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{$\exists$ as a big $\lor$}
+\small $P(\cF{1}) \lor P(\cF{2}) \lor \dots \lor P(\JED)$: one true part is
+enough.
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Definition: witness}
+\small $\cF{1}$ and $\cF{3}$ make it true. Each is a \textbf{witness}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The second quantifier is there exists, written as a reversed E. There exists
+an x such that x departs from Riyadh and x is delayed. In words: some flight
+from Riyadh is delayed. We check it the same way, by replacing x with every
+object, but now one true copy is enough. Flight one makes it true. Flight
+three also makes it true. The other three copies are false, and that does
+not matter. So there exists is a big or, with one part per object. An object
+that makes the sentence true is called a witness. Remember this word. At the
+end of the lecture, the answer of a proof will be a witness: the name of the
+flight.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Checked in the 2026-10-24 check script: the and-version has no witness (false);
+% the implication-version is true because of F1.
+\begin{frame}{There Exists Uses And}
+\vspace{0.02cm}
+{\small Claim to test: \emph{some flight from Jeddah is delayed}. In our
+world it is \textbf{false}.\par}
+\vspace{0.10cm}
+\begin{columns}[c]
+\begin{column}{0.61\textwidth}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}c c c@{}}
+\toprule
+$x$ & $\Dep(x,\JED) \land \Del(x)$ & $\Dep(x,\JED) \limplies \Del(x)$ \\
+\midrule
+$\cF{1}$ & \tF & \cellcolor{danger!12}\tT \\
+$\cF{2}$ & \tF & \tF \\
+$\cF{3}$ & \tF & \cellcolor{danger!12}\tT \\
+$\RUH$ & \tF & \cellcolor{danger!12}\tT \\
+$\JED$ & \tF & \cellcolor{danger!12}\tT \\
+\midrule
+$\exists x$ & \cellcolor{success!16}\textbf{false} &
+  \cellcolor{danger!16}\textbf{true} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.35\textwidth}
+\begin{alertblock}{Mistake: $\exists$ with $\limplies$}
+\small It is true as soon as one object does \textbf{not} depart from
+Jeddah. Here $\cF{1}$ is enough.
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Correct pattern for $\exists$}
+\small $\exists x\ \ \p{Kind}(x) \land \p{Property}(x)$\\
+Both parts must hold for the \textbf{same} object.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The second mistake is with there exists: using an implication instead of
+and. We want to say: some
+flight from Jeddah is delayed. In our world this is false, because the only
+flight from Jeddah, flight two, is on time. The correct sentence uses and, in
+the middle column. No object makes both parts true, so the sentence is false,
+which is the right answer. Now replace and with an implication, on the right.
+Flight one does not depart from Jeddah, so its copy is an implication with a
+false left side, and that is true. One true copy is enough for there exists,
+so the sentence is true. It gives the wrong answer, and it is true in almost
+every world. Remember the pair: for all goes with implication, there exists
+goes with and.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Checked in the 2026-10-24 check script: forall-exists true, exists-forall false.
+\newcommand{\bipart}[1]{%
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  bf/.style={chip,font=\scriptsize\bfseries,minimum width=0.95cm},
+  ba/.style={wap,minimum size=0.80cm},
+  be/.style={->,>=Stealth,thick,primary!60}]
+  \node[bf] (f1) at (0,1.0) {F1};
+  \node[bf] (f3) at (0,0.2) {F3};
+  \node[bf] (f2) at (0,-0.6) {F2};
+  \node[ba] (r) at (2.2,0.75) {RUH};
+  \node[ba] (j) at (2.2,-0.40) {JED};
+  \draw[be] (f1.east) -- (r); \draw[be] (f3.east) -- (r);
+  \draw[be] (f2.east) -- (j);
+  #1
+\end{tikzpicture}}
+
+\begin{frame}{Nested Quantifiers: the Order Matters}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+{\scriptsize\bfseries\color{primary} $\forall f\ \exists a\ \ \Dep(f,a)$\par}
+\bipart{\foreach \n in {f1,f2,f3}
+  \node[text=success!60!black,font=\scriptsize] at ($(\n.west)+(-0.25,0)$) {\faCheck};}
+\vspace{0.12cm}
+
+{\scriptsize\bfseries\color{primary} $\exists a\ \forall f\ \ \Dep(f,a)$\par}
+\bipart{\node[font=\tiny\bfseries,text=danger!80!black,anchor=west] at
+  ($(r.east)+(0.05,0)$) {2 of 3};
+  \node[font=\tiny\bfseries,text=danger!80!black,anchor=west] at
+  ($(j.east)+(0.05,0)$) {1 of 3};}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{$\forall f\ \exists a$: \ true}
+\small Every flight departs from \textbf{some} airport. Two flights can
+have different airports.
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{$\exists a\ \forall f$: \ false}
+\small There is \textbf{one} airport that every flight departs from. No
+airport has all three flights.
+\end{alertblock}
+
+\vspace{0.04cm}
+{\scriptsize\color{primary!70}(For readability, $f$ ranges over the flights
+and $a$ over the airports.)\par}
+\end{column}
+\end{columns}
+
+\note{%
+A sentence can have more than one quantifier, and then the order changes the
+meaning. Look at the top. For every flight f, there exists an airport a, such
+that f departs from a. Every flight has an arrow, so this is true. The airport
+can be different for each flight: flight two departs from Jeddah, the others
+from Riyadh. Now swap the two quantifiers, at the bottom. There exists an airport
+a such that, for every flight f, f departs from a. Now one airport is fixed
+first, and all three flights must depart from it. Two flights depart from
+Riyadh and one from Jeddah, so no airport has all three, and the sentence is
+false. Same
+symbols, different order, different truth. In words: every flight has an
+airport, against one airport for every flight.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Negating a Quantifier}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.384,every node/.style={transform shape},
+  ln/.style={chip,font=\small,minimum height=0.60cm},
+  st/.style={font=\tiny\bfseries,text=primary!65,anchor=west}]
+  \node[ln,chipr] (a) at (0,2.2) {$\neg\,\forall f\ \ \Fl(f) \limplies \Del(f)$};
+  \node[ln] (b) at (0,1.0) {$\exists f\ \ \neg(\Fl(f) \limplies \Del(f))$};
+  \node[ln,chipg] (c) at (0,-0.2) {$\exists f\ \ \Fl(f) \land \neg\Del(f)$};
+  \draw[farr] (a) -- node[st,right=2pt] {$\neg$ moves in, $\forall$ becomes $\exists$} (b);
+  \draw[farr] (b) -- node[st,right=2pt] {$\neg(\alpha \limplies \beta) \equiv \alpha \land \neg\beta$} (c);
+  \node[font=\scriptsize,text=primary!75,anchor=south] at (0,2.62)
+    {``not every flight is delayed''};
+  \node[font=\scriptsize,text=success!45!black,anchor=north] at (0,-0.62)
+    {``some flight is not delayed'': witness $\cF{2}$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Two equivalences}
+\small $\neg\,\forall x\ P \ \equiv\ \exists x\ \neg P$\\[2pt]%
+$\neg\,\exists x\ P \ \equiv\ \forall x\ \neg P$
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Why they hold}
+\small $\forall$ is a big $\land$ and $\exists$ is a big $\lor$. These are
+De~Morgan's laws from Lecture 07c, one part per object.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+How do we write the opposite of a quantified sentence? Start with: not every
+flight is delayed. The negation moves inside, and when it passes the
+quantifier, for all becomes there exists. So: there is a flight for which the
+implication is false. And an implication is false only when its left side is
+true and its right side is false. So: there is a flight that is not delayed.
+In our world the witness is flight two. The right card says why this works.
+For all is a big and, there exists is a big or, and these two rules are De
+Morgan's laws from Lecture 07c, applied with one part per object. We will
+need them in Lecture 08b, when we push negations inwards.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated. Translations checked true in W in the 2026-10-24 check script.
+\begin{frame}{From English to First-Order Logic}
+\vspace{-0.04cm}
+\centering
+\begin{tikzpicture}[node distance=0.40cm,
+  st/.style={chip,font=\scriptsize,text width=2.85cm,minimum height=0.62cm}]
+  \node[st] (h1) {\textbf{1. Objects}: which\\kinds of thing?};
+  \node[st,right=of h1] (h2) {\textbf{2. Relations}: which\\predicates?};
+  \node[st,right=of h2] (h3) {\textbf{3. Quantifier}: every\\one, or some one?};
+  \node[st,right=of h3] (h4) {\textbf{4. Connective}: $\forall$ with
+    $\limplies$,\\$\exists$ with $\land$};
+  \draw[farr] (h1) -- (h2); \draw[farr] (h2) -- (h3); \draw[farr] (h3) -- (h4);
+  \node[font=\scriptsize\bfseries,text=primary,anchor=south west]
+    at (h1.north west) {Four steps to translate a sentence};
+\end{tikzpicture}\par
+\vspace{0.06cm}
+\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}m{6.3cm}l@{}}
+\toprule
+\textbf{English} & \textbf{First-order logic} \\
+\midrule
+\uncover<2->{Every flight from an airport with low visibility is delayed.} &
+\uncover<2->{$\forall f\, \forall a\ \ \Dep(f,a) \land \Low(a) \limplies \Del(f)$} \\
+\uncover<3->{Some flight from Jeddah is not delayed.} &
+\uncover<3->{$\exists f\ \ \Dep(f,\JED) \land \neg\Del(f)$} \\
+\uncover<4->{Every airport has a flight that departs from it.} &
+\uncover<4->{$\forall a\ \ \Ap(a) \limplies \exists f\ \Dep(f,a)$} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.14cm}
+\only<1-3>{{\scriptsize\color{primary!70} All three sentences are true in our
+airport world.\par}}
+\only<4->{{\scriptsize\color{success!45!black}\textbf{The first sentence is
+the delay rule. It replaces all the copies of Part~1.}\par}}
+
+\note{%
+Translation is a skill, so here are four steps to follow. First, which kinds
+of thing does the sentence talk about? Second, which predicates? Third, is the
+claim about every one or about some one? Fourth, choose the connective: for
+all with implication, there exists with and. First sentence: every flight
+from an airport with low visibility is delayed. Two kinds of thing, flights
+and airports, so two for all. Then the implication. Second sentence: some
+flight from Jeddah is not delayed. Some, so there exists, and then and. Third:
+every airport has a flight that departs from it. For all airports, then there
+exists a flight, nested inside. Look at the first sentence again. It is the
+delay rule from Part 1, and it replaces all the copies.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{One Sentence for Every Square}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.411,every node/.style={transform shape},
+  cell/.style={draw=primary!45,minimum size=0.95cm,inner sep=0pt}]
+  \foreach \c in {1,...,4}{\foreach \r in {1,...,4}{
+    \node[cell] at (0.95*\c,0.95*\r) {};}}
+  \node[cell,fill=warning!25,draw=warning!75!black,very thick] (s) at (0.95*2,0.95*2) {};
+  \node[font=\small\bfseries,text=primary] at (0.95*2,0.95*2+0.12) {$s$};
+  \node[text=secondary,font=\scriptsize] at (0.95*2,0.95*2-0.22) {\faWind};
+  \foreach \c/\r in {1/2,3/2,2/1,2/3}{
+    \node[cell,fill=secondary!10,draw=secondary!70,dashed,thick] at (0.95*\c,0.95*\r) {};
+    \node[font=\scriptsize\bfseries,text=secondary] at (0.95*\c,0.95*\r) {$r$?};}
+  \foreach \c in {1,...,4}{\node[font=\tiny,text=primary!55] at (0.95*\c,0.30) {\c};}
+  \foreach \r in {1,...,4}{\node[font=\tiny,text=primary!55] at (0.32,0.95*\r) {\r};}
+  \node[flabi,align=center] at (2.40,4.40) {$s$: any square; \ $r$: a square next to it};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{alertblock}{Lecture 07c: one copy per square}
+\small $W_{1,1} \liff (H_{1,2} \lor H_{2,1})$, \ $W_{2,1} \liff \dots$ \ ---
+16 copies for a $4 \times 4$ cave.
+\end{alertblock}
+
+\vspace{0.04cm}
+\begin{exampleblock}{First-order logic: one sentence}
+\small $\forall s\ \ \p{Wind}(s) \liff \exists r\ \
+\p{Adjacent}(r,s) \land \p{Hole}(r)$
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{block}{Same sentence for a larger cave}
+\small A $10 \times 10$ cave needs the same sentence. Only the facts
+about $\p{Adjacent}$ change.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now we can solve the problem that ended Lecture 07c. In the monster cave,
+there is wind in a square if and only if a hole is next to it. In
+propositional logic, we wrote this rule once for every square, with its own
+symbols: sixteen copies for a four by four cave. In first-order logic it is
+one sentence. Read it with the figure. For every square s, there is wind in s
+if and only if there exists a square r, next to s, with a hole in r. The
+square s is any square, in amber. The squares r are its neighbours, in blue.
+And notice the two quantifiers: for all, for the rule about every square,
+and there exists, for a hole whose square we do not know. A larger cave needs
+the same sentence. Only the list of adjacent squares grows.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Word ``a'' Has Two Meanings}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{A rule: ``a'' means every}
+\centering
+\begin{tikzpicture}[every node/.style={font=\scriptsize}]
+  \foreach \x in {0,0.9,1.8}{\node[chipy] at (\x,0) {\faPlane};
+    \node[text=success!60!black] at (\x,-0.42) {\faCheck};}
+  \node[flabi,anchor=west] at (2.3,0) {every flight from a stormy airport};
+\end{tikzpicture}\par\raggedright
+\small \emph{A flight from a stormy airport is delayed.}\\[3pt]%
+$\forall f\, \forall a\ \ \Dep(f,a) \land \Sto(a) \limplies \Del(f)$
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{block}{A report: ``a'' means some}
+\centering
+\begin{tikzpicture}[every node/.style={font=\scriptsize}]
+  \node[chipy] at (0,0) {\faPlane};
+  \node[text=success!60!black] at (0,-0.42) {\faCheck};
+  \foreach \x in {0.9,1.8}{\node[chip] at (\x,0) {\faPlane};
+    \node[text=primary!40] at (\x,-0.42) {?};}
+  \node[flabi,anchor=west] at (2.3,0) {at least one flight};
+\end{tikzpicture}\par\raggedright
+\small \emph{A flight from Riyadh is delayed this morning.}\\[3pt]%
+$\exists f\ \ \Dep(f,\RUH) \land \Del(f)$
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+\begin{exampleblock}{The test}
+\small Does the sentence state a \textbf{general rule}, or report \textbf{one
+event}? A rule takes $\forall$; a report takes $\exists$.
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{Why it matters}
+\small English does not show the quantifier. First-order logic makes you
+write it, and that removes the ambiguity.
+\end{alertblock}
+
+\note{%
+One more point on translation, because English is not precise. The small word
+a can mean two different quantifiers. A flight from a stormy airport is
+delayed: this is a general rule, so a means every, and we write for all. A
+flight from Riyadh is delayed this morning: this reports one event, so a means
+some, and we write there exists. The test is in the green card. Ask whether
+the sentence states a rule or reports an event. This is one reason to use a
+formal language at all. English lets the reader guess the quantifier.
+First-order logic does not.%
+}
+
+\end{frame}
+
+
+%=====================================================================
+\section{Practice}
+%=====================================================================
+
+\providecommand{\cn}[1]{\mathrm{#1}}
+% The campus world of the review sheet
+% assessments/mid2/review_notes/SE444_FOL_Practice_Exercises.tex.
+% Every answer below is computed in review_notes/tmp/fol_exercises_data.py.
+\newcommand{\campusworld}[1][1.0]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape},
+  cst/.style={chip,font=\scriptsize\bfseries,minimum width=1.05cm,minimum height=0.50cm},
+  cco/.style={wap,minimum size=1.0cm},
+  cch/.style={cco,draw=warning!75!black,fill=warning!18},
+  tk/.style={->,>=Stealth,thick,primary!70},
+  tl/.style={font=\tiny\bfseries,fill=white,inner sep=0.8pt}]
+  \node[cst] (S) at (0,1.8) {Sara};
+  \node[cst] (O) at (1.7,1.8) {Omar};
+  \node[cst] (L) at (3.7,1.8) {Lina};
+  \node[cch] (A) at (0.85,0) {SE444};
+  \node[cco] (B) at (3.7,0) {SE322};
+  \draw[tk] (S) -- node[tl,text=success!50!black] {passed} (A);
+  \draw[tk] (O) -- node[tl,text=danger!80!black] {failed} (A);
+  \draw[tk] (L) -- node[tl,text=success!50!black] {passed} (B);
+  \draw[->,>=Stealth,thick,dashed,secondary] (A) -- node[below,font=\tiny\bfseries,
+    text=secondary] {Prereq} (B);
+  \node[font=\tiny\bfseries,text=warning!55!black,anchor=north] at (A.south) {Hard};
+\end{tikzpicture}}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 1: Evaluate in the Campus World}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\campusworld[1.25]
+\vspace{0.06cm}
+
+{\scriptsize\color{primary!70} Arrows: $\p{Takes}$. \ Labels: $\p{Passed}$ or not.
+\ Dashed: the function $\p{Prereq}$. \ Amber: $\p{Hard}$.\par}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{True or false in this world?}
+\small
+\begin{cardlist}
+\item[(a)] $\p{Passed}(\cn{Omar},\cn{SE444})$ \only<2->{\ \tF}
+\item[(b)] $\p{Takes}(\cn{Lina},\p{Prereq}(\cn{SE444}))$ \only<2->{\ \tT}
+\item[(c)] $\p{Hard}(\p{Prereq}(\cn{SE444}))$ \only<2->{\ \tF}
+\item[(d)] $\p{Prereq}(\cn{SE444})=\cn{SE322}$ \only<2->{\ \tT}
+\end{cardlist}
+\end{block}
+\only<2->{\begin{exampleblock}{The method}
+\small Terms first: $\p{Prereq}(\cn{SE444})$ is $\cn{SE322}$. Then look
+up the tuple: Lina takes SE322, and SE322 is not hard.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Time to practise, on a new world: course registration at Alfaisal. Three
+students, Sara, Omar and Lina, and two courses. The arrows say who takes
+which course, and the label says passed or failed. The dashed arrow is a
+function: the prerequisite of SE444 is SE322. And SE444 is hard. Try the
+four sentences on the right before the answers appear. [pause] Omar failed
+SE444, so a is false. For b, evaluate the term first: the prerequisite of
+SE444 is SE322, and Lina takes it, so true. For c, SE322 is not hard, so
+false. And d is true, because both terms name the same course.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 2: Choose the Correct Connective}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\campusworld[1.25]
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{Which is right? True in this world?}
+\small
+\textbf{(1)} Every student who takes SE444 passed it.\\
+\ \ A: $\forall x\ \p{Takes}(x,\cn{SE444})\land\p{Passed}(x,\cn{SE444})$\\
+\ \ B: $\forall x\ \p{Takes}(x,\cn{SE444})\limplies\p{Passed}(x,\cn{SE444})$\\[2pt]
+\textbf{(2)} Some student who takes SE322 failed it.\\
+\ \ C: $\exists x\ \p{Takes}(x,\cn{SE322})\land\neg\p{Passed}(x,\cn{SE322})$\\
+\ \ D: $\exists x\ \p{Takes}(x,\cn{SE322})\limplies\neg\p{Passed}(x,\cn{SE322})$
+\end{block}
+\only<2->{\begin{exampleblock}{Answer: B and C}
+\small B is \tF: Omar failed SE444. \ C is \tF: Lina passed. \ D is \tT\ only
+because Sara does not take SE322: a false left side.
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Now the two connective mistakes, on the campus world. For the first claim, every student
+who takes SE444 passed it, which translation is right, A or B? And for the
+second, some student who takes SE322 failed it, C or D? [pause] For all goes
+with implication, so B. There exists goes with and, so C. Now check them.
+B is false, because Omar takes SE444 and failed it. C is also false, because
+the only student of SE322 is Lina, and she passed. And look at D: it is true,
+but only because Sara does not take SE322 at all. The implication with a
+false left side makes D true, so D gives the wrong answer.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Practice 3: Translate and Check}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\campusworld[1.08]
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Translate, then decide true or false}
+\small
+\begin{cardlist}
+\item[(a)] Every student who takes a hard course passed it.
+\item[(b)] Some student takes the prerequisite of SE444.
+\item[(c)] Every course has a student who passed it.
+\end{cardlist}
+\end{block}
+\only<2->{\begin{exampleblock}{Answers}
+\scriptsize
+(a) $\forall s\,\forall c\ \p{Takes}(s,c)\land\p{Hard}(c)\limplies\p{Passed}(s,c)$ \ \tF\ (Omar)\\[2pt]
+(b) $\exists s\ \p{Student}(s)\land\p{Takes}(s,\p{Prereq}(\cn{SE444}))$ \ \tT\ (Lina)\\[2pt]
+(c) $\forall c\ \p{Course}(c)\limplies\exists s\ \p{Passed}(s,c)$ \ \tT
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Last practice: translate, then check. Use the four steps: the kinds of
+object, the predicates, every or some, then the connective. Try all three.
+[pause] Sentence a: two for all, one for the student and one for the
+course, and an implication. It is false, and Omar is the reason. Sentence b
+has a function inside: some student takes the prerequisite of SE444, and
+the witness is Lina. Sentence c nests the quantifiers: for every course,
+there exists a student who passed it. Sara passed SE444 and Lina passed
+SE322, so it is true. The review sheet for this lecture has ten more
+practices on this same world, with full answers.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of First-Order Logic}
+
+\vspace{0.12cm}
+\begin{block}{Three key ideas}
+\small
+\begin{cardlist}
+\item \textbf{Objects and relations}: a fact has parts, so one sentence with
+      $\forall$ replaces every copy.
+\item \textbf{A model is a small world}: an atomic sentence is checked by
+      looking up a tuple.
+\item \textbf{$\forall$ with $\limplies$, $\exists$ with $\land$}: and the
+      order of nested quantifiers matters.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{alertblock}{The question we have not answered}
+\small A domain can hold any number of objects. How does the agent
+\textbf{reason} when it cannot list every model?
+\end{alertblock}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Next: Lecture 08b, inference in first-order logic}
+\small Substitution, unification, forward chaining and resolution, on the
+same airport world.
+\end{exampleblock}
+
+\note{%
+Here are the three key ideas. First: a fact is made of objects and a
+relation, so one sentence with for all replaces every copy we wrote in
+propositional logic. Second: a model is now a small world, and we check an
+atomic sentence by looking up a tuple in a relation. Third, and write this
+one from memory: for all goes with implication, there exists goes with and,
+and the order of nested quantifiers changes the meaning. Then the red card.
+We can now write what the agent knows, but we have not said how it reasons.
+In propositional logic we could list every model. Here the domain can hold
+any number of objects. Lecture 08b answers this question, with the same
+airport world.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 08b} --- Inference in first-order logic.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~9\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

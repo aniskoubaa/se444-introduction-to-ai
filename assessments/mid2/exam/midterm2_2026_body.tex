@@ -1,0 +1,492 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=20mm,right=18mm,top=17mm,bottom=18mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,tabularx,graphicx,enumitem,fancyhdr,lastpage,xcolor,needspace,mdframed}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\definecolor{seblue}{HTML}{183477}
+\definecolor{solutionbg}{HTML}{F3F7FC}
+\definecolor{scenebg}{HTML}{FAF7EE}
+\hypersetup{colorlinks=true,linkcolor=seblue,urlcolor=seblue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.15}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.18em,parsep=0pt,leftmargin=2em}
+\setlist[itemize]{topsep=0.2em,itemsep=0.1em,parsep=0pt}
+\hyphenpenalty=10000\exhyphenpenalty=10000
+% ---- Exam logistics: edit here once the slot is confirmed ----
+\newcommand{\ExamDate}{Monday, November 16, 2026}
+\newcommand{\ExamTime}{11:30 AM -- 1:00 PM (90 minutes)}
+\newcommand{\ExamRoom}{CDEX 1\&2 A\&B}
+% --------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small AI444 Midterm 2 Exam Fall 2026\ifsolutions\ --- Solutions\fi}
+\fancyhead[R]{\small Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+% #1 number, #2 title, #3 points text, #4 minutes, #5 CLO
+\newcommand{\Question}[5]{\Needspace{8\baselineskip}\subsection*{Question #1 --- #2 \hfill #3, #4 min, CLO #5}}
+\newcommand{\PartHead}[1]{\Needspace{16\baselineskip}\section*{#1}}
+\newcommand{\Si}[1]{\par\noindent\hangindent=2em\hangafter=1\makebox[2em][l]{(#1)}}
+\newcommand{\Part}[2]{\par\Needspace{6\baselineskip}\smallskip\textbf{(#1)}~[#2]~}
+\newmdenv[linecolor=seblue!35,backgroundcolor=solutionbg,linewidth=0.7pt,roundcorner=3pt,innertopmargin=7pt,innerbottommargin=7pt,innerrightmargin=9pt,innerleftmargin=9pt,skipabove=7pt,skipbelow=9pt]{solutionframe}
+\newmdenv[linecolor=black!25,backgroundcolor=scenebg,linewidth=0.6pt,roundcorner=3pt,innertopmargin=6pt,innerbottommargin=6pt,innerrightmargin=8pt,innerleftmargin=8pt,skipabove=5pt,skipbelow=6pt]{sceneframe}
+\newcommand{\Answer}[1]{\ifsolutions\begin{solutionframe}\textbf{Solution and explanation.}\par #1\end{solutionframe}\fi}
+\newcommand{\Level}[1]{\textit{[#1]}}
+\newcommand{\Src}[1]{\par\smallskip{\footnotesize\itshape\color{black!60} Study guide: #1}}
+\newcommand{\Opts}[5]{\begin{enumerate}[label=\textbf{\Alph*.}]\item #1\item #2\item #3\item #4\item #5\end{enumerate}}
+\newcommand{\T}{\mathrm{T}}
+\newcommand{\F}{\mathrm{F}}
+\newcommand{\sq}[2]{$[#1,#2]$}
+\newcommand{\p}[1]{\mathit{#1}}
+% ---- shared scenario boxes (repeated so each question stands alone) ----
+\newcommand{\ExpoBoard}{%
+\begin{tikzpicture}[x=12.5mm,y=5.6mm,font=\small]
+\foreach \d [count=\i] in {1,2,3}{\node[font=\small\bfseries] at (\i+0.5,5.6) {Day \d};}
+\foreach \j/\w [count=\r] in {FIRE/fire check,HVAC/air conditioning,NET/network,WTR/water,PWR/power}{%
+  \node[anchor=east,align=right,inner sep=1pt] at (0.92,\r-0.5) {\textbf{\j}\ {\scriptsize\color{black!65}\w}};
+  \foreach \c in {1,2,3}{\draw[black!45,fill=white] (\c+0.06,\r-0.92) rectangle (\c+0.94,\r-0.08);}}
+\fill[red!12] (1.06,0.08) rectangle (1.94,0.92);
+\draw[red!70!black,line width=0.9pt] (1.3,0.25)--(1.7,0.75) (1.3,0.75)--(1.7,0.25);
+\node[font=\scriptsize,black!65] at (2.5,-0.45) {each job: one box per row};
+\end{tikzpicture}}
+\newcommand{\ExpoBox}{%
+\begin{sceneframe}
+\textbf{Scenario: the Expo 2030 site.} The Expo 2030 Riyadh site office plans five installation jobs. Each job gets \textbf{one day}: day 1, day 2 or day 3.\par\smallskip
+\begin{minipage}[c]{0.53\linewidth}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}l >{\raggedright\arraybackslash}X@{}}
+Rule 1 & \textbf{Same team $\Rightarrow$ different days.} Each pair below uses the same work team, and a team does one job per day:\newline PWR--WTR, PWR--NET, PWR--HVAC,\newline WTR--HVAC, NET--FIRE.\\
+Rule 2 & \textbf{FIRE is not on day 1} (the fire safety team is not free on day 1).\\
+Rule 3 & \textbf{HVAC is on an earlier day than FIRE} (the fire check needs the air conditioning to be ready).
+\end{tabularx}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.45\linewidth}\raggedleft\ExpoBoard\end{minipage}
+\end{sceneframe}}
+\newcommand{\CaveGrid}{%
+\begin{tikzpicture}[x=9mm,y=9mm,font=\small]
+\foreach \c in {1,...,4}{\foreach \r in {1,...,4}{\draw[black!60] (\c-1,\r-1) rectangle (\c,\r); \node[black!55,font=\scriptsize] at (\c-0.5,\r-0.5) {[\c,\r]};}}
+\node[font=\scriptsize,anchor=north] at (2,-0.05) {column $\rightarrow$};
+\node[font=\scriptsize,anchor=east,rotate=90] at (-0.35,3.0) {row $\rightarrow$};
+\end{tikzpicture}}
+\begin{document}
+\thispagestyle{empty}
+
+\begin{minipage}[t]{0.79\textwidth}
+\vspace{0pt}\bfseries
+Alfaisal University College of Engineering \& Advanced Computing\\
+Department of Software Engineering\\
+AI444 Introduction to Artificial Intelligence
+\end{minipage}\hfill
+\begin{minipage}[t]{0.15\textwidth}
+\vspace{0pt}\raggedleft\includegraphics[height=29mm,keepaspectratio]{../../mid1_support/assets/alfaisal_logo.png}
+\end{minipage}
+
+\vspace{4mm}
+\begin{center}{\LARGE\bfseries AI444 Midterm 2 Exam}\ifsolutions\\[2mm]{\color{seblue}\large\bfseries INSTRUCTOR SOLUTIONS}\fi\end{center}
+\vspace{3mm}
+
+\begin{tabular}{@{}p{42mm}p{118mm}@{}}
+\textbf{Student Name:} & \hrulefill\\[4mm]
+\textbf{ID Number:} & \hrulefill\\[4mm]
+\textbf{Student Signature:} & \hrulefill\\[4mm]
+\textbf{Professor Name:} & Prof. Anis Koubaa
+\end{tabular}
+
+\vspace{7mm}
+\begin{tabular}{|>{\bfseries}p{39mm}|p{65mm}|}\hline
+Date & \centering\arraybackslash \ExamDate\\\hline
+Time & \centering\arraybackslash \ExamTime\\\hline
+Location & \centering\arraybackslash \ExamRoom\\\hline
+Grade Percentage & \centering\arraybackslash 20\%\\\hline
+\end{tabular}
+
+\vspace{7mm}
+\underline{Information and Instructions}
+\begin{itemize}[label=$\rhd$,leftmargin=12mm,itemsep=0pt,topsep=2pt]
+\item \emph{Closed book and closed notes. No electronic devices. The University's code of ethics applies.}
+\item \emph{\ifsolutions Answer all questions.\else Write all answers in the separate answer booklet.\fi\ Each question shows a suggested time. Use it to plan your time.}
+\item \emph{MCQ: write one letter. MSQ: write every correct letter.}
+\item \emph{MSQ marking: the exact set of letters gives 1 point. One mistake (one letter missing, or one wrong letter added) gives 0.5. Two or more mistakes give 0.}
+\item \emph{In written questions, show your steps. A correct method can still earn marks after a small mistake. An answer with no reason may earn only part of the marks.}
+\item \emph{Short phrases, tables and drawings are fine. Marks are for the reasoning, not for English grammar.}
+\end{itemize}
+
+\vspace{3mm}
+\begin{center}
+\begin{tabular}{|>{\bfseries}l|p{20mm}|>{\centering\arraybackslash}p{20mm}|}\hline
+Part & \centering\arraybackslash\textbf{Mark} & \textbf{Full}\\\hline
+I: Objective questions (Q1--Q3) & & 3\\\hline
+II: Constraint satisfaction (Q4--Q5) & & 4.5\\\hline
+III: Knowledge-based agents (Q6) & & 2.5\\\hline
+IV: Propositional logic and proof (Q7--Q8) & & 5.25\\\hline
+V: First-order logic and inference (Q9--Q10) & & 4.75\\\hline
+Total & & 20\\\hline
+\end{tabular}
+\end{center}
+
+\vspace{3mm}
+\begin{center}\small
+\begin{tabularx}{0.96\textwidth}{|p{18mm}|X|>{\raggedright\arraybackslash}p{48mm}|}\hline
+\multicolumn{2}{|c|}{\bfseries Course Learning Outcomes (CLO)} & \textbf{Questions}\\\hline
+CLO 1.1 & Explain fundamental AI concepts. & 2, 4\\\hline
+CLO 2.1 & Assess how an AI model is designed and how it works. & 1, 6(c), 7(c), 8(c), 9(c), 10(c)\\\hline
+CLO 2.2 & Apply AI methods to solve problems. & 3, 5, 6(a)(b), 7(a)(b), 8(a)(b), 9(a)(b), 10(a)(b)\\\hline
+\end{tabularx}
+\end{center}
+
+\newpage
+\textbf{Coverage.} Constraint satisfaction problems (CSP); knowledge-based agents; propositional logic; proof in propositional logic; first-order logic (FOL); inference in first-order logic.
+
+\textbf{Symbols used in this exam.}
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+$\neg$ & not & $\forall x$ & for every object $x$\\
+$\land$ & and & $\exists x$ & there is at least one object $x$\\
+$\lor$ & or (one or both) & $\models$ & entails: KB $\models\alpha$ means $\alpha$ is true\\
+ & & & in every model of KB\\
+$\Rightarrow$ & implies (if \ldots\ then \ldots) & $\bot$ & the empty clause\\
+$\Leftrightarrow$ & if and only if & T, F & true, false\\\bottomrule
+\end{tabular}
+\end{center}
+Order of the connectives, strongest first: $\neg$, $\land$, $\lor$, $\Rightarrow$, $\Leftrightarrow$.
+CNF means conjunctive normal form (an AND of clauses; each clause is an OR of literals).
+MRV = minimum remaining values. LCV = least constraining value. FC = forward checking. GMP = generalized modus ponens.
+
+% =====================================================================
+\PartHead{Part I --- Objective questions (3 points, 12 minutes)}
+
+\Question{1}{What AC-3 tells us (MCQ)}{1 point}{3}{2.1}
+A backtracking search runs AC-3 after every assignment. At one node, AC-3 finishes and returns \textbf{true}. No domain is empty. Which statement is correct?
+\Opts{A complete solution exists below this node, so the search will not need to go back from here.}
+{Every value that is still in a domain is part of at least one complete solution.}
+{Every value that AC-3 removed was impossible here, but a solution may still not exist.}
+{Forward checking at this node would remove the same values as AC-3, or more values.}
+{The variable with the most values left must be assigned next, because of LCV.}
+\Answer{\Level{Easy}\ \textbf{Correct answer: C.} AC-3 removes a value only when it has no support, so every removal is safe. But AC-3 checks pairs of variables only. A dead end can still appear deeper, so ``true'' does not prove that a solution exists. A is wrong for the same reason. B is wrong: a value can have support on every arc and still be in no full solution. D is wrong: forward checking is weaker; it removes some of the values AC-3 removes, never more. E is wrong: LCV orders the \emph{values}, not the variables, and MRV picks the variable with the \emph{fewest} values.\par\textbf{Marking:} 1 point for C.\Src{CSP sheet, Practice 4; check-list line 6.}}
+
+\Question{2}{Claims about entailment (MSQ)}{1 point}{5}{1.1}
+$\alpha$, $\beta$ and $\gamma$ are any sentences of propositional logic. Select \textbf{every} claim that is always true.
+\Opts{If $\alpha\models\beta$ and $\beta\models\gamma$, then $\alpha\models\gamma$.}
+{If $\alpha\models\beta$, then $\beta\models\alpha$.}
+{If $\alpha\land\neg\beta$ is unsatisfiable, then $\alpha\models\beta$.}
+{If $\alpha$ does not entail $\beta$, then $\alpha\models\neg\beta$.}
+{If $(\alpha\lor\beta)\models\gamma$, then $\alpha\models\gamma$.}
+\Answer{\Level{Hard}\ \textbf{Correct answers: A, C, E.}
+A: every model of $\alpha$ is a model of $\beta$, so it is also a model of $\gamma$. True.
+B: false. Take $\beta=\alpha\lor R$ with a new symbol $R$: $\alpha\models\alpha\lor R$, but $\alpha\lor R$ does not entail $\alpha$.
+C: no model makes $\alpha$ true and $\beta$ false. That is the definition of $\alpha\models\beta$. True.
+D: false. Take $\alpha=P$, $\beta=Q$. $P$ does not entail $Q$, and $P$ does not entail $\neg Q$ either (the world $P=\T,Q=\T$).
+E: every model of $\alpha$ is a model of $\alpha\lor\beta$, so it is a model of $\gamma$. True.\par
+\textbf{Marking:} exact set 1; one error 0.5; two or more errors 0.\Src{PL sheet, S1 (claims about entailment); check-list ``to refute a general claim, name the sentences and a breaking world''.}}
+
+\Question{3}{From English to first-order logic (MSQ)}{1 point}{4}{2.2}
+Vocabulary: $\p{Clinic}(x)$, $\p{Vaccine}(x)$, $\p{Stocks}(x,y)$ means ``$x$ keeps $y$ in stock''. The variables $k$ and $v$ range over all objects in the world. Select \textbf{every} formula that is \textbf{logically equivalent} to: \emph{``Every clinic stocks some vaccine.''}
+\Opts{$\forall k\,\big(\p{Clinic}(k)\land\exists v\,(\p{Vaccine}(v)\land\p{Stocks}(k,v))\big)$}
+{$\forall k\,\big(\p{Clinic}(k)\Rightarrow\exists v\,(\p{Vaccine}(v)\land\p{Stocks}(k,v))\big)$}
+{$\exists v\,\big(\p{Vaccine}(v)\land\forall k\,(\p{Clinic}(k)\Rightarrow\p{Stocks}(k,v))\big)$}
+{$\neg\exists k\,\big(\p{Clinic}(k)\land\neg\exists v\,(\p{Vaccine}(v)\land\p{Stocks}(k,v))\big)$}
+{$\forall k\,\big(\p{Clinic}(k)\Rightarrow\exists v\,(\p{Vaccine}(v)\Rightarrow\p{Stocks}(k,v))\big)$}
+\Answer{\Level{Medium}\ \textbf{Correct answers: B, D.}
+A: $\forall$ with $\land$ (trap 1). It says that \emph{every object} is a clinic.
+B: correct. $\forall$ goes with $\Rightarrow$, $\exists$ goes with $\land$.
+C: $\exists\forall$. It says that \emph{one} vaccine is in every clinic. This is stronger: it implies the target, but it is not equivalent to it.
+D: correct. It is B with the negation moved inside ($\neg\exists=\forall\neg$): ``no clinic stocks no vaccine''.
+E: $\exists$ with $\Rightarrow$ (trap 2). It is true as soon as some object is not a vaccine.\par
+\textbf{Marking:} exact set 1; one error 0.5; two or more errors 0.\Src{FOL sheet, Practices 4--7 (traps 1 and 2, nested quantifiers, negation).}}
+
+% =====================================================================
+\ifsolutions\clearpage\fi
+\PartHead{Part II --- Constraint satisfaction (4.5 points, 18 minutes)}
+
+\Question{4}{Model the site schedule}{2 points}{7}{1.1}
+\ExpoBox
+\Part{a}{0.75}Write the CSP: the variables $X$, the domains $D$ and the constraints $C$. Then say where Rule 2 goes ($D$ or $C$) and where Rule 3 goes. Give the reason for each.
+\Part{b}{0.5}Draw the constraint graph. Then give the degree of each job, that is, the number of edges connected to that job.
+\Part{c}{0.75}Using the domains you listed in (a), answer the following.
+\begin{enumerate}[label=(\roman*)]
+\item How many complete assignments are there? (A complete assignment gives every job one day from its domain. Do not check Rules 1 and 3 here.)
+\item Now imagine an \textbf{unpruned} search tree: no constraint between two jobs is checked, and at every level the tree has one branch for each pair (unassigned job, day). Do not draw it. How many leaves does this tree have?
+\item Explain why this bigger tree has no extra solutions.
+\end{enumerate}
+\Answer{\textbf{(a)} \Level{Easy} $X=\{$PWR, WTR, NET, HVAC, FIRE$\}$. \allowbreak $D(\text{PWR})=D(\text{WTR})=D(\text{NET})=D(\text{HVAC})=\{1,2,3\}$, and $D(\text{FIRE})=\{2,3\}$. Rule 2 names \textbf{one} variable, so it goes in $D$. $C$ has six constraints: PWR $\ne$ WTR, \allowbreak PWR $\ne$ NET, \allowbreak PWR $\ne$ HVAC, \allowbreak WTR $\ne$ HVAC, \allowbreak NET $\ne$ FIRE, \allowbreak HVAC $<$ FIRE. Rule 3 names \textbf{two} variables, so it goes in $C$ (it also means HVAC $\ne$ FIRE).\par
+\textbf{(b)} \Level{Easy} The six edges of the graph: PWR--WTR, PWR--NET, PWR--HVAC, WTR--HVAC, NET--FIRE and HVAC--FIRE.\newline Degrees: PWR 3, WTR 2, NET 2, HVAC 3, FIRE 2.\par
+\textbf{(c)} \Level{Medium}
+\Si{i}FIRE has 2 days and each of the other four jobs has 3 days: $3\times3\times3\times3\times2=\mathbf{162}$ complete assignments.
+\Si{ii}The first level can pick any of the 5 jobs, the next level any of the 4 jobs left, and so on: $5!=120$ job orders. Each order ends in the same 162 assignments: $120\times162=\mathbf{19\,440}$ leaves.
+\Si{iii}The order of the assignments does not change the result: ``PWR = 1, then NET = 2'' gives the same schedule as ``NET = 2, then PWR = 1'' (assignment is \textbf{commutative}). So the 19\,440 leaves are the same 162 assignments, each one repeated 120 times. There is no new assignment, so there is no new solution. This is why the search can fix one job order and lose nothing.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) $X$ 0.1; $D$ with FIRE $=\{2,3\}$ 0.25; all six constraints 0.25; both placements with reasons 0.15. (b) graph 0.25; degrees 0.25 ($-0.05$ per wrong degree). (c) 162: 0.25; 19\,440: 0.25 (follow-through from (a) accepted); commutativity 0.25. If 243 is used because Rule 2 was ignored: 0.1 for the count.\Src{CSP sheet, Practice 1 and Section 1.2.}}
+
+\Question{5}{Search on the site schedule}{2.5 points}{11}{2.2}
+\ExpoBox
+\Part{a}{1}Run backtracking search with forward checking.
+\begin{itemize}
+\item \textbf{Start domains:} PWR, NET, WTR and HVAC each have $\{1,2,3\}$; FIRE has $\{2,3\}$ (Rule 2). Use the constraints of Rules 1 and 3.
+\item \textbf{Job order:} PWR, NET, FIRE, WTR, HVAC. For each job, try the days that are \textbf{still in its domain}, in the order 1, 2, 3.
+\item After each assignment, use forward checking to update the domains of all unassigned jobs.
+\item In the answer booklet, write one row for each assignment: the assignment and the updated domains.
+\item If a domain becomes empty, write ``backtrack'' in that row, and try the next available day for the most recently assigned job.
+\item Give the final schedule and the total number of backtracks. Count each failed assignment that causes backtracking as one backtrack.
+\end{itemize}
+\Part{b}{1}In a different branch, the search has assigned \textbf{WTR = 2} and \textbf{NET = 3}, and nothing else.
+\begin{enumerate}[label=(\roman*)]
+\item Give the domains of all five jobs after forward checking (for WTR and NET, write their one value). Does forward checking report a problem?
+\item Run AC-3 from these domains. You may check the arcs in any order. For each value you remove, write the arc, the value and the new domain. What does AC-3 return? What must the search do next?
+\item In one sentence: why did forward checking not see this problem?
+\end{enumerate}
+\Part{c}{0.5}Start again from the domains given in (a). Nothing is assigned. Which job does MRV choose first? Which of its days does LCV try first? Give numbers to justify both answers.
+\Answer{\textbf{(a)} \Level{Medium}
+\begin{center}\small\begin{tabular}{@{}clccccccl@{}}\toprule
+\# & Assignment & PWR & NET & FIRE & WTR & HVAC & & Note\\\midrule
+1 & PWR = 1 & -- & $\{2,3\}$ & $\{2,3\}$ & $\{2,3\}$ & $\{2,3\}$ & & \\
+2 & NET = 2 & -- & -- & $\{3\}$ & $\{2,3\}$ & $\{2,3\}$ & & \\
+3 & FIRE = 3 & -- & -- & -- & $\{2,3\}$ & $\{2\}$ & & HVAC $<3$ removes 3\\
+4 & WTR = 2 & -- & -- & -- & -- & $\{\,\}$ & & HVAC empty: \textbf{backtrack}\\
+5 & WTR = 3 & -- & -- & -- & -- & $\{2\}$ & & \\
+6 & HVAC = 2 & -- & -- & -- & -- & -- & & solution\\\bottomrule
+\end{tabular}\end{center}
+Schedule: PWR = 1, NET = 2, FIRE = 3, WTR = 3, HVAC = 2. \textbf{One backtrack.}\par
+\textbf{(b)} \Level{Hard} \Si{i}$D(\text{WTR})=\{2\}$, $D(\text{NET})=\{3\}$, $D(\text{PWR})=\{1\}$, $D(\text{HVAC})=\{1,3\}$, $D(\text{FIRE})=\{2\}$. No domain is empty, so forward checking reports \textbf{no problem}.
+\Si{ii}Arc HVAC$\to$PWR: HVAC $=1$ has no support (PWR is 1), remove 1, $D(\text{HVAC})=\{3\}$. Put the arcs into HVAC back in the queue. Arc HVAC$\to$FIRE: HVAC $=3$ needs FIRE $>3$, no support, remove 3, $D(\text{HVAC})=\{\,\}$. AC-3 returns \textbf{false}. The branch is dead: the search must \textbf{backtrack}. (Also accept: after $D(\text{HVAC})=\{3\}$, the arc FIRE$\to$HVAC removes 2 and empties $D(\text{FIRE})$.)
+\Si{iii}Forward checking only compares the job that was \emph{just assigned} with its neighbours. It never compares HVAC with PWR or with FIRE, because all three are unassigned.\par
+\textbf{(c)} \Level{Medium} \textbf{MRV chooses FIRE}: it has 2 values; every other job has 3. LCV: FIRE $=2$ removes 2 from NET and removes 2 and 3 from HVAC (HVAC $<2$), so 3 values in total. FIRE $=3$ removes 3 from NET and 3 from HVAC, so 2 values. \textbf{LCV tries FIRE = 3 first.} MRV is ``fail first''; LCV is ``succeed first''.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) six rows 0.6 (0.1 each); backtrack marked 0.2; final schedule and count 0.2. (b) (i) 0.3; (ii) a correct chain to an empty domain 0.4, ``false, so backtrack'' 0.1; (iii) 0.2. (c) MRV with reason 0.2; LCV counts 0.2; FIRE $=3$ 0.1.\Src{CSP sheet, Practices 3, 4 and 5; check-list lines 4--7.}}
+
+% =====================================================================
+\ifsolutions\clearpage\fi
+\PartHead{Part III --- Knowledge-based agents (2.5 points, 10 minutes)}
+
+\Question{6}{The monster cave}{2.5 points}{10}{2.2 / 2.1}
+\begin{sceneframe}
+\begin{minipage}[t]{0.62\linewidth}\vspace{0pt}
+\textbf{The cave.} The cave is a grid of $4\times4$ squares. A square is written [column, row].
+\begin{itemize}
+\item There is exactly \textbf{one monster}. There may be \textbf{several holes}.
+\item A square has \textbf{wind} if and only if a hole is in a square that shares a wall with it.
+\item A square has a \textbf{smell} if and only if the monster is in a square that shares a wall with it.
+\item Diagonal squares do not share a wall.
+\item The agent feels only the square it stands on.
+\item \sq{1}{1} is safe. Every square the agent visits is safe: it stood there and is alive.
+\item \textbf{Safe} means: no hole \textbf{and} no monster.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.34\linewidth}\vspace{0pt}\centering\CaveGrid\end{minipage}
+\end{sceneframe}
+The agent visits three squares and feels this:
+
+\begin{center}\begin{tabular}{@{}lcc@{}}\toprule Square & Wind? & Smell?\\\midrule \sq{1}{1} & no & no\\ \sq{1}{2} & no & no\\ \sq{2}{1} & no & no\\\bottomrule\end{tabular}\end{center}
+
+\Part{a}{0.75}Use \textbf{only these three percepts}. Prove that each of \sq{1}{3}, \sq{2}{2} and \sq{3}{1} is safe \emph{before} the agent goes there. For each square, write: the percept, the rule, and the conclusion. Rule out both a hole and the monster. (``The agent visits it later'' is not a proof.)
+
+\Part{b}{1}Next, the agent visits three more squares:
+
+\begin{center}\begin{tabular}{@{}lcc@{}}\toprule Square & Wind? & Smell?\\\midrule \sq{2}{2} & \textbf{yes} & no\\ \sq{1}{3} & \textbf{yes} & \textbf{yes}\\ \sq{3}{1} & no & no\\\bottomrule\end{tabular}\end{center}
+Prove where a hole must be, and where the monster must be. For each one, write: the percept, the rule, and each square you eliminate together with the percept that eliminates it.
+
+\Part{c}{0.75}A programmer writes the wind rule \textbf{wrongly}, in place of the correct one: \emph{``wind at $[x,y]$ $\Rightarrow$ a hole at $[x+1,y]$''} (the square on the right). The agent's reasoning method is \textbf{sound}. Someone says: \emph{``The method is sound, so every conclusion is true in the real cave.''}
+\begin{enumerate}[label=(\roman*)]
+\item Use the percepts above. Give one \textbf{false} conclusion that the agent now gets.
+\item In one or two sentences: why does soundness not stop this mistake?
+\end{enumerate}
+\Answer{\textbf{(a)} \Level{Easy}
+\sq{1}{3}: no wind at \sq{1}{2}, so no neighbour of \sq{1}{2} has a hole; \sq{1}{3} is a neighbour. No smell at \sq{1}{2}, so no neighbour has the monster. Safe.
+\sq{2}{2}: no wind and no smell at \sq{1}{2} (or at \sq{2}{1}), so no hole and no monster in any neighbour; \sq{2}{2} is a neighbour. Safe.
+\sq{3}{1}: no wind and no smell at \sq{2}{1}, so no hole and no monster at \sq{3}{1}. Safe.\par
+\textbf{(b)} \Level{Hard}
+\textbf{Hole at \sq{2}{3}.} Wind at \sq{2}{2}: a hole is in \sq{1}{2}, \sq{3}{2}, \sq{2}{3} or \sq{2}{1}. \sq{1}{2} and \sq{2}{1} are visited, so safe. \sq{3}{2} is eliminated by \textbf{no wind at \sq{3}{1}}. Only \sq{2}{3} is left. (The wind at \sq{1}{3} agrees.)
+\textbf{Monster at \sq{1}{4}.} Smell at \sq{1}{3}: the monster is in \sq{1}{2}, \sq{2}{3} or \sq{1}{4}. \sq{1}{2} is visited, so safe. \sq{2}{3} is eliminated by \textbf{no smell at \sq{2}{2}}. Only \sq{1}{4} is left.\par
+\textbf{(c)} \Level{Medium}
+\Si{i}Wind at \sq{2}{2} gives ``a hole at \sq{3}{2}''. This is \textbf{false} in the real cave: there is no wind at \sq{3}{1}, so \sq{3}{2} has no hole. (Wind at \sq{1}{3} gives ``a hole at \sq{2}{3}'', which is true only by luck; full marks need a false conclusion.)
+\Si{ii}Soundness only promises that each conclusion \emph{follows from the stored rules}. If a stored rule is wrong, its conclusions can be wrong too. Soundness protects the reasoning steps, not the knowledge base.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) 0.25 per square: no hole (percept and rule) 0.1, no monster 0.1, conclusion 0.05. ``Visited in (b)'' alone: 0. Only one hazard ruled out: at most 0.1. (b) each location 0.5: percept 0.1, rule 0.1, eliminations named 0.3; a bare conclusion earns 0.1. (c) (i) a false conclusion 0.35; (ii) the explanation 0.4.\Src{KBA sheet, Practices 2--4 and 8; check-list lines 2, 3, 4, 7, 9.}}
+
+% =====================================================================
+\ifsolutions\clearpage\fi
+\PartHead{Part IV --- Propositional logic and proof (5.25 points, 21 minutes)}
+
+\Question{7}{The Riyadh Season stage}{2.5 points}{9}{2.2 / 2.1}
+\begin{sceneframe}
+Symbols: \textbf{S} = ``there is a sandstorm warning'', \textbf{O} = ``the outdoor stage is open'', \textbf{I} = ``the indoor hall is used''.
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item If there is a sandstorm warning, the outdoor stage is not open.
+\item The indoor hall is used if and only if the outdoor stage is not open.
+\item There is a sandstorm warning or the indoor hall is used.
+\end{enumerate}
+\end{sceneframe}
+\Part{a}{0.75}Write sentences 1, 2 and 3 in propositional logic.
+\Part{b}{1}Let KB = \{1, 2, 3\}. Complete the truth table in the answer booklet (8 rows) and mark the models of KB. Does KB $\models$ I? Does KB $\models$ S? If the answer is ``no'', name a world that shows it.
+\Part{c}{0.75}The organizer deletes sentence 3. Which of your two answers in (b) changes? Give the world that shows the change. How many models does the KB have now?
+\Answer{\textbf{(a)} \Level{Easy} 1: $S\Rightarrow\neg O$. \quad 2: $I\Leftrightarrow\neg O$. \quad 3: $S\lor I$.\par
+\textbf{(b)} \Level{Medium} Full truth table (1: $S\Rightarrow\neg O$, 2: $I\Leftrightarrow\neg O$, 3: $S\lor I$):
+\begin{center}\small\renewcommand{\arraystretch}{1.0}\begin{tabular}{@{}ccc|ccc|c@{}}\toprule
+S & O & I & 1 & 2 & 3 & Model of KB?\\\midrule
+F & F & F & T & F & F & \\
+F & F & T & T & T & T & \textbf{yes}\\
+F & T & F & T & T & F & \\
+F & T & T & T & F & T & \\
+T & F & F & T & F & T & \\
+T & F & T & T & T & T & \textbf{yes}\\
+T & T & F & F & T & T & \\
+T & T & T & F & F & T & \\\bottomrule
+\end{tabular}\end{center}
+The models (S, O, I) are \textbf{(F, F, T)} and \textbf{(T, F, T)}. KB $\models$ I: \textbf{yes}, I is true in both models. KB $\models$ S: \textbf{no}; the world $S=\F,O=\F,I=\T$ is a model of KB with S false.\par
+\textbf{(c)} \Level{Medium} Now there are \textbf{3 models}: (F, F, T), (F, T, F), (T, F, T). ``KB $\models$ I'' changes to \textbf{no}, because of the world $S=\F,O=\T,I=\F$. ``KB does not entail S'' does not change.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) 0.25 per sentence. (b) table with models marked 0.5; each entailment with its reason 0.25 (follow-through from (a)). (c) the lost conclusion and its world 0.5; the count 0.25.\Src{PL sheet, Practices 1, 6, 7 and 8; check-list ``every sentence is a filter''.}}
+
+\Question{8}{Customs at Jeddah Port}{2.75 points}{12}{2.2 / 2.1}
+\begin{sceneframe}
+Symbols: \textbf{D} = documents complete, \textbf{X} = X-ray scan done, \textbf{C} = container cleared, \textbf{H} = container held, \textbf{A} = alarm sounds.
+\begin{enumerate}[label=\textbf{\arabic*.}]
+\item If the documents are complete and the X-ray scan is done, the container is cleared.
+\item If the alarm sounds, the container is held.
+\item A cleared container is never held.
+\item The X-ray scan is done or the alarm sounds.
+\item The documents are complete.
+\end{enumerate}
+\end{sceneframe}
+\Part{a}{0.75}Translate sentences 1 to 4 into propositional logic, then convert each one to CNF clauses. For sentence 1, write one line per conversion step. Which clause is \textbf{not} a Horn clause?
+\Part{b}{1}Prove by refutation that \textbf{the container is cleared or held} ($C\lor H$). Number every line. For each resolution step, name the two clauses and the symbol you cancel.
+\Part{c}{1}Does KB entail C? To find out, look for a model of KB in which C is false.
+\begin{enumerate}[label=(\roman*)]
+\item Start with D true (sentence 5) and C false. Use sentences 1, 4 and 2, in this order, to find X, A and H. Write the world (values for D, X, C, H, A).
+\item Check all five sentences in your world.
+\item What does this world tell you: does KB entail C?
+\item Explain in one line why adding the fact X to KB would make KB $\models$ C.
+\end{enumerate}
+\Answer{\textbf{(a)} \Level{Medium} Sentence 1: translation $(D\land X)\Rightarrow C$ \ $\to$ \ $\neg(D\land X)\lor C$ \ $\to$ \ $\neg D\lor\neg X\lor C$. Sentence 2: $\neg A\lor H$. Sentence 3: $\neg C\lor\neg H$. Sentence 4: $X\lor A$. (Sentence 5: $D$.) The clause $X\lor A$ is \textbf{not Horn}: it has two positive literals.\par
+\textbf{(b)} \Level{Hard} Negate the whole query: $\neg(C\lor H)=\neg C\land\neg H$, which gives \textbf{two} clauses.
+\begin{center}\small\begin{tabular}{@{}cll@{}}\toprule \# & Clause & Reason\\\midrule
+1--5 & the clauses of (a) & given\\
+6 & $\neg C$ & negated query\\
+7 & $\neg H$ & negated query\\
+8 & $\neg A$ & 2, 7 on $H$\\
+9 & $X$ & 4, 8 on $A$\\
+10 & $\neg X\lor C$ & 1, 5 on $D$\\
+11 & $C$ & 10, 9 on $X$\\
+12 & $\bot$ & 11, 6 on $C$\\\bottomrule\end{tabular}\end{center}
+So KB $\models C\lor H$. Any correct order is accepted.\par
+\textbf{(c)} \Level{Medium} \Si{i}$D=\T$, $C=\F$. Sentence 1: $D$ is true and $C$ is false, so $X$ must be false: $X=\F$. Sentence 4: $X$ is false, so $A=\T$. Sentence 2: $A$ is true, so $H=\T$. World: $D=\T, X=\F, C=\F, H=\T, A=\T$ (this is the only such world).
+\Si{ii}1: $D\land X$ is false, so true. 2: $A$ and $H$ true, so true. 3: $C$ false, so true. 4: $A$ true. 5: $D$ true.
+\Si{iii}This world is a model of KB with C false, so \textbf{KB does not entail C}.
+\Si{iv}With X: D (sentence 5) and X give C by sentence 1, in every model.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) four sentences 0.15 each, translation and CNF together (sentence 1 needs the De Morgan step; a correct CNF without the translation line still gets full credit); non-Horn clause 0.15. (b) negated query as two clauses 0.25; labelled resolution steps 0.6; $\bot$ and conclusion 0.15. (c) (i) the world 0.35 (follow-through on later values if one value is wrong); (ii) five checks 0.25; (iii) ``no'' with the reason 0.2; (iv) 0.2.\Src{Proof sheet, Practices 5, 8 and 9 (a ``no'' answer shown by a world); Horn recap; S3 (Horn).}}
+
+% =====================================================================
+\ifsolutions\clearpage\fi
+\Needspace{44\baselineskip}\PartHead{Part V --- First-order logic and inference (4.75 points, 19 minutes)}
+
+\Question{9}{Direct flights}{2.25 points}{9}{2.2 / 2.1}
+\begin{sceneframe}
+\textbf{World $W$.} The objects are four cities: Riyadh, Jeddah, Dammam, Abha.\par\smallskip
+\begin{minipage}[c]{0.50\linewidth}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+$\p{Coastal}$ & Jeddah, Dammam (shaded on the map).\\[2pt]
+$\p{Flight}(x,y)$ & ``A direct flight goes from $x$ to $y$'': one arrow $x\to y$ on the map. It holds \textbf{only} for these 5 arrows:
+\end{tabularx}\par\smallskip
+{\small\renewcommand{\arraystretch}{1.1}\hspace*{4mm}\begin{tabular}{@{}l@{\hspace{6mm}}l@{}}
+Riyadh $\to$ Jeddah & Jeddah $\to$ Riyadh\\
+Riyadh $\to$ Dammam & Jeddah $\to$ Abha\\
+Abha $\to$ Riyadh &
+\end{tabular}\par}\par\smallskip
+Function $\p{Hub}(x)$: ``the hub of $x$'', the main airport city that serves city $x$. It returns \textbf{one city} (an object), not true or false. Riyadh and Jeddah are their own hubs.\par\smallskip
+{\centering\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|l|c|c|c|c|}\hline
+$x$ & Riyadh & Jeddah & Dammam & Abha\\\hline
+$\p{Hub}(x)$ & Riyadh & Jeddah & Riyadh & Jeddah\\\hline
+\end{tabular}\par}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.47\linewidth}\centering
+\begin{tikzpicture}[x=10mm,y=10mm,font=\small,
+  city/.style={draw=black!70,rounded corners=3pt,minimum width=17mm,minimum height=6mm,fill=white,line width=0.6pt},
+  coast/.style={city,fill=seblue!18,draw=seblue},
+  fl/.style={-{Stealth[length=2.6mm]},line width=0.8pt,black!75}]
+\node[coast] (J) at (0,0.2) {Jeddah};
+\node[city]  (R) at (3,1.6) {Riyadh};
+\node[coast] (D) at (5.4,2.4) {Dammam};
+\node[city]  (A) at (1.7,-1.5) {Abha};
+\draw[fl] (R) to[bend right=14] (J);
+\draw[fl] (J) to[bend right=14] (R);
+\draw[fl] (R) -- (D);
+\draw[fl] (A) -- (R);
+\draw[fl] (J) -- (A);
+\node[font=\scriptsize,black!65,anchor=west] at (3.0,-1.25) {\tikz\draw[fl](0,0)--(0.6,0); \ flight $x\to y$};
+\node[font=\scriptsize,black!65,anchor=west] at (3.0,-1.75) {\tikz\node[coast,minimum width=4mm,minimum height=3mm]{}; \ coastal};
+\end{tikzpicture}
+\end{minipage}
+\end{sceneframe}
+\Part{a}{0.75}Is each sentence true or false in $W$? For $\exists$, give the witness. For a false $\forall$, give the object that breaks it. For a term, first name its object.
+\begin{enumerate}[label=(\roman*)]
+\item $\exists x\,\big(\p{Coastal}(x)\land\p{Flight}(x,\text{Abha})\big)$
+\item $\forall x\,\big(\p{Flight}(x,\text{Riyadh})\Rightarrow\p{Coastal}(x)\big)$
+\item $\p{Flight}(\p{Hub}(\text{Abha}),\text{Abha})$
+\end{enumerate}
+\Part{b}{0.75}Write each sentence in first-order logic. Then say if it is true in $W$.
+\begin{enumerate}[label=(\roman*)]
+\item ``Exactly one city has a direct flight to Abha.''
+\item ``Abha has direct flights to at least two different cities.''
+\end{enumerate}
+\Part{c}{0.75}A second world $M$ has three objects $a$, $b$, $c$. $P$ is true of $a$ and $b$ only. $Q$ is true of $c$ only. Consider:
+\begin{itemize}
+\item[] S1: $\big(\exists x\,P(x)\land\exists x\,Q(x)\big)\Rightarrow\exists x\,\big(P(x)\land Q(x)\big)$
+\item[] S2: $\exists x\,\big(P(x)\land Q(x)\big)\Rightarrow\big(\exists x\,P(x)\land\exists x\,Q(x)\big)$
+\end{itemize}
+\begin{enumerate}[label=(\roman*)]
+\item Is S1 true in $M$? Give the truth value of its left side and of its right side, and name the objects you use.
+\item Is S2 true in $M$? Give the truth value of its left side, and the reason.
+\item Is S1 valid? Answer in one line, using (i).
+\end{enumerate}
+\Answer{\textbf{(a)} \Level{Easy} \Si{i}\textbf{True}, witness Jeddah. \Si{ii}\textbf{False}: Abha has a flight to Riyadh and is not coastal. \Si{iii}$\p{Hub}(\text{Abha})=\text{Jeddah}$, and Flight(Jeddah, Abha) is in the list: \textbf{true}.\par
+\textbf{(b)} \Level{Medium} \Si{i}$\exists x\,\big(\p{Flight}(x,\text{Abha})\land\forall y\,(\p{Flight}(y,\text{Abha})\Rightarrow y=x)\big)$. \textbf{True} (only Jeddah).
+\Si{ii}$\exists x\,\exists y\,\big(\neg(x=y)\land\p{Flight}(\text{Abha},x)\land\p{Flight}(\text{Abha},y)\big)$. \textbf{False}: Abha flies to Riyadh only.\par
+\textbf{(c)} \Level{Medium} \Si{i}Left side \textbf{true}: $\exists x\,P(x)$ with witness $a$ (or $b$), $\exists x\,Q(x)$ with witness $c$. Right side \textbf{false}: $a$ and $b$ are not $Q$, and $c$ is not $P$, so no object has both. True $\Rightarrow$ false, so \textbf{S1 is false in $M$}.
+\Si{ii}Left side \textbf{false} (no object is both $P$ and $Q$, as in (i)). An implication with a false left side is true, so \textbf{S2 is true in $M$}.
+\Si{iii}\textbf{No.} A valid sentence is true in every world, and S1 is false in $M$, so $M$ is a countermodel.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) 0.25 each (verdict 0.1, witness or breaker 0.15). (b) 0.3 per sentence ((i) needs the ``any other is equal'' part; (ii) needs $\neg(x=y)$); both truth values 0.15. (c) (i) 0.35 (left side with witnesses 0.15, right side 0.1, verdict 0.1); (ii) 0.2; (iii) 0.2.\Src{FOL sheet, Practices 3, 4, 5 and 8; S2 (counting with equality).}}
+
+\Question{10}{Monitoring at the hospital}{2.5 points}{10}{2.2 / 2.1}
+In this question, $x$, $y$, $p$, $r$, $b$ and $n$ are variables. Huda and Ali are constants.
+\Part{a}{0.5}Give the most general unifier, or write ``fail'' and say why.
+\begin{enumerate}[label=(\roman*)]
+\item $\p{Treats}(x,\p{Sister}(x))$ \ and \ $\p{Treats}(\text{Huda},y)$
+\item $\p{Sees}(x,x)$ \ and \ $\p{Sees}(\text{Ali},\p{Mother}(\text{Ali}))$
+\end{enumerate}
+\Part{b}{0.75}Skolemize each sentence and write the result as clauses.
+\begin{enumerate}[label=(\roman*)]
+\item $\exists r\,\big(\p{Room}(r)\land\p{Free}(r)\big)$
+\item $\forall p\,\big(\p{Patient}(p)\Rightarrow\exists b\,(\p{Bed}(b)\land\p{Holds}(b,p))\big)$
+\end{enumerate}
+In one sentence, explain why (i) uses a new constant but (ii) does not.
+\Part{c}{1.25}A ward knowledge base, already in clause form:
+\begin{center}\begin{tabular}{@{}ll@{}}
+C1: & $\p{Patient}(\text{Ali})$\\
+C2: & $\p{Critical}(\text{Ali})\lor\p{Stable}(\text{Ali})$\\
+C3: & $\neg\p{Patient}(x)\lor\neg\p{Critical}(x)\lor\p{Monitors}(\text{Huda},x)$\\
+C4: & $\neg\p{Patient}(y)\lor\neg\p{Stable}(y)\lor\p{Monitors}(\text{Huda},y)$
+\end{tabular}\end{center}
+Query: $\exists n\ \p{Monitors}(n,\text{Ali})$, ``Does someone monitor Ali? Who?''
+\begin{enumerate}[label=(\roman*)]
+\item Explain why forward chaining with GMP cannot answer this query.
+\item Prove the query by refutation. Give the unifier at every step. Start by resolving the negated query with C3. You may use any clause more than once, including the negated query. (The answer booklet table starts at line 5.)
+\item Read the answer: who monitors Ali? \hfill\textbf{--- End of the exam ---}
+\end{enumerate}
+\Answer{\textbf{(a)} \Level{Easy} \Si{i}$\{x/\text{Huda},\ y/\p{Sister}(\text{Huda})\}$. \Si{ii}\textbf{Fail}: $x/\text{Ali}$, and then the second argument compares Ali with $\p{Mother}(\text{Ali})$. A constant never unifies with a function term.\par
+\textbf{(b)} \Level{Medium} \Si{i}$\p{Room}(R_1)$, $\p{Free}(R_1)$, with a new constant $R_1$. \Si{ii}$\neg\p{Patient}(p)\lor\p{Bed}(B(p))$ and $\neg\p{Patient}(p)\lor\p{Holds}(B(p),p)$, with a new function $B$. In (ii) the $\exists b$ is inside $\forall p$, so the bed depends on the patient; one constant would put every patient in the same bed. In (i) there is no $\forall$ outside, so one constant is enough.\par
+\textbf{(c)} \Level{Hard} \Si{i}C2 is not a definite clause: it has two positive literals. GMP needs Critical(Ali) or Stable(Ali) as a fact. The KB has neither, so forward chaining is stuck.
+\Si{ii}
+\begin{center}\small\begin{tabular}{@{}clll@{}}\toprule \# & Clause & From & Unifier\\\midrule
+5 & $\neg\p{Monitors}(n,\text{Ali})$ & negated query & \\
+6 & $\neg\p{Patient}(\text{Ali})\lor\neg\p{Critical}(\text{Ali})$ & 5, C3 & $\{n/\text{Huda},x/\text{Ali}\}$\\
+7 & $\neg\p{Critical}(\text{Ali})$ & 6, C1 & $\{\}$\\
+8 & $\p{Stable}(\text{Ali})$ & 7, C2 & $\{\}$\\
+9 & $\neg\p{Patient}(\text{Ali})\lor\p{Monitors}(\text{Huda},\text{Ali})$ & 8, C4 & $\{y/\text{Ali}\}$\\
+10 & $\p{Monitors}(\text{Huda},\text{Ali})$ & 9, C1 & $\{\}$\\
+11 & $\bot$ & 10, 5 renamed $\neg\p{Monitors}(n',\text{Ali})$ & $\{n'/\text{Huda}\}$\\\bottomrule\end{tabular}\end{center}
+\Si{iii}Follow $n$ through the unifiers: $n/\text{Huda}$. \textbf{Huda monitors Ali.} The proof works by cases (Ali is critical, or Ali is stable), and Huda covers both.\par
+\par\noindent\hangindent=0pt\textbf{Marking.} (a) 0.25 each. (b) (i) 0.2; (ii) both clauses 0.35; reason 0.2. (c) (i) 0.25; (ii) unifiers 0.3, steps 0.35, $\bot$ 0.1; (iii) 0.25.\Src{FOL inference sheet, Practices 2, 7, 9 and 10; S3; S4.}}
+
+\end{document}

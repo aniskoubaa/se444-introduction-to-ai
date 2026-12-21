@@ -1,0 +1,427 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,mdframed,fancyhdr,lastpage,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\definecolor{blue}{HTML}{183477}
+\definecolor{resultgreen}{HTML}{176447}
+\definecolor{caution}{HTML}{8A3B12}\definecolor{light}{HTML}{F3F7FC}
+\definecolor{amber}{HTML}{B77A12}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\headheight}{14pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small SE444 --- Knowledge-Based Agents Practice Exercises}\fancyhead[R]{\small Fall 2026}\fancyfoot[C]{\thepage\ of \pageref{LastPage}}
+\newmdenv[backgroundcolor=light,linecolor=blue!40,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=7pt,innerbottommargin=7pt,skipabove=6pt,skipbelow=6pt]{worked}
+\newcommand{\source}[2]{\textit{Lecture connection: }\href{run:../../../lectures/#1}{#2}.}
+\newcommand{\Key}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{resultgreen}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{caution}{\textbf{#1}}}
+\newcommand{\Unk}[1]{\textcolor{amber}{\textbf{#1}}}
+\newcommand{\sq}[2]{$(#1,#2)$}
+
+% ---------------------------------------------------------------- visual kit
+% A cave is a 4x4 grid. One style per state of knowledge:
+%   cunk unvisited / unknown   cok proved safe   cmay still in doubt
+%   chaz proved dangerous      cag where the agent stands
+\tikzset{
+  % 14mm, and \tiny: "MONSTER" is 7 characters and was being clipped by the
+  % cell edge at 12mm/\scriptsize. A clipped node is silent -- pdflatex reports
+  % no overfull box for it, so it is only ever caught by looking at the page.
+  cell/.style={draw=blue!30,fill=white,align=center,inner sep=.5pt,
+               minimum width=14mm,minimum height=14mm,font=\tiny},
+  cunk/.style={cell,fill=black!5,text=black!45},
+  cok/.style={cell,draw=resultgreen,fill=resultgreen!10,text=resultgreen},
+  cmay/.style={cell,draw=amber,fill=amber!14,text=caution},
+  chaz/.style={cell,draw=caution,line width=.9pt,fill=caution!12,text=caution},
+  cag/.style={cell,draw=blue,line width=1pt,fill=light,text=blue},
+  tedge/.style={blue!55,-{Stealth[length=1.6mm]}},
+  tnode/.style={rectangle,rounded corners=2pt,draw=blue!60,fill=white,
+                font=\scriptsize,inner sep=3pt,align=center},
+}
+% \cave{col/row/style/label, ...}
+\newcommand{\cave}[1]{\begin{tikzpicture}[x=14mm,y=14mm,baseline=(current bounding box.center)]
+  \foreach \c/\r/\s/\t in {#1} {\node[\s] at (\c,\r) {\t};}
+  \foreach \i in {1,2,3,4} {
+    \node[font=\tiny,text=blue!65] at (\i,0.42) {\i};
+    \node[font=\tiny,text=blue!65] at (0.42,\i) {\i};}
+\end{tikzpicture}}
+\newcommand{\cavelegend}{{\scriptsize
+\tikz[baseline=-.6ex]\node[cok,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~proved safe\quad
+\tikz[baseline=-.6ex]\node[cmay,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~still in doubt\quad
+\tikz[baseline=-.6ex]\node[chaz,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~proved dangerous\quad
+\tikz[baseline=-.6ex]\node[cunk,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~nothing known\par}}
+
+\begin{document}
+\begin{center}{\Large\bfseries Alfaisal University}\\[5pt]{\LARGE\bfseries SE444 Knowledge-Based Agents}\\[3pt]{\LARGE\bfseries Practice Exercises}\\[5pt]{\large Reasoning against searching, Tell/Ask/Act, and proving a square is safe before you step on it}\end{center}
+
+\textbf{Topics.} Why an agent reasons instead of searching; the knowledge base and the inference engine; facts, rules and axioms; the knowledge representation language; sound and complete; the Tell, Ask and Act cycle; knowledge base against database; the monster cave; percepts and the two rules; partial observability; PEAS; tracing what an agent can prove; entailment.
+
+\source{L07_propositional_logic/L07a_knowledge_based_agents/SE444_L07a_knowledge_based_agents.pdf}{L07a --- Knowledge-Based Agents}
+
+\textbf{How to use this document.} Read the summary tables first. Then try each question \emph{on paper} before you read the answer. A proof in this lecture is careful bookkeeping: you only find your own small mistakes if you write the table yourself. Finish with the independent practice set at the end. These exercises use a \textbf{new cave} and new scenarios. They train general skills. They do not predict exam questions. The lecture slides are still the full reference.
+
+\textbf{A note on language.} This document uses short sentences and simple words on purpose. A technical term is in \textbf{bold} the first time it appears. Every important idea is also drawn as a picture, so if a sentence is not clear, look at the figure beside it.
+
+\subsection*{Words used in the questions}
+\begin{tabularx}{\linewidth}{@{}p{26mm}X@{}}\toprule
+Word & What you must do\\\midrule
+\textbf{trace} & Run the agent's reasoning by hand, step by step, and write every step in a table.\\
+\textbf{prove} & Name the percepts \emph{and} the rules that force the conclusion. A guess is not a proof.\\
+\textbf{state} & Write the answer in one short sentence. No long explanation is needed.\\
+\textbf{justify} & Give the reason for your answer.\\
+\textbf{classify} & Put the sentence in one of the named groups (fact, rule or axiom).\\
+\textbf{compare} & Say what is the same and what is different.\\\bottomrule
+\end{tabularx}
+
+\textbf{How to write an exam answer.} Answer each part under its own label: \textbf{Question (a)}, \textbf{Question (b)}, and so on. For a trace, draw the table, one row per step. For a proof, write the percept, then the rule, then the conclusion, in that order. For a decision, write the answer and then the reason. \Key{MSQ marking:} the exact set of correct letters gives 1 point. One mistake (a missing correct letter, or one extra wrong letter) gives 0.5. Two or more mistakes give 0.
+
+\tableofcontents
+\newpage
+
+\section{What you must be able to do}
+
+\subsection{The two parts of a knowledge-based agent}
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=42mm,minimum height=16mm,align=center] (KB) at (0,0) {\textbf{Knowledge base}\\[2pt]{\scriptsize the sentences it holds}\\[1pt]{\scriptsize \emph{the memory}}};
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=42mm,minimum height=16mm,align=center] (IE) at (6.6,0) {\textbf{Inference engine}\\[2pt]{\scriptsize derives new sentences}\\[1pt]{\scriptsize \emph{the thinking}}};
+\draw[tedge] ([yshift=3mm]KB.east) -- node[above,font=\scriptsize,text=blue]{what it knows} ([yshift=3mm]IE.west);
+\draw[tedge] ([yshift=-3mm]IE.west) -- node[below,font=\scriptsize,text=blue]{what follows} ([yshift=-3mm]KB.east);
+\end{tikzpicture}
+\end{center}
+The arrow goes both ways, and that is the whole design. The engine reads what is stored, works something out, and the new sentence goes \emph{back} into the store. A memory with no thinking is a filing cabinet. Thinking with no memory is the reflex agent, which cannot put two percepts together.
+
+\subsection{What goes inside the knowledge base}
+\begin{tabularx}{\linewidth}{@{}p{24mm}p{44mm}X@{}}\toprule
+Kind & True when? & Example\\\midrule
+\textbf{fact} & In \emph{this} situation only. Arrives from a sensor. Can change. & Ali has a fever today.\\
+\textbf{rule} & In \emph{every} situation. Written by the designer. Stays. & A fever with a cough means flu.\\
+\textbf{axiom} & Taken as true without proof. & Objects fall when released.\\\bottomrule
+\end{tabularx}
+
+Every sentence must be three things: written in the \textbf{syntax} of the language, stating \emph{one} claim, and \textbf{truth-bearing} (it is true or false in a situation). A question is not a sentence here. An order is not a sentence here.
+
+\Caution{The mistake that loses marks every year.} ``Fever(Ali)'' and ``fever $\Rightarrow$ flu'' both live in the knowledge base, so students call them both facts. They are not the same. A \textbf{fact} is thrown away when the situation changes; a \textbf{rule} survives every situation. If the exam asks you to classify, ask yourself: \emph{would this still be true tomorrow, for a different patient?} Yes means rule.
+
+\subsection{Knowledge base against database}
+\begin{tabularx}{\linewidth}{@{}p{34mm}p{45mm}X@{}}\toprule
+ & Database & Knowledge base\\\midrule
+holds & records: numbers, strings, dates & facts, rules, axioms\\
+a query does & \textbf{retrieval}: list all patients in Riyadh & \textbf{inference}: does Ali have flu?\\
+the answer was & stored by somebody & possibly \emph{derived}, stored by nobody\\\bottomrule
+\end{tabularx}
+\Key{One line you must not forget.} A database returns what you put in. A knowledge base returns what you put in \emph{plus everything that follows from it}. To turn the first into the second you add two things: rules that give the records meaning, and a reasoner that applies them.
+
+\subsection{The three operations}
+\begin{center}
+\begin{tikzpicture}[font=\small,node distance=6mm]
+\node[tnode] (p) {\textbf{Perceive}\\{\scriptsize the sensors report}};
+\node[tnode,right=10mm of p] (t) {\textbf{Tell}\\{\scriptsize write it into the KB}};
+\node[tnode,right=10mm of t] (a) {\textbf{Ask}\\{\scriptsize what follows? what now?}};
+\node[tnode,right=10mm of a] (c) {\textbf{Act}\\{\scriptsize and Tell what you did}};
+\draw[tedge] (p)--(t); \draw[tedge] (t)--(a); \draw[tedge] (a)--(c);
+\draw[tedge] (c.south) -- ++(0,-6mm) -| node[below,pos=.25,font=\scriptsize,text=blue]{the world has changed, so perceive again} (p.south);
+\end{tikzpicture}
+\end{center}
+Six words for the whole program: \Key{Tell what I saw. Ask what to do. Tell what I did.} The agent records its own actions too, so it can reason about what it has already tried.
+
+\textbf{Ask returns three answers, not two.}
+
+\begin{tabularx}{\linewidth}{@{}p{22mm}p{48mm}X@{}}\toprule
+Answer & Meaning & What the agent does\\\midrule
+\Result{yes} & the claim follows from the KB & act on it\\
+\Result{no} & the \emph{opposite} follows & act on that\\
+\Unk{unknown} & neither follows: the knowledge is incomplete & \textbf{do not guess}: go and collect another percept\\\bottomrule
+\end{tabularx}
+\Key{Unknown is the useful answer.} It is not a failure. It is the agent being honest, and it tells it exactly what to do next.
+
+\subsection{Sound and complete}
+\begin{tabularx}{\linewidth}{@{}p{22mm}p{50mm}X@{}}\toprule
+Property & Meaning & If it fails\\\midrule
+\textbf{sound} & never derives something false from true sentences & one wrong sentence poisons every conclusion that uses it\\
+\textbf{complete} & can derive everything that really follows & the agent gets stuck although the answer was there\\\bottomrule
+\end{tabularx}
+
+\subsection{The two rules of the cave, and the direction that matters}
+A deep \textbf{hole} pushes \textbf{wind} into the four squares that share a wall with it. The \textbf{monster} sends a \textbf{smell} into the four squares that share a wall with it. \Caution{Diagonals never count.}
+
+\begin{tabularx}{\linewidth}{@{}p{40mm}X@{}}\toprule
+Forward & Backward \emph{(the one that keeps the agent alive)}\\\midrule
+wind here $\Rightarrow$ a hole in \emph{one of} the neighbours & \textbf{no} wind here $\Rightarrow$ \textbf{no} hole in \emph{any} neighbour\\
+smell here $\Rightarrow$ a monster in one of the neighbours & \textbf{no} smell here $\Rightarrow$ no monster in any neighbour\\\bottomrule
+\end{tabularx}
+The forward rule gives you a \emph{choice} of squares, so on its own it proves nothing about one square. The backward rule names \emph{every} neighbour at once, so it proves things immediately. \Key{An absent percept is information.}
+
+\Caution{Safe does not mean quiet.} A square can be perfectly safe to stand in and still be windy: the wind comes from a \emph{neighbour}, not from the square you are on.
+
+\newpage
+\section{Scenario 1: a new cave}
+A $4\times4$ cave. The agent starts at \sq{1}{1}, which is always safe, and it knows that. Columns are numbered left to right, rows from the bottom up. The agent perceives only the square it stands on, and it never receives this picture.
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/chaz/{\textbf{HOLE}}, 2/3/cell/{\textbf{gold}}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cell/{}, 2/2/cell/{}, 3/2/cell/{}, 4/2/chaz/{\textbf{HOLE}},
+1/1/cag/{\textbf{START}}, 2/1/cell/{}, 3/1/chaz/{\textbf{MONSTER}}, 4/1/cell/{}}
+\end{center}
+{\scriptsize This is the truth, drawn for \emph{you}. The agent sees none of it.\par}
+
+\textbf{What the agent would feel, square by square} (work these out yourself before you trust the table):
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+square & wind? & smell? & shine?\\\midrule
+\sq{1}{1} & no & no & no\\
+\sq{2}{1} & no & \textbf{yes} (monster at \sq{3}{1}) & no\\
+\sq{1}{2} & \textbf{yes} (hole at \sq{1}{3}) & no & no\\
+\sq{2}{2} & no & no & no\\
+\sq{3}{2} & \textbf{yes} (hole at \sq{4}{2}) & \textbf{yes} (monster at \sq{3}{1}) & no\\
+\sq{2}{3} & \textbf{yes} (hole at \sq{1}{3}) & no & \textbf{yes}\\\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Practice 1: specify the task}
+\begin{enumerate}[label=(\alph*)]
+\item Give the PEAS specification for this cave. Use the scoring from the lecture.
+\item Classify the environment on the six properties from Lecture 2.
+\item Which single property forces the agent to reason instead of walk straight to the gold? Justify.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Performance, Environment, Actuators, Sensors. The sensors are the five of the lecture; note which hazards they do \emph{not} report.
+\item Go through the six words one at a time. Ask what the monster does when the agent moves.
+\item Remove one property at a time and ask whether reasoning would still be needed.
+\end{enumerate}
+\Key{Answer.}\par
+\textbf{Question (a):} \textbf{Performance:} $+1000$ for leaving with the gold, $-1000$ for dying, $-1$ for every action, $-10$ for the arrow. \textbf{Environment:} the $4\times4$ grid, two holes, one monster, one bag of gold, walls. \textbf{Actuators:} move forward, turn left, turn right, grab, shoot, climb out. \textbf{Sensors:} smell, wind, shine, bump, cry. \Result{No sensor reports a hole, and none reports the monster.} The agent only ever senses a \emph{sign} of a hazard.\par
+\textbf{Question (b):} \Result{Partially observable} (it sees one square), \Result{deterministic} (an action always has the same result), \Result{sequential} (what it does now matters later), \Result{static} (nothing moves while it thinks), \Result{discrete} (squares and turns), \Result{single-agent} --- the monster never moves and has no plan, so it is a hazard, like a hole, not an opponent.\par
+\textbf{Question (c):} \Result{Partial observability.} An agent that could see the whole cave would simply walk to the gold; no inference would be needed. Determinism and the static world are what make reasoning \emph{worth} it, because a fact once proved stays true, but they are not what makes it necessary.\par
+\Key{For full marks you need.} (a) all four PEAS parts, with the point values, and the observation that no sensor reports a hazard. (b) all six properties with a reason for single-agent and for partially observable. (c) ``partially observable'', plus why the others are not the answer.
+\end{worked}
+
+\subsection{Practice 2: step 1, knowledge out of nothing}
+The agent is at \sq{1}{1} at time 0. Its sensors report \emph{nothing at all}.
+\begin{enumerate}[label=(\alph*)]
+\item Has it learned anything? Write every sentence it can add to the knowledge base.
+\item Which squares can it now prove are safe? Name the rule you used.
+\item Write the four operations of this step in order, in the lecture's notation.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.} Use the \emph{backward} rule twice. ``No wind here'' speaks about every neighbour at once, and so does ``no smell here''. The neighbours of \sq{1}{1} are \sq{2}{1} and \sq{1}{2} only --- a corner has two neighbours, not four.\par
+\Key{Answer.}\par
+\textbf{Question (a):} Told: $Location(Agent,1,1,0)$ and $Percept(\lbrack\,\rbrack,0)$ --- an empty percept. Derived: no wind at \sq{1}{1}, so \Result{$\neg Hole(2,1)$ and $\neg Hole(1,2)$}; no smell at \sq{1}{1}, so \Result{$\neg Monster(2,1)$ and $\neg Monster(1,2)$}. Four new sentences, and nobody wrote any of them.\par
+\textbf{Question (b):} \Result{\sq{2}{1} and \sq{1}{2} are both safe}, because a square is safe exactly when it holds no hole and no monster, and both were just proved for both squares. The rule used is the backward one: \emph{no wind here means no hole in any neighbour}, and the same for smell.\par
+\textbf{Question (c):} \textbf{Perceive} nothing; \textbf{Tell} the location and the empty percept; \textbf{Ask} $Safe(2,1)$? and get \Result{yes}; \textbf{Act}: move forward to \sq{2}{1}, and Tell the knowledge base that it did.\par
+\Key{For full marks you need.} The phrase \emph{an absent percept is information}, the four derived sentences, and the corner having only two neighbours.
+\end{worked}
+
+\subsection{Practice 3: step 2, the honest unknown}
+The agent moves to \sq{2}{1} at time 1. It \textbf{smells} something. There is no wind.
+\begin{enumerate}[label=(\alph*)]
+\item What does the smell let it derive? What does the \emph{absence} of wind let it derive?
+\item It asks $Safe(2,2)$? What is the answer, and why?
+\item What should it do next, and why is that better than guessing?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.} The neighbours of \sq{2}{1} are \sq{1}{1}, \sq{3}{1} and \sq{2}{2}. \sq{1}{1} is already known to be safe, so it can be struck off any list of suspects. Keep the two percepts apart: one is present, one is absent, and they do different work.\par
+\Key{Answer.}\par
+\textbf{Question (a):} The smell is a \emph{forward} rule, so it gives a choice, not a square: \Result{$Monster(3,1) \lor Monster(2,2)$} (\sq{1}{1} is excluded, the agent has stood there). The absent wind is the \emph{backward} rule, so it names every neighbour at once: \Result{$\neg Hole(3,1)$ and $\neg Hole(2,2)$}.\par
+\textbf{Question (b):} \Unk{Unknown}. We have proved \sq{2}{2} holds no hole, but the monster disjunction still allows a monster there. Safe needs \emph{both} dangers ruled out, and only one has been.\par
+\textbf{Question (c):} Go back and explore a different safe square --- \sq{1}{2}, which was proved safe at step 1. Guessing \sq{2}{2} risks $-1000$ to save a few $-1$ moves. \Key{Unknown is an instruction: collect another percept.}\par
+\Key{For full marks you need.} The disjunction written as a disjunction, \sq{1}{1} excluded with a reason, the two dangers treated separately, and ``unknown'' with the explanation that only one of the two was ruled out.
+\end{worked}
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/cunk/{}, 2/3/cunk/{}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cok/{safe}, 2/2/cmay/{monster?}, 3/2/cunk/{}, 4/2/cunk/{},
+1/1/cok/{visited}, 2/1/cag/{\textbf{agent}\\ smell}, 3/1/cmay/{monster?}, 4/1/cunk/{}}
+\end{center}
+{\centering\cavelegend}
+
+\subsection{Practice 4: step 3, where two percepts meet}
+The agent walks back through \sq{1}{1} and up to \sq{1}{2} at time 3. It feels \textbf{wind}. There is no smell.
+\begin{enumerate}[label=(\alph*)]
+\item Prove exactly where the hole is.
+\item Prove exactly where the monster is.
+\item Explain why a reflex agent could never reach either conclusion.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.} This is the step the whole lecture is built towards. Neither percept settles anything \emph{on its own}. Each one must be combined with a sentence that was stored two steps earlier, in a different square, at a different time.\par
+\Key{Answer.}\par
+\textbf{Question (a):} The neighbours of \sq{1}{2} are \sq{1}{1}, \sq{1}{3} and \sq{2}{2}. Wind gives $Hole(1,1) \lor Hole(1,3) \lor Hole(2,2)$. \sq{1}{1} is excluded, the agent stood there. \sq{2}{2} was proved hole-free at \textbf{step 2}, from the absent wind at \sq{2}{1}. One option is left, so \Result{the hole is at \sq{1}{3}}, proved, not guessed.\par
+\textbf{Question (b):} No smell at \sq{1}{2} gives $\neg Monster(1,3)$ and $\neg Monster(2,2)$.
+Step 2 had given $Monster(3,1) \lor Monster(2,2)$.
+The second option is now dead, so \Result{the monster is at \sq{3}{1}}.\par
+\textbf{Question (c):} A reflex agent maps the current percept straight to an action and keeps no memory. The wind at \sq{1}{2} and the absent wind at \sq{2}{1} arrive at different times in different squares, so in a reflex agent they never meet. Each percept alone leaves a choice of two squares. \Result{The conclusion exists only in the combination.}\par
+\Key{For full marks you need.} For (a) and (b): the percept, the rule, the earlier stored sentence, and the elimination, in that order. Saying ``the hole is at \sq{1}{3}'' with no derivation earns nothing. For (c): no memory, so two percepts separated in time and place cannot be combined.
+\end{worked}
+
+\subsection{Practice 5: the same question, a different answer}
+\begin{enumerate}[label=(\alph*)]
+\item The agent asks $Safe(2,2)$? again, at time 4. What is the answer now?
+\item At step 2 the answer to this \emph{identical} question was different. What changed in the cave?
+\item What does this tell you about what a knowledge base buys you?
+\end{enumerate}
+\begin{worked}
+\Key{Answer.}\par
+\textbf{Question (a):} \Result{Yes.} $\neg Hole(2,2)$ came from the absent wind at \sq{2}{1} (step 2); $\neg Monster(2,2)$ came from the absent smell at \sq{1}{2} (step 3). Both dangers are now excluded, so the square is safe and the agent may walk in \emph{on a proof}.\par
+\textbf{Question (b):} \Result{Nothing in the cave changed.} No wall moved, no hazard moved. The cave is static. Only the agent's knowledge grew.\par
+\textbf{Question (c):} That the agent improves without anybody retraining it or rewriting its program. The same query returns \Unk{unknown} at time 2 and \Result{yes} at time 4 because two more percepts were stored and combined. \Key{The agent at step $n$ knows everything it knew at step 1, plus every percept since, plus everything that follows from all of it.}\par
+\Key{For full marks you need.} ``Yes'', both supporting sentences \emph{with the step each came from}, and the sentence ``nothing in the cave changed, only the knowledge''.
+\end{worked}
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/chaz/{\textbf{HOLE}\\ proved}, 2/3/cunk/{}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cag/{\textbf{agent}\\ wind}, 2/2/cok/{\textbf{safe}\\ proved}, 3/2/cunk/{}, 4/2/cunk/{},
+1/1/cok/{visited}, 2/1/cok/{visited}, 3/1/chaz/{\textbf{MONSTER}\\ proved}, 4/1/cunk/{}}
+\end{center}
+{\centering\cavelegend}
+{\scriptsize Three percepts went in. The position of both hazards came out --- and no sensor in this cave can detect either one.\par}
+
+\subsection{Practice 6: two percepts in one square}
+The agent moves to \sq{2}{2}, perceives nothing, and then to \sq{3}{2}, where it feels \textbf{wind} and \textbf{smells} the monster at the same time.
+\begin{enumerate}[label=(\alph*)]
+\item What did the empty percept at \sq{2}{2} prove?
+\item At \sq{3}{2}, what does the smell add? What does the wind let it derive?
+\item A student asks: ``if one square gives two percepts at once, which rule wins?'' Answer them.
+\end{enumerate}
+\begin{worked}
+\Key{Answer.}\par
+\textbf{Question (a):} The neighbours of \sq{2}{2} are \sq{1}{2}, \sq{3}{2}, \sq{2}{1}, \sq{2}{3}. No wind and no smell prove, for every one of them, no hole and no monster. So \Result{\sq{3}{2} and \sq{2}{3} are both safe} (the other two were already visited).\par
+\textbf{Question (b):} The smell adds \Result{nothing new}: the monster is already proved to be at \sq{3}{1}, which is a neighbour of \sq{3}{2}, so the smell is exactly what the knowledge base already predicted. The wind gives $Hole(2,2) \lor Hole(4,2) \lor Hole(3,1) \lor Hole(3,3)$. \sq{2}{2} and \sq{3}{1} are already proved hole-free, so \Result{$Hole(4,2) \lor Hole(3,3)$} --- and that stays \Unk{unknown} until another percept arrives.\par
+\textbf{Question (c):} Neither wins, because they are not in competition. \Result{Percepts are not instructions.} Each one is a separate sentence told to the knowledge base; the agent then asks one question --- is this square safe? --- and the engine uses \emph{everything} it holds to answer yes, no, or unknown. A rule like ``if shine, grab; if wind, retreat'' is reflex thinking, and it breaks exactly here.\par
+\Key{For full marks you need.} (b) the observation that a percept can confirm instead of inform, and the reduced disjunction. (c) that both percepts are told, and one query is asked over the whole knowledge base.
+\end{worked}
+
+\newpage
+\section{Scenario 2: modelling a new expert system}
+The campus IT help desk wants an expert system for laptops that will not connect to the Wi-Fi. A technician writes down what they know:
+\begin{enumerate}[label=\arabic*.,itemsep=0pt]
+\item If the laptop shows no networks at all, the wireless card is disabled.
+\item If the laptop sees the network but is refused, the password is wrong or the account has expired.
+\item Student Sara's laptop sees the network.
+\item Sara's laptop was refused this morning.
+\item An account that has expired always refuses, in every case, for everyone.
+\end{enumerate}
+
+\subsection{Practice 7: use the three questions on a new problem}
+\begin{enumerate}[label=(\alph*)]
+\item Classify each of the five sentences as a fact, a rule, or an axiom.
+\item The system is asked: \emph{is Sara's password wrong?} What does Ask return, and why?
+\item What single percept would change that answer? Write the Tell that would deliver it.
+\item The help desk already has a database of every login attempt. State precisely what must be added to make it a knowledge base.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.} For each sentence ask: \emph{would this still be true tomorrow, for a different student?} Yes means rule. Only about today, only about this person, means fact.\par
+\Key{Answer.}\par
+\textbf{Question (a):} 1 \Result{rule}; 2 \Result{rule}; 3 \Result{fact} (about Sara, now); 4 \Result{fact} (about Sara, this morning); 5 \Result{axiom} --- it is asserted as always holding, with no proof offered, and it defines how the system treats expiry.\par
+\textbf{Question (b):} \Unk{Unknown}. Rule 2 fires, because facts 3 and 4 match it, but its conclusion is a \emph{disjunction}: the password is wrong \textbf{or} the account has expired. Neither branch can be eliminated, so neither ``yes'' nor ``no'' follows. \Caution{Writing ``yes'' here is the classic error}: the rule fired, but a fired rule with two possible conclusions proves neither of them.\par
+\textbf{Question (c):} Anything that kills one branch. For example, check the account register: \texttt{Tell(KB, $\neg$Expired(Sara.account))}. With that stored, the disjunction has one branch left and Ask now returns \Result{yes}. This is the same move as proving the hole at \sq{1}{3}: eliminate, do not guess.\par
+\textbf{Question (d):} Two things, and the lecture names both. \Result{(i) rules} that connect the records --- the database holds that Sara was refused, but nothing in it says what being refused \emph{means}; \Result{(ii) a reasoner} that applies those rules to the records. The records alone can only be listed back.\par
+\Key{For full marks you need.} (a) all five, with ``axiom'' justified rather than asserted. (b) ``unknown'' \emph{and} the reason that the conclusion is a disjunction. (c) a Tell that eliminates one branch. (d) both rules and a reasoner --- one of the two is half marks.
+\end{worked}
+
+\newpage
+\section{Scenario 3: entailment, and what one wrong sentence costs}
+A small knowledge base for the Alfaisal shuttle bus:
+\begin{enumerate}[label=\arabic*.,itemsep=0pt]
+\item If it rains, the road to the north gate floods.
+\item If the road to the north gate floods, the shuttle uses the south gate.
+\item It is raining.
+\end{enumerate}
+
+\subsection{Practice 8: prove it, then break it}
+\begin{enumerate}[label=(\alph*)]
+\item Does the knowledge base entail \emph{the shuttle uses the south gate}? Explain what entailment means here without using the word ``entails''.
+\item Nobody ever wrote that sentence down. Where did it come from?
+\item Sentence 1 is now found to be wrong: the road was raised last year and no longer floods. The inference engine is still sound. Explain why the conclusion was still wrong, and what that tells you about sound engines.
+\item State one advantage a knowledge base of this kind has over a trained machine learning model, and one disadvantage.
+\end{enumerate}
+\begin{worked}
+\Key{Answer.}\par
+\textbf{Question (a):} \Result{Yes.} Without the word: \emph{in every situation where all three stored sentences are true, the shuttle using the south gate is also true}. There is no possible world in which the knowledge holds and the conclusion fails. That is why it is a proof and not a guess.\par
+\textbf{Question (b):} From the \emph{combination}. Sentence 3 with sentence 1 gives ``the road floods''; that with sentence 2 gives the conclusion. \Result{The agent knows more than it was told} --- which is the definition of inference.\par
+\textbf{Question (c):} \textbf{Sound} means the engine never derives something false \emph{from true sentences}. It promises nothing when a stored sentence is false. Here the engine behaved perfectly and still produced a wrong answer, because sentence 1 was wrong going in. \Result{Soundness protects the reasoning, never the knowledge.} And the damage spreads: every conclusion that used sentence 1 is now suspect. One wrong rule does not break one branch, it poisons everything downstream of it.\par
+\textbf{Question (d):} \textbf{Advantage:} it is \Result{interpretable}. The agent can name the sentences it used, so a human expert can read, check and correct them without reading any code, and the system can explain itself --- which is what a hospital, a bank or a court requires. \textbf{Disadvantage:} somebody must \Result{write every rule by hand}, and for a rich domain nobody can write them all; experts also disagree. A learned model finds relationships nobody could state, but its weights cannot be read or checked.\par
+\Key{For full marks you need.} (a) the ``every situation in which the knowledge holds'' phrasing. (c) that soundness is about the \emph{derivation}, not the inputs, plus the spreading damage. (d) one of each, with a reason.
+\end{worked}
+
+\newpage
+\section{Independent practice}
+No answers beside these. The answers are in the next section. Work on paper first.
+
+\subsection*{A. Vocabulary and classification}
+\begin{enumerate}[label=A\arabic*.,itemsep=1pt]
+\item Classify each: (i) ``The battery is at 12\%.'' (ii) ``A battery below 15\% must be charged.'' (iii) ``Every number has a successor.''
+\item State, in one sentence each, the difference between a fact and a rule, and between retrieval and inference.
+\item A classmate says: ``unknown means the inference engine failed.'' Correct them in two sentences.
+\end{enumerate}
+
+\subsection*{B. The cave by hand}
+\begin{enumerate}[label=B\arabic*.,itemsep=1pt]
+\item In the Scenario 1 cave, the agent is at \sq{2}{3} and perceives wind and shine. Is \sq{2}{3} safe? Explain the apparent contradiction.
+\item List the neighbours of \sq{4}{1}, then of \sq{2}{2}. Why do the counts differ?
+\item Suppose the agent at \sq{1}{1} had perceived a smell. Which squares would then be in doubt, and which would still be provably hole-free?
+\end{enumerate}
+
+\subsection*{C. Reasoning and proof}
+\begin{enumerate}[label=C\arabic*.,itemsep=1pt]
+\item Write the proof that \sq{1}{3} holds a hole as three lines: percept, rule, elimination.
+\item Why can the forward rule alone never prove that one particular square holds a hole?
+\end{enumerate}
+
+\subsection*{D. Design and judgement}
+\begin{enumerate}[label=D\arabic*.,itemsep=1pt]
+\item Give one reason an airline would prefer a rule-based system over a learned model for deciding whether to ground an aircraft.
+\item The lecture says everything was done ``in English''. Name the two things a formal language adds, and say what each one fixes.
+\end{enumerate}
+
+\subsection*{E. Objective-question practice}
+\begin{enumerate}[label=E\arabic*.,itemsep=1pt]
+\item (MSQ) Which are true of a knowledge-based agent? (A) It stores sentences about the world. (B) It maps each percept straight to an action. (C) It can answer a question nobody stored the answer to. (D) It needs no memory of earlier percepts.
+\item (MCQ) An absent percept: (A) is wasted, (B) proves nothing, (C) is information and can prove a square safe, (D) must be stored but cannot be used.
+\end{enumerate}
+
+\section{Independent practice: answers}
+\begin{worked}
+\textbf{A1.} (i) \Result{fact} --- true now, changes. (ii) \Result{rule} --- true in every situation. (iii) \Result{axiom} --- accepted without proof.\\
+\textbf{A2.} A fact is true in this situation only and arrives from a sensor; a rule is true in every situation and comes from the designer. Retrieval returns a record somebody stored; inference returns a sentence that \emph{follows} and that nobody stored.\\
+\textbf{A3.} Unknown means neither the claim nor its opposite follows from what is currently held, so the engine is being correct, not failing. It is the most useful answer, because it tells the agent to go and collect another percept instead of guessing.
+\end{worked}
+\begin{worked}
+\textbf{B1.} \Result{Yes, it is safe.} It was proved safe from the empty percept at \sq{2}{2}. The wind is caused by the hole at \sq{1}{3}, which is a \emph{neighbour}. There is no contradiction: wind describes the neighbourhood, not the square you stand on.\\
+\textbf{B2.} \sq{4}{1} has two neighbours, \sq{3}{1} and \sq{4}{2}; \sq{2}{2} has four, \sq{1}{2}, \sq{3}{2}, \sq{2}{1}, \sq{2}{3}. \sq{4}{1} is a corner, so two of its four sides are walls. \Caution{Diagonals are never neighbours.}\\
+\textbf{B3.} A smell at \sq{1}{1} would give $Monster(2,1) \lor Monster(1,2)$, so \emph{both} would be in doubt and neither could be entered. There was still no wind, so \Result{both would remain provably hole-free}. Note the asymmetry: the absent percept still proves, the present one still only suggests.
+\end{worked}
+\begin{worked}
+\textbf{C1.} \emph{Percept:} wind at \sq{1}{2} at time 3. \emph{Rule:} wind means a hole in one of the neighbours, so $Hole(1,1) \lor Hole(1,3) \lor Hole(2,2)$. \emph{Elimination:} \sq{1}{1} has been visited safely and \sq{2}{2} was proved hole-free at step 2, so $Hole(1,3)$.\\
+\textbf{C2.} Because its conclusion is a disjunction: it says a hole is in \emph{one of} several squares without saying which. A single square is only proved once every other option has been killed by other sentences. This is the same shape as Practice 7(b).
+\end{worked}
+\begin{worked}
+\textbf{D1.} Any of: the decision must be \Result{explainable} to a regulator; every rule can be read and signed off by a human expert before it is used; a wrong decision can be traced to the exact sentence that caused it. A learned model gives a confidence, not a reason.\\
+\textbf{D2.} \Result{Syntax} --- rules saying which strings are legal sentences; it fixes ``what exactly does \emph{next door} mean?'', which a machine cannot guess. \Result{Semantics} --- rules saying when a sentence is true; it fixes ``what exactly does \emph{must} mean?''. Together they make a formal language, and the simplest one that does this job is propositional logic, in Lecture 7b.
+\end{worked}
+\begin{worked}
+\textbf{E1.} \Result{A and C.} B and D describe the reflex agent, which is what this design replaces.\\
+\textbf{E2.} \Result{C.} Nothing was reported at \sq{1}{1}, and four new sentences appeared.
+\end{worked}
+
+\section{Final check-list}
+\begin{itemize}[itemsep=0pt,parsep=0pt]
+\item A square's neighbours are the squares sharing a \emph{wall}. Corners have two, edges three, middles four. Diagonals never count.
+\item An \textbf{absent} percept proves things about every neighbour at once. A \textbf{present} percept only gives you a disjunction. Most proofs start from the absent one.
+\item A present percept proves one square only after every other option has been eliminated by sentences stored earlier, usually in a different square at a different time.
+\item Safe means \emph{no hole and no monster}. Ruling out one of the two is not enough, and it is the commonest half-mark answer.
+\item A square can be safe and windy at the same time. The wind belongs to the neighbourhood.
+\item Ask returns yes, no or \textbf{unknown}. Unknown is correct behaviour and means: collect another percept, do not guess.
+\item \textbf{Sound} protects the derivation, never the stored sentences. One wrong rule poisons every conclusion that uses it.
+\item A database returns what you put in. A knowledge base returns that plus what follows. To convert one into the other you need rules \emph{and} a reasoner.
+\item For a proof, always write three things: the percept, the rule, the elimination. A bare conclusion earns nothing.
+\end{itemize}
+\end{document}

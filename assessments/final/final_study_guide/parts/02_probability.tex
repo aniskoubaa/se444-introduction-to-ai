@@ -1,0 +1,97 @@
+% ================================================================ CHAPTER 2: UNCERTAINTY AND THE JOINT TABLE
+\section{Uncertainty: beliefs and the joint table}\label{sec:prob}
+\textit{Lectures L10a (uncertainty foundations) and L10b (from logic to belief).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item \textbf{Why logic is not enough.} A rule about the real world needs an endless list of exceptions: the \textbf{qualification problem}. Doubt has five sources: \textbf{laziness} and \textbf{theoretical ignorance} and \textbf{practical ignorance} (doubt about the rules), \textbf{noisy sensors} and \textbf{other agents} (doubt about the world).
+\item A \textbf{probability} is a \textbf{degree of belief} in $[0,1]$, given what the agent has observed. Probability keeps logic's facts and worlds; it changes only the belief. Logic is the special case with only 0 and 1.
+\item \textbf{Uncertainty}: the fact is true or false and the agent does not know which (probability). \textbf{Vagueness}: nothing is hidden, but the word has no sharp boundary (``hot'', ``tall''); measured by a \textbf{degree of truth} (fuzzy logic).
+\item \textbf{Axioms}: $0\le P(\omega)\le1$; the weights of all worlds add to 1; $P(a\lor b)=P(a)+P(b)-P(a\land b)$. Also $P(\neg a)=1-P(a)$.
+\item \textbf{Three moves on a full joint table.}
+\textbf{Sum} (marginal): $P(y)=\sum_z P(y,z)$.
+\textbf{Divide} (conditional): $P(a\cond b)=P(a\land b)/P(b)$.
+\textbf{Normalise}: $\Pb(X\cond e)=\alpha\,\Pb(X,e)$, where $\alpha$ makes the values add to 1.
+\item \textbf{Independence}: $A$ and $B$ are independent when $P(a\land b)=P(a)\,P(b)$, or equally $P(a\cond b)=P(a)$. One pair of numbers that differs is enough to prove dependence.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Adding $P(a)+P(b)$ for ``$a$ or $b$'' without subtracting the overlap $P(a\land b)$.
+\item Dividing by the wrong number: $P(a\cond b)$ divides by $P(b)$, the \emph{condition}.
+\item Treating $P(a\cond b)$ and $P(b\cond a)$ as the same number.
+\item Calling a vague word ``uncertain''. If you could see everything and still not answer, it is vagueness.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: the Riyadh Metro on a winter morning}
+A student records three true/false variables for many mornings: $\p{Rain}$ (it rains), $\p{Crowd}$ (the platform is crowded) and $\p{Delay}$ (the train is late). Lowercase means true: $\p{delay}$ means $\p{Delay}=\text{true}$.
+\begin{center}
+\begin{tabular}{r|cc|cc}
+ & \multicolumn{2}{c|}{$\p{crowd}$} & \multicolumn{2}{c}{$\neg\p{crowd}$}\\
+ & $\p{delay}$ & $\neg\p{delay}$ & $\p{delay}$ & $\neg\p{delay}$\\\hline
+$\p{rain}$ & 0.08 & 0.02 & 0.06 & 0.04\\
+$\neg\p{rain}$ & 0.06 & 0.14 & 0.06 & 0.54\\
+\end{tabular}
+\end{center}
+\textbf{Questions.} (a) $P(\p{delay})$. (b) $P(\p{rain}\lor\p{delay})$, in two ways. (c) $P(\p{rain}\cond\p{delay})$. (d) $\Pb(\p{Rain}\cond\p{delay},\p{crowd})$ with $\alpha$. (e) Are Crowd and Delay independent? (f) Are they independent once we know that it rains?
+
+\begin{worked}
+\Step{(0) Check the table.} $0.08+0.02+0.06+0.04+0.06+0.14+0.06+0.54=1$. Good: the eight worlds cover every case.
+
+\Step{(a) Sum.} Keep the four cells with $\p{delay}$; sum out Rain and Crowd:\\
+$P(\p{delay})=0.08+0.06+0.06+0.06=$ \Result{0.26}.
+
+\Step{(b) Two routes, one answer.} Axiom 3: $P(\p{rain})=0.08+0.02+0.06+0.04=0.20$ and $P(\p{rain}\land\p{delay})=0.08+0.06=0.14$, so $P(\p{rain}\lor\p{delay})=0.20+0.26-0.14=$ \Result{0.32}.
+Worlds: add every cell where rain \emph{or} delay holds: $0.08+0.02+0.06+0.04+0.06+0.06=0.32$. \Key{Check:} both routes agree. Forgetting the overlap would give $0.46$.
+
+\Step{(c) Divide.} $P(\p{rain}\cond\p{delay})=\dfrac{P(\p{rain}\land\p{delay})}{P(\p{delay})}=\dfrac{0.14}{0.26}=$ \Result{0.538}.
+\Key{Check:} without the evidence, $P(\p{rain})=0.20$. A late train makes rain more likely: the belief moved in the expected direction.
+
+\FigJointTable
+
+\Step{(d) Normalise.} Fix the evidence ($\p{delay}$, $\p{crowd}$) and read one cell per value of Rain:
+$\p{rain}$: 0.08; \ $\neg\p{rain}$: 0.06. Total 0.14, so $\alpha=1/0.14=7.143$ and
+$\Pb(\p{Rain}\cond\p{delay},\p{crowd})=$ \Result{$\langle0.571,\ 0.429\rangle$}.
+\Key{Check:} the two values add to 1. With $\alpha$ you never need $P(\p{delay},\p{crowd})$ as a separate step.
+
+\Step{(e) Independence test.} $P(\p{crowd})=0.08+0.02+0.06+0.14=0.30$. $P(\p{crowd}\land\p{delay})=0.08+0.06=0.14$, while $P(\p{crowd})\,P(\p{delay})=0.30\times0.26=0.078$. $0.14\neq0.078$: \Result{dependent}. A crowded platform makes a delay more likely.
+
+\Step{(f) The same test inside the rain worlds.} Divide by $P(\p{rain})=0.2$: $P(\p{crowd}\cond\p{rain})=0.10/0.20=0.5$, $P(\p{delay}\cond\p{rain})=0.14/0.20=0.7$, $P(\p{crowd},\p{delay}\cond\p{rain})=0.08/0.20=0.4$. Since $0.5\times0.7=0.35\neq0.4$, they are \Result{still dependent given rain}. So rain is not the only link between them (a full platform may itself slow the train).
+\end{worked}
+
+\begin{turnbox}
+\Turn{2.1: sleep and passing.}
+A survey of students before a quiz gives this joint table for $\p{Sleep}$ (slept 7 hours or more) and $\p{Pass}$ (passed the quiz).
+\begin{center}
+\begin{tabular}{r|cc}
+ & $\p{pass}$ & $\neg\p{pass}$\\\hline
+$\p{sleep}$ & 0.42 & 0.18\\
+$\neg\p{sleep}$ & 0.16 & 0.24\\
+\end{tabular}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Compute $P(\p{pass})$ and $P(\p{sleep}\lor\p{pass})$.
+\item Compute $P(\p{sleep}\cond\p{pass})$ and $P(\p{pass}\cond\p{sleep})$. Are they equal? Say why not in one sentence.
+\item Compute $P(\p{pass}\cond\neg\p{sleep})$. Are Sleep and Pass independent? Prove it with numbers.
+\item Faisal says: ``The table shows that sleeping \emph{causes} passing.'' Is this conclusion justified by the table alone? Explain in one sentence.
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{2.2: name the kind of doubt.}
+For each question, say \emph{uncertainty} or \emph{vagueness}, with a reason.
+(i) Will the 7:15 bus reach Alfaisal before 7:30 tomorrow? \ (ii) Is Abha cool at 22\,\textdegree C? \ (iii) Does this X-ray show a broken bone? \ (iv) Is this queue at the bank long with 9 people?
+
+For each case, name the source of doubt from the five in the Key ideas box.
+(v) At night a camera confuses a cat with a child. \ (vi) Writing every exception to ``the door opens when pushed'' would take forever. \ (vii) Another car changes lane while the self-driving car plans.
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{2.3: a degree of truth.}
+A fuzzy rule says ``tall'' has degree 0 at 160\,cm, degree 1 at 190\,cm, and a straight line between. (a) Give the degree of ``tall'' for a man of 181\,cm. (b) Ahmed says this 0.7 means ``70\% chance that he is tall''. Correct him in one sentence.
+\end{turnbox}
+\newpage

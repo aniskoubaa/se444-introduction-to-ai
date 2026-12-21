@@ -1,0 +1,245 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,mdframed,fancyhdr,lastpage,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\definecolor{blue}{HTML}{183477}
+\definecolor{resultgreen}{HTML}{176447}
+\definecolor{caution}{HTML}{8A3B12}\definecolor{light}{HTML}{F3F7FC}
+\definecolor{amber}{HTML}{B77A12}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\headheight}{14pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small SE444 --- Knowledge-Based Agents Practice Questions}\fancyhead[R]{\small Fall 2026}\fancyfoot[C]{\thepage\ of \pageref{LastPage}}
+\newmdenv[backgroundcolor=light,linecolor=blue!40,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=7pt,innerbottommargin=7pt,skipabove=6pt,skipbelow=6pt]{worked}
+\newcommand{\source}[2]{\textit{Lecture connection: }\href{run:../../../lectures/#1}{#2}.}
+\newcommand{\Key}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{resultgreen}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{caution}{\textbf{#1}}}
+\newcommand{\Unk}[1]{\textcolor{amber}{\textbf{#1}}}
+\newcommand{\sq}[2]{$(#1,#2)$}
+
+% ---------------------------------------------------------------- visual kit
+% A cave is a 4x4 grid. One style per state of knowledge:
+%   cunk unvisited / unknown   cok proved safe   cmay still in doubt
+%   chaz proved dangerous      cag where the agent stands
+\tikzset{
+  % 14mm, and \tiny: "MONSTER" is 7 characters and was being clipped by the
+  % cell edge at 12mm/\scriptsize. A clipped node is silent -- pdflatex reports
+  % no overfull box for it, so it is only ever caught by looking at the page.
+  cell/.style={draw=blue!30,fill=white,align=center,inner sep=.5pt,
+               minimum width=14mm,minimum height=14mm,font=\tiny},
+  cunk/.style={cell,fill=black!5,text=black!45},
+  cok/.style={cell,draw=resultgreen,fill=resultgreen!10,text=resultgreen},
+  cmay/.style={cell,draw=amber,fill=amber!14,text=caution},
+  chaz/.style={cell,draw=caution,line width=.9pt,fill=caution!12,text=caution},
+  cag/.style={cell,draw=blue,line width=1pt,fill=light,text=blue},
+  tedge/.style={blue!55,-{Stealth[length=1.6mm]}},
+  tnode/.style={rectangle,rounded corners=2pt,draw=blue!60,fill=white,
+                font=\scriptsize,inner sep=3pt,align=center},
+}
+% \cave{col/row/style/label, ...}
+\newcommand{\cave}[1]{\begin{tikzpicture}[x=14mm,y=14mm,baseline=(current bounding box.center)]
+  \foreach \c/\r/\s/\t in {#1} {\node[\s] at (\c,\r) {\t};}
+  \foreach \i in {1,2,3,4} {
+    \node[font=\tiny,text=blue!65] at (\i,0.42) {\i};
+    \node[font=\tiny,text=blue!65] at (0.42,\i) {\i};}
+\end{tikzpicture}}
+\newcommand{\cavelegend}{{\scriptsize
+\tikz[baseline=-.6ex]\node[cok,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~proved safe\quad
+\tikz[baseline=-.6ex]\node[cmay,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~still in doubt\quad
+\tikz[baseline=-.6ex]\node[chaz,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~proved dangerous\quad
+\tikz[baseline=-.6ex]\node[cunk,minimum width=5mm,minimum height=3.4mm,font=\tiny]{};~nothing known\par}}
+
+\begin{document}
+\begin{center}{\Large\bfseries Alfaisal University}\\[5pt]{\LARGE\bfseries SE444 Knowledge-Based Agents}\\[3pt]{\LARGE\bfseries Practice Questions}\\[5pt]{\large Reasoning against searching, Tell/Ask/Act, and proving a square is safe before you step on it}\end{center}
+
+\textbf{Topics.} Why an agent reasons instead of searching; the knowledge base and the inference engine; facts, rules and axioms; the knowledge representation language; sound and complete; the Tell, Ask and Act cycle; knowledge base against database; the monster cave; percepts and the two rules; partial observability; PEAS; tracing what an agent can prove; entailment.
+
+\source{L07_propositional_logic/L07a_knowledge_based_agents/SE444_L07a_knowledge_based_agents.pdf}{L07a --- Knowledge-Based Agents}
+
+\textbf{How to use this document.} This sheet holds the questions only. Work through them on paper, without looking at the answers. When you have finished a question, check it against the same question in \texttt{SE444\_KBA\_Practice\_Exercises.pdf}, which gives the worked answer, the reasoning, and what a full-mark answer must contain. These questions use a new cave and new scenarios. They train general skills. They do not predict exam questions. The lecture slides are still the full reference.
+
+\textbf{A note on language.} This document uses short sentences and simple words on purpose. A technical term is in \textbf{bold} the first time it appears. Every important idea is also drawn as a picture, so if a sentence is not clear, look at the figure beside it.
+
+\subsection*{Words used in the questions}
+\begin{tabularx}{\linewidth}{@{}p{26mm}X@{}}\toprule
+Word & What you must do\\\midrule
+\textbf{trace} & Run the agent's reasoning by hand, step by step, and write every step in a table.\\
+\textbf{prove} & Name the percepts \emph{and} the rules that force the conclusion. A guess is not a proof.\\
+\textbf{state} & Write the answer in one short sentence. No long explanation is needed.\\
+\textbf{justify} & Give the reason for your answer.\\
+\textbf{classify} & Put the sentence in one of the named groups (fact, rule or axiom).\\
+\textbf{compare} & Say what is the same and what is different.\\\bottomrule
+\end{tabularx}
+
+\textbf{How to write an exam answer.} Answer each part under its own label: \textbf{Question (a)}, \textbf{Question (b)}, and so on. For a trace, draw the table, one row per step. For a proof, write the percept, then the rule, then the conclusion, in that order. For a decision, write the answer and then the reason. \Key{MSQ marking:} the exact set of correct letters gives 1 point. One mistake (a missing correct letter, or one extra wrong letter) gives 0.5. Two or more mistakes give 0.
+
+\newpage
+
+\section{Scenario 1: a new cave}
+A $4\times4$ cave. The agent starts at \sq{1}{1}, which is always safe, and it knows that. Columns are numbered left to right, rows from the bottom up. The agent perceives only the square it stands on, and it never receives this picture.
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/chaz/{\textbf{HOLE}}, 2/3/cell/{\textbf{gold}}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cell/{}, 2/2/cell/{}, 3/2/cell/{}, 4/2/chaz/{\textbf{HOLE}},
+1/1/cag/{\textbf{START}}, 2/1/cell/{}, 3/1/chaz/{\textbf{MONSTER}}, 4/1/cell/{}}
+\end{center}
+{\scriptsize This is the truth, drawn for \emph{you}. The agent sees none of it.\par}
+
+\textbf{What the agent would feel, square by square} (work these out yourself before you trust the table):
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+square & wind? & smell? & shine?\\\midrule
+\sq{1}{1} & no & no & no\\
+\sq{2}{1} & no & \textbf{yes} (monster at \sq{3}{1}) & no\\
+\sq{1}{2} & \textbf{yes} (hole at \sq{1}{3}) & no & no\\
+\sq{2}{2} & no & no & no\\
+\sq{3}{2} & \textbf{yes} (hole at \sq{4}{2}) & \textbf{yes} (monster at \sq{3}{1}) & no\\
+\sq{2}{3} & \textbf{yes} (hole at \sq{1}{3}) & no & \textbf{yes}\\\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Practice 1: specify the task}
+\begin{enumerate}[label=(\alph*)]
+\item Give the PEAS specification for this cave. Use the scoring from the lecture.
+\item Classify the environment on the six properties from Lecture 2.
+\item Which single property forces the agent to reason instead of walk straight to the gold? Justify.
+\end{enumerate}
+
+\subsection{Practice 2: step 1, knowledge out of nothing}
+The agent is at \sq{1}{1} at time 0. Its sensors report \emph{nothing at all}.
+\begin{enumerate}[label=(\alph*)]
+\item Has it learned anything? Write every sentence it can add to the knowledge base.
+\item Which squares can it now prove are safe? Name the rule you used.
+\item Write the four operations of this step in order, in the lecture's notation.
+\end{enumerate}
+
+\subsection{Practice 3: step 2, the honest unknown}
+The agent moves to \sq{2}{1} at time 1. It \textbf{smells} something. There is no wind.
+\begin{enumerate}[label=(\alph*)]
+\item What does the smell let it derive? What does the \emph{absence} of wind let it derive?
+\item It asks $Safe(2,2)$? What is the answer, and why?
+\item What should it do next, and why is that better than guessing?
+\end{enumerate}
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/cunk/{}, 2/3/cunk/{}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cok/{safe}, 2/2/cmay/{monster?}, 3/2/cunk/{}, 4/2/cunk/{},
+1/1/cok/{visited}, 2/1/cag/{\textbf{agent}\\ smell}, 3/1/cmay/{monster?}, 4/1/cunk/{}}
+\end{center}
+{\centering\cavelegend}
+
+\subsection{Practice 4: step 3, where two percepts meet}
+The agent walks back through \sq{1}{1} and up to \sq{1}{2} at time 3. It feels \textbf{wind}. There is no smell.
+\begin{enumerate}[label=(\alph*)]
+\item Prove exactly where the hole is.
+\item Prove exactly where the monster is.
+\item Explain why a reflex agent could never reach either conclusion.
+\end{enumerate}
+
+\subsection{Practice 5: the same question, a different answer}
+\begin{enumerate}[label=(\alph*)]
+\item The agent asks $Safe(2,2)$? again, at time 4. What is the answer now?
+\item At step 2 the answer to this \emph{identical} question was different. What changed in the cave?
+\item What does this tell you about what a knowledge base buys you?
+\end{enumerate}
+
+\begin{center}
+\cave{%
+1/4/cunk/{}, 2/4/cunk/{}, 3/4/cunk/{}, 4/4/cunk/{},
+1/3/chaz/{\textbf{HOLE}\\ proved}, 2/3/cunk/{}, 3/3/cunk/{}, 4/3/cunk/{},
+1/2/cag/{\textbf{agent}\\ wind}, 2/2/cok/{\textbf{safe}\\ proved}, 3/2/cunk/{}, 4/2/cunk/{},
+1/1/cok/{visited}, 2/1/cok/{visited}, 3/1/chaz/{\textbf{MONSTER}\\ proved}, 4/1/cunk/{}}
+\end{center}
+{\centering\cavelegend}
+{\scriptsize Three percepts went in. The position of both hazards came out --- and no sensor in this cave can detect either one.\par}
+
+\subsection{Practice 6: two percepts in one square}
+The agent moves to \sq{2}{2}, perceives nothing, and then to \sq{3}{2}, where it feels \textbf{wind} and \textbf{smells} the monster at the same time.
+\begin{enumerate}[label=(\alph*)]
+\item What did the empty percept at \sq{2}{2} prove?
+\item At \sq{3}{2}, what does the smell add? What does the wind let it derive?
+\item A student asks: ``if one square gives two percepts at once, which rule wins?'' Answer them.
+\end{enumerate}
+
+\newpage
+\section{Scenario 2: modelling a new expert system}
+The campus IT help desk wants an expert system for laptops that will not connect to the Wi-Fi. A technician writes down what they know:
+\begin{enumerate}[label=\arabic*.,itemsep=0pt]
+\item If the laptop shows no networks at all, the wireless card is disabled.
+\item If the laptop sees the network but is refused, the password is wrong or the account has expired.
+\item Student Sara's laptop sees the network.
+\item Sara's laptop was refused this morning.
+\item An account that has expired always refuses, in every case, for everyone.
+\end{enumerate}
+
+\subsection{Practice 7: use the three questions on a new problem}
+\begin{enumerate}[label=(\alph*)]
+\item Classify each of the five sentences as a fact, a rule, or an axiom.
+\item The system is asked: \emph{is Sara's password wrong?} What does Ask return, and why?
+\item What single percept would change that answer? Write the Tell that would deliver it.
+\item The help desk already has a database of every login attempt. State precisely what must be added to make it a knowledge base.
+\end{enumerate}
+
+\newpage
+\section{Scenario 3: entailment, and what one wrong sentence costs}
+A small knowledge base for the Alfaisal shuttle bus:
+\begin{enumerate}[label=\arabic*.,itemsep=0pt]
+\item If it rains, the road to the north gate floods.
+\item If the road to the north gate floods, the shuttle uses the south gate.
+\item It is raining.
+\end{enumerate}
+
+\subsection{Practice 8: prove it, then break it}
+\begin{enumerate}[label=(\alph*)]
+\item Does the knowledge base entail \emph{the shuttle uses the south gate}? Explain what entailment means here without using the word ``entails''.
+\item Nobody ever wrote that sentence down. Where did it come from?
+\item Sentence 1 is now found to be wrong: the road was raised last year and no longer floods. The inference engine is still sound. Explain why the conclusion was still wrong, and what that tells you about sound engines.
+\item State one advantage a knowledge base of this kind has over a trained machine learning model, and one disadvantage.
+\end{enumerate}
+
+\newpage
+\section{Independent practice}
+No answers beside these. The answers are in the next section. Work on paper first.
+
+\subsection*{A. Vocabulary and classification}
+\begin{enumerate}[label=A\arabic*.,itemsep=1pt]
+\item Classify each: (i) ``The battery is at 12\%.'' (ii) ``A battery below 15\% must be charged.'' (iii) ``Every number has a successor.''
+\item State, in one sentence each, the difference between a fact and a rule, and between retrieval and inference.
+\item A classmate says: ``unknown means the inference engine failed.'' Correct them in two sentences.
+\end{enumerate}
+
+\subsection*{B. The cave by hand}
+\begin{enumerate}[label=B\arabic*.,itemsep=1pt]
+\item In the Scenario 1 cave, the agent is at \sq{2}{3} and perceives wind and shine. Is \sq{2}{3} safe? Explain the apparent contradiction.
+\item List the neighbours of \sq{4}{1}, then of \sq{2}{2}. Why do the counts differ?
+\item Suppose the agent at \sq{1}{1} had perceived a smell. Which squares would then be in doubt, and which would still be provably hole-free?
+\end{enumerate}
+
+\subsection*{C. Reasoning and proof}
+\begin{enumerate}[label=C\arabic*.,itemsep=1pt]
+\item Write the proof that \sq{1}{3} holds a hole as three lines: percept, rule, elimination.
+\item Why can the forward rule alone never prove that one particular square holds a hole?
+\end{enumerate}
+
+\subsection*{D. Design and judgement}
+\begin{enumerate}[label=D\arabic*.,itemsep=1pt]
+\item Give one reason an airline would prefer a rule-based system over a learned model for deciding whether to ground an aircraft.
+\item The lecture says everything was done ``in English''. Name the two things a formal language adds, and say what each one fixes.
+\end{enumerate}
+
+\subsection*{E. Objective-question practice}
+\begin{enumerate}[label=E\arabic*.,itemsep=1pt]
+\item (MSQ) Which are true of a knowledge-based agent? (A) It stores sentences about the world. (B) It maps each percept straight to an action. (C) It can answer a question nobody stored the answer to. (D) It needs no memory of earlier percepts.
+\item (MCQ) An absent percept: (A) is wasted, (B) proves nothing, (C) is information and can prove a square safe, (D) must be stored but cannot be used.
+\end{enumerate}
+
+\end{document}
+
+\newpage

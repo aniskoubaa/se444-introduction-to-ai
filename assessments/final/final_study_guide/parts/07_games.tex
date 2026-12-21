@@ -1,0 +1,105 @@
+% ================================================================ CHAPTER 7: GAME THEORY
+\section{Decisions with other agents: game theory}\label{sec:games}
+\textit{Lecture L12b (from beliefs to decisions II: game theory).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item A \textbf{normal-form game}: players, strategies, and a payoff for each player in every cell. In a \textbf{zero-sum} game the payoffs in each cell add to 0; in a general game both players can gain or lose together.
+\item \textbf{Best response} $\BR_A(s_B)$: fix the other player's choice, pick your strategy with the highest payoff. The row player reads down one \emph{column}; the column player reads along one \emph{row}. Mark ties too.
+\item A \textbf{dominant strategy} is a best response to \emph{every} choice of the other player. A strategy that is worse than another one in every column is \textbf{dominated} and is never a best response.
+\item A \textbf{pure Nash equilibrium} is a cell where each choice is a best response to the other: \textbf{nobody gains by changing alone}. Pure-Nash checks all $m\times n$ cells.
+\item Cases: one equilibrium; a \textbf{prisoner's dilemma} (each plays a dominant strategy, both end worse than in another cell); two equilibria (a message or a rule picks one); \textbf{no pure equilibrium}.
+\item \textbf{Mixed strategy}: in a mixed equilibrium, every strategy that a player uses with probability above 0 gives that player the \emph{same} expected payoff; otherwise the player would drop the worse one. In a $2\times2$ game with no pure equilibrium, each player uses both strategies. So: let the other player play the first column with probability $q$, write your expected payoff for each of your strategies as a formula in $q$, and set them equal. \textbf{Nash's theorem}: every finite game has at least one equilibrium, possibly mixed.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Checking only one player. An equilibrium needs \emph{both} payoffs marked.
+\item Choosing the cell with the largest total payoff. Equilibrium is about changing alone, not about the best total.
+\item In a mixed strategy, solving for your \emph{own} probability from your \emph{own} payoffs. Your mix is chosen to make the \emph{other} player indifferent between the strategies that \emph{it} plays with probability above 0.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example 1: two clinics choose their hours}
+Two new clinics in Buraidah, A (rows) and B (columns), each choose to open in the \textbf{Morning}, the \textbf{Evening} or at \textbf{Night}. Payoffs are monthly profit in ten-thousand SAR: (A, B).
+\begin{center}\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{r|c|c|c|}
+\multicolumn{1}{r}{A $\downarrow$ \quad B $\rightarrow$} & \multicolumn{1}{c}{Morning} & \multicolumn{1}{c}{Evening} & \multicolumn{1}{c}{Night}\\\cline{2-4}
+Morning & \pay{2}{2} & \pay{5}{4} & \pay{4}{1}\\\cline{2-4}
+Evening & \pay{4}{5} & \pay{1}{1} & \pay{3}{2}\\\cline{2-4}
+Night & \pay{1}{3} & \pay{2}{3} & \pay{0}{0}\\\cline{2-4}
+\end{tabular}
+\end{center}
+\textbf{Questions.} (a) Find every best response. (b) Does a strategy dominate another? (c) Find every pure Nash equilibrium. (d) What does this mean for the two clinics?
+
+\begin{worked}
+\Step{(a) Columns for A, rows for B.}
+A, against B's Morning: $2,4,1$, so $\BR_A=$ Evening. Against Evening: $5,1,2$, so Morning. Against Night: $4,3,0$, so Morning.\\
+B, against A's Morning: $2,4,1$, so $\BR_B=$ Evening. Against Evening: $5,1,2$, so Morning. Against Night: $3,3,0$, so \Result{a tie}: Morning and Evening.
+
+\Step{(b) Compare rows.} For A, Morning beats Night in every column ($2>1$, $5>2$, $4>0$): \Result{Night is strictly dominated}, so A never opens at night. Neither clinic has a dominant strategy: A's best response changes with B's choice.
+
+\Step{(c) Both marks in one cell.} (Morning, Evening): A's best vs Evening is Morning, and B's best vs Morning is Evening: \Result{equilibrium} $(5,4)$. (Evening, Morning): A's best vs Morning is Evening, B's best vs Evening is Morning: \Result{equilibrium} $(4,5)$. Every other cell fails a check; for example (Morning, Morning): A gains by moving to Evening ($2\to4$). Nine cells checked.
+
+\FigClinicsMarked
+
+\Step{(d) Interpret.} Two equilibria: the clinics do best by \emph{splitting} the hours, but the matrix does not say who gets the morning. A first announcement, such as the clinic that opens first, decides it.
+\end{worked}
+
+\subsection*{Worked example 2: TV or online advertising (zero-sum)}
+Two phone brands fight for market share. The number is the share points that Brand A (rows) wins from Brand B (columns); B's payoff is the negative.
+\begin{center}\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{r|c|c|}
+\multicolumn{1}{r}{A $\downarrow$ \quad B $\rightarrow$} & \multicolumn{1}{c}{TV} & \multicolumn{1}{c}{Online}\\\cline{2-3}
+TV & 2 & 5\\\cline{2-3}
+Online & 4 & 1\\\cline{2-3}
+\end{tabular}
+\end{center}
+\textbf{Questions.} (a) Show that there is no pure equilibrium. (b) B plays TV with probability $q$. Find $q$ that makes A indifferent. (c) Find A's mix $p$ and the value of the game.
+
+\begin{worked}
+\Step{(a) Who moves, cell by cell.} A wants a large number, B wants a small one.
+(TV, TV) $=2$: A moves to Online (4). \ (TV, Online) $=5$: B moves to TV (2). \ (Online, TV) $=4$: B moves to Online (1). \ (Online, Online) $=1$: A moves to TV (5). Every cell has a player who gains by moving: \Result{no pure equilibrium}.
+
+\Step{(b) Make A indifferent.} A's expected payoff: TV gives $2q+5(1-q)=5-3q$; Online gives $4q+1(1-q)=1+3q$. Equal when $5-3q=1+3q$, so $q=$ \Result{$2/3$}.
+
+\FigMixedLines
+
+\Step{(c) Make B indifferent.} A plays TV with probability $p$. B's loss: TV column $2p+4(1-p)=4-2p$; Online column $5p+1(1-p)=1+4p$. Equal when $p=$ \Result{$1/2$}. The value is $5-3\times\tfrac23=$ \Result{3} share points for A.
+\Key{Check:} $4-2\times\tfrac12=3$ as well. Both mixes give the same value: a good sign that the arithmetic is right.
+\end{worked}
+
+\begin{turnbox}
+\Turn{7.1: the group project.}
+Two students share a project. Each chooses to \textbf{Work} or to \textbf{Slack}. Payoffs (row, column): (Work, Work) $=(4,4)$; (Work, Slack) $=(0,5)$; (Slack, Work) $=(5,0)$; (Slack, Slack) $=(1,1)$.
+\begin{enumerate}[label=(\alph*)]
+\item Find all best responses and every pure Nash equilibrium.
+\item Does each student have a dominant strategy? What kind of game is this?
+\item The instructor gives a penalty of 2 to a student who slacks while the partner works. Write the new matrix and find the new equilibrium.
+\item How many cells does Pure-Nash check when one player has 3 strategies and the other has 4?
+\end{enumerate}
+\end{turnbox}
+
+\needspace{18\baselineskip}
+\begin{turnbox}
+\Turn{7.2: the price inspector.}
+A shop in Hail (rows) chooses to be \textbf{Honest} or to \textbf{Cheat} on prices. A municipality inspector (columns) chooses to \textbf{Inspect} or to \textbf{Skip}. Payoffs (shop, inspector):
+\begin{center}\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{r|c|c|}
+\multicolumn{1}{r}{} & \multicolumn{1}{c}{Inspect} & \multicolumn{1}{c}{Skip}\\\cline{2-3}
+Honest & \pay{0}{$-1$} & \pay{0}{0}\\\cline{2-3}
+Cheat & \pay{$-4$}{3} & \pay{2}{$-2$}\\\cline{2-3}
+\end{tabular}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Is this game zero-sum? Justify with one cell.
+\item Show that there is no pure Nash equilibrium. For each cell, name the player who wants to change.
+\item The inspector inspects with probability $q$. Find the $q$ that makes the shop indifferent between Honest and Cheat.
+\item The shop cheats with probability $p$. Find the $p$ that makes the inspector indifferent.
+\item Why is $q$ found from the \emph{shop's} payoffs and not from the inspector's own payoffs?
+\end{enumerate}
+\end{turnbox}
+\newpage

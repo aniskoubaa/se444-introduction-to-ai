@@ -1,0 +1,1267 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 11b: Bayesian Networks and d-Separation
+%
+% 2026-11-29: Part 1 (Bayesian networks) moved here from L11a, which was
+% taught up to 0.20 -> 0.53 -> 0.93 and did not reach it. Frames marked
+% "% TEACHING-APPENDIX" go behind the appendix of the teaching cut
+% (python3 tools/make_teaching_cut.py).
+%
+% Teaching story: three parts, each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 Bayesian networks: definition, chain rule -> product of
+%     P(X | Parents), the six-node rescue network (12 numbers, not 63), one
+%     world from six local numbers, why networks win, five building steps,
+%     order matters, practice on a clinic network.
+%   2 Conditional independence: the same alarm changes the belief in a person
+%     in one case (after heat: 0.53 -> 0.30) and not in another (alone:
+%     0.20 -> 0.20). Local Markov property. Chain (Fire-Smoke-Alarm), fork
+%     (Heat-Person-Voice), collider (Fire-Heat-Person, the opposite rule);
+%     explaining away (0.53 -> 0.23 with fire, 0.81 without); the three
+%     connections at a glance.
+%   3 d-Separation: definition (a path is blocked by one blocked triple);
+%     the algorithm as flowchart + pseudocode lit step by step on
+%     Smoke / Voice given Heat; the same question with three evidence sets
+%     (independent, dependent, independent: checked with numbers); the
+%     opening puzzle solved; practice on a clinic network; what the robot
+%     may ignore (irrelevant nodes), which opens Lecture 11c (inference).
+% Legacy flow followed: ai_web_demos/lecture11-bayesian-networks/latex/
+% (conditional independence, medical example, local Markov property, the
+% three rules of d-separation, the d-separation algorithm).
+% Running example: the rescue robot of L09-L11a. Every number on a slide is
+% checked by ../verify_l11.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 13.1--13.2 (and 13.3.4
+% for irrelevant variables).
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l11_shared}
+
+\title[Bayesian Networks II]{Bayesian Networks and d-Separation}
+\subtitle{Joint Probability and Conditional Independence}
+
+% \pathrow{styles S1..S5}{labels}: five nodes in a row, x = 0, 1.7, ... 6.8
+\tikzset{prn/.style={bnv,minimum width=1.45cm,font=\scriptsize\bfseries}}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 11b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~13.1--13.2}
+\end{center}
+
+\note{%
+A rescue robot detects heat and hears a voice. How likely is it that someone is in the room?
+We will build a Bayesian network for the room and use it to decide when a sensor reading
+matters.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     0.0/secondary/\faProjectDiagram/Define/{a Bayesian network},
+     2.85/success/\faCalculator/Compute/{a joint probability from the tables},
+     5.7/warning/\faCodeBranch/Recognise/{a chain, a fork and a collider},
+     8.55/danger/\faBalanceScale/Explain/{how fire can explain a heat reading},
+     11.4/primary/\faRoute/Test/{for d-separation given evidence}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ Practice with a clinic network};
+\end{tikzpicture}
+
+\note{%
+By the end of the lecture, you should be able to draw a Bayesian network and use its tables
+to calculate a joint probability. You should also be able to identify chains, forks, and
+colliders, explain why finding a fire can lower the probability of a person, and use
+d-separation to test for conditional independence.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Three Questions About the Rescue Network}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks II};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Bayesian networks}{Which probabilities go\\in each node's table?}
+  \mapbranch{0,2.55}{success}{b2}{2. Conditional independence}{When does a sensor reading\\change a probability?}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. d-Separation}{Which paths are blocked\\by the observations?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx] at (0,-2.05) {The robot uses heat, voice and alarm readings to estimate whether someone is in a room.};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {Does a smoke alarm change the probability that someone is present?};
+\end{tikzpicture}
+
+\note{%
+We will answer three questions. Which probabilities go in each node's table? When does
+observing one variable change the probability of another? How can we check for independence
+when several paths connect two variables?%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Which probabilities describe a person and the two sensor readings?}
+\section{Bayesian Networks}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Bayesian Network}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.13,every node/.style={transform shape}]
+  \node[bnv] (P) at (1.6,2.0) {{\color{danger!75!black}\icP}\ Person};
+  \node[bnv] (H) at (0,0.2) {{\color{warning!80!black}\icH}\ Heat};
+  \node[bnv] (V) at (3.2,0.2) {{\color{secondary}\icV}\ Voice};
+  \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);
+  \begin{scope}[visible on=<3->]
+  \node[cpt,anchor=south] at (P.north) {$P(\per) = 0.2$};
+  \node[cpt,anchor=north] at (H.south) {\setlength{\tabcolsep}{2pt}\begin{tabular}{c|c}$\Per$ & $P(h\mid \Per)$\\\hline T & 0.9\\ F & 0.2\end{tabular}};
+  \node[cpt,anchor=north] at (V.south) {\setlength{\tabcolsep}{2pt}\begin{tabular}{c|c}$\Per$ & $P(v\mid \Per)$\\\hline T & 0.6\\ F & 0.05\end{tabular}};
+  \end{scope}
+\end{tikzpicture}
+\mode<handout>{\par\vspace{0.15cm}\footnotesize How likely is each sensor reading with a person present? How likely is it in an empty room?}
+\end{column}
+\begin{column}{0.46\textwidth}
+\only<1| handout:0>{\begin{alertblock}{Sensor readings}
+\small
+\begin{cardlist}
+\item A person can trigger both the heat sensor and the voice sensor.
+\item How likely is each reading with a person present? How likely is it in an empty room?
+\end{cardlist}
+\end{alertblock}}%
+\only<2->{\begin{block}{Two parts of a Bayesian network}
+\small
+\begin{cardlist}
+\item Draw one \textbf{node} per variable. An arrow goes from a parent to its child.
+\item<3-> Each node has a \textbf{probability table} given its parents, $P(X \cond \Par(X))$.
+\end{cardlist}
+\end{block}}
+\begin{exampleblock}<4->{Directed acyclic graph (DAG)}
+\small
+\begin{cardlist}
+\item Following arrows cannot lead back to the starting node.
+\item We can list each parent before its children.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Suppose you are building a model of the room. Someone in the room can produce both readings.
+To describe the readings, what do you need to know about rooms with a person and rooms
+without one?}%
+\only<2>{Draw one node for each variable. Draw an arrow from Person to Heat and another from Person
+to Voice. Person is a parent of both sensor nodes. In this model, the two readings are
+independent once we know whether someone is present.}%
+\only<3>{Now add one probability table per node. The probability of a person is twenty percent. The
+camera detects heat in ninety percent of rooms with a person and twenty percent of rooms
+without one. The two voice probabilities are sixty percent and five percent. These five
+probabilities specify the model.}%
+\only<4>{A Bayesian network uses a directed acyclic graph. Acyclic means you cannot follow arrows and
+return to your starting node. This lets you list each parent before its children. Here the
+arrows represent assumptions about the causes of sensor readings.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{From the Chain Rule to the Joint Probability}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape},
+  fa/.style={chip,font=\small,minimum height=0.62cm,minimum width=2.9cm}]
+  \node[flabi] at (0.15,2.35) {chain rule};
+  \node[fa] (f1) at (0.15,1.65) {$P(\per)$};
+  \node[fa] (f2) at (0.15,0.75) {$\times\ P(\hea \cond \per)$};
+  \node[fa] (f3) at (0.15,-0.15) {$\times\ P(\voi \cond \per, \alt<2->{\cancel{\hea}}{\hea})$};
+  \begin{scope}[visible on=<2->]
+  \node[font=\scriptsize,text=danger!75!black] at (0.15,-0.85) {given Person: $\Voi \ci \Hea \mid \Per$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[flabi] at (4.4,2.35) {network factors};
+  \node[fa,chipg] (g1) at (4.4,1.65) {$P(\per)$};
+  \node[fa,chipg] (g2) at (4.4,0.75) {$\times\ P(\hea \cond \per)$};
+  \node[fa,chipg] (g3) at (4.4,-0.15) {$\times\ P(\voi \cond \per)$};
+  \foreach \i in {1,2,3} \draw[farr] (f\i) -- (g\i);
+  \node[font=\scriptsize,text=primary!70] at (4.4,-0.85) {one entry from each table};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{Apply the chain rule:
+\fml{$P(p, h, v) = P(p)\,P(h \cond p)\,P(v \cond p, h)$}
+\why{the product rule, applied twice.}}
+\xstep{2}{2}{Drop heat from the last factor: \ $P(v \cond p, h) = P(v \cond p)$.
+\why{$\Voi \ci \Hea \mid \Per$.}}
+\xstep{3}{3}{Read one probability from each node's table.}
+\xstep{4}{4}{For $n$ variables ordered parents first:
+\fml{$\displaystyle P(x_1,\ldots,x_n) = \prod_{i=1}^{n} P\big(x_i \cond \Par(X_i)\big)$}
+\why{given its parents, a node is independent of earlier non-parents.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{How do the three tables give the probability of a person, heat, and a voice together? Start
+with the chain rule. Multiply the probability of a person by the probability of heat given a
+person. The last factor is the probability of a voice given both a person and heat.}%
+\only<2>{Look at the last factor. Once we know someone is present, observing heat gives us no
+additional information about voice in this model. We can use the probability of voice given
+a person.}%
+\only<3>{Each factor now comes from one table. Read one entry for Person, one for Heat given Person,
+and one for Voice given Person. Multiply the three entries.}%
+\only<4>{The same rule works in a larger network. Choose a value for every variable. For each node,
+look up the probability of its chosen value using its parents' values. The product is the
+joint probability of that combination.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% 1 + 1 + 2 + 2 + 4 + 2 = 12 numbers vs 2^6 - 1 = 63.
+% Heat CPT chosen so that summing out Fire gives back 0.9 / 0.2.
+\begin{frame}{The Rescue Network Uses Twelve Probabilities}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.62\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \rnet{bnv}{bnv}{bnv}{bnv}{bnv}{bnv}
+  \rnetedges
+  \begin{scope}[visible on=<2->]
+  \node[cpt,anchor=south] at (F.north) {$P(\fir) = 0.2$};
+  \node[cpt,anchor=south] at (P.north) {$P(\per) = 0.2$};
+  \node[cpt,anchor=north] at ([yshift=-0.08cm]A.south) {$P(\ala \cond \Smo)$\\0.95, 0.02};
+  \node[cpt,anchor=south] at ([xshift=-0.62cm,yshift=0.02cm]S.north) {$P(\smo \cond \Fir)$: 0.9, 0.1};
+  \node[cpt,anchor=north] at ([yshift=-0.08cm]H.south) {\setlength{\tabcolsep}{2pt}\begin{tabular}{cc|c}$P$ & $F$ & $P(h\mid P,F)$\\\hline T & T & 0.98\\ T & F & 0.88\\ F & T & 0.80\\ F & F & 0.05\end{tabular}};
+  \node[cpt,anchor=north] at ([yshift=-0.08cm]V.south) {$P(\voi \cond \Per)$\\0.6, 0.05};
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \foreach \n/\k in {F/1,P/1,S/2,A/2,H/4,V/2}
+    \node[nbadge,anchor=east] at ([xshift=-2pt]\n.west) {\k};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{block}{Why Heat has two parents}
+\small
+\begin{cardlist}
+\item A fire can produce smoke and heat.
+\item A person can also trigger the heat sensor.
+\end{cardlist}
+\end{block}
+\only<3| handout:0>{\begin{block}{Rows in a binary node's table}
+\small A binary node with $k$ binary parents needs $2^k$ probabilities.
+\why{one row per combination. $P(\neg x) = 1 - P(x)$.}
+\end{block}}%
+\only<4->{\begin{exampleblock}{Independent probabilities}
+\small
+\begin{cardlist}
+\item Network: $1{+}1{+}2{+}2{+}4{+}2 = 12$
+\item Full table: $2^6 - 1 = 63$
+\end{cardlist}
+\end{exampleblock}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Add Fire, Smoke, and Alarm to the room model. Fire can produce smoke and heat. Smoke can
+trigger the alarm. Heat now has two possible causes in the graph, Fire and Person.}%
+\only<2>{Read the Heat table using both parents. With a person and no fire, the chance of detecting
+heat is eighty-eight percent. With a fire and no person, it is eighty percent. These cases
+use different rows.}%
+\only<3>{How many rows does Heat need? Each parent can be true or false, so two parents give four
+combinations. Each row needs only the probability of detecting heat. Subtract it from one to
+get the probability of no heat.}%
+\only<4>{Count the independent probabilities. Fire and Person need one each. Smoke, Alarm, and Voice
+need two each. Heat needs four. That gives twelve in total. A full table for six binary
+variables has sixty-four entries that sum to one, so sixty-three can be set independently.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(-f, p, -s, -a, h, v) = 0.8 x 0.2 x 0.9 x 0.98 x 0.88 x 0.6 = 0.0745.
+\begin{frame}{Calculate a Joint Probability in the Rescue Network}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.86,every node/.style={transform shape},
+  fv/.style={font=\scriptsize\bfseries,text=secondary!85!black}]
+  \rnet{bnv}{bnv}{bnv}{bnv}{bnv}{bnv}
+  \rnetedges
+  \node[fv,anchor=south,visible on=<3->] at (F.north) {no fire: $0.8$};
+  \node[fv,anchor=south,visible on=<3->] at (P.north) {person: $0.2$};
+  \node[fv,anchor=east,visible on=<4->] at (S.west) {$0.9$};
+  \node[fv,anchor=north,visible on=<4->] at (S.south east) {no smoke};
+  \node[fv,anchor=west,visible on=<4->] at (A.east) {no alarm: $0.98$};
+  \node[fv,anchor=north,visible on=<5->] at (H.south) {heat: $0.88$};
+  \node[fv,anchor=north,visible on=<5->] at (V.south) {voice: $0.6$};
+\end{tikzpicture}
+
+{\scriptsize\color{primary!75} How likely are all six outcomes together? A person, heat and voice are present. Fire, smoke and alarm are absent.}
+\end{column}
+\begin{column}{0.46\textwidth}
+\xstep{2}{1}{Use one entry from each node's table:\\[2pt]
+$P(\nfir)\,P(\per)\,P(\nsmo \cond \nfir)$\\
+$\times\,P(\nala \cond \nsmo)\,P(\hea \cond \per, \nfir)$\\
+$\times\,P(\voi \cond \per)$}
+\xstep{3}{2}{Roots: \ $P(\nfir) = 1 - 0.2 = 0.8$, \ $P(\per) = 0.2$}
+\xstep{4}{3}{No smoke and no alarm: \ $1 - 0.1 = 0.9$, \ $1 - 0.02 = 0.98$}
+\xstep{5}{4}{Heat given a person and no fire: $0.88$. Voice given a person: $0.6$.}
+\xstep{6}{5}{Multiply the six probabilities:
+\fml{\footnotesize $0.8 \times 0.2 \times 0.9 \times 0.98 \times 0.88 \times 0.6 = 0.0745$}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Calculate the probability of this exact combination. Someone is in the room. There is no
+fire, no smoke, and no alarm. The camera detects heat and the microphone detects a voice.}%
+\only<2>{Write one factor for each of the six variables. For example, the alarm factor is the
+probability of no alarm given no smoke. The heat factor uses both parent values, a person
+present and no fire.}%
+\only<3>{Start with the variables that have no parents. The probability of no fire is one minus zero
+point two, or zero point eight. The probability of a person is zero point two.}%
+\only<4>{Next use the Smoke and Alarm tables. With no fire, the probability of no smoke is zero point
+nine. With no smoke, the probability of no alarm is zero point nine eight.}%
+\only<5>{For Heat, use the row for a person and no fire. It gives zero point eight eight. For Voice,
+use the row for a person. It gives zero point six.}%
+\only<6>{Multiply the six entries. The result is about zero point zero seven four five. That is a
+seven point four five percent chance of this exact combination.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+% 30 sensors, at most 3 parents: 30 x 2^3 = 240 vs 2^30 = 1.07 billion.
+\begin{frame}{Bayesian Networks: Table Size, Uses and Assumptions}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.2,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.2,2.2) {30 binary variables, at most 3 parents each};
+  \node[font=\footnotesize\bfseries,anchor=east] at (1.15,1.4) {full table};
+  \fill[danger!55] (1.3,1.2) rectangle (5.6,1.6);
+  \node[font=\footnotesize,anchor=north] at (3.45,1.15) {$2^{30} \approx 1.07$ billion};
+  \begin{scope}[visible on=<2->]
+  \node[font=\footnotesize\bfseries,anchor=east] at (1.15,0.2) {network};
+  \fill[success!60!black] (1.3,0.0) rectangle (1.36,0.4);
+  \node[font=\footnotesize,anchor=west] at (1.45,0.2) {$30 \times 2^3 = 240$};
+  \node[chip,font=\scriptsize] at (2.7,-0.7) {at most $n \cdot 2^k$ probabilities};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{1. Table size}
+\small With at most $k$ parents per binary node, $n$ nodes need at most $n \cdot 2^k$ probabilities.
+\end{block}
+\begin{block}<3->{2. Prediction and diagnosis}
+\small
+\begin{cardlist}
+\item Prediction: there is a fire. Will the alarm ring?
+\item Diagnosis: there is heat. Is a person inside?
+\end{cardlist}
+\end{block}
+\begin{block}<4->{3. Check the assumptions}
+\small Each arrow is an assumption that an expert can check.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{What happens to the table size as we add sensors? Thirty binary variables have two to the
+power of thirty possible combinations. A full joint table would have more than a billion
+entries.}%
+\only<2>{Suppose each variable has at most three binary parents. Then each local table needs at most
+eight independent probabilities. Across thirty variables, that is at most two hundred forty.}%
+\only<3>{The same tables support two kinds of questions. Given a fire, how likely is the alarm to
+ring? That is prediction. Given a heat reading, how likely is a person to be present? That
+is diagnosis.}%
+\only<4>{The graph also makes assumptions easy to check. For example, an engineer can inspect the
+arrow from Smoke to Alarm and check whether the alarm responds directly to anything else.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{How to Build a Bayesian Network}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape},node distance=0.32cm]
+  \node[fproc,minimum width=4.1cm,hlon=1] (s1) {\textbf{1.}\ List the variables};
+  \node[fproc,minimum width=4.1cm,hlon=2,below=of s1] (s2) {\textbf{2.}\ List causes before effects};
+  \node[fproc,minimum width=4.1cm,hlon=3,below=of s2] (s3) {\textbf{3.}\ Choose each node's parents};
+  \node[fproc,minimum width=4.1cm,hlon=4,below=of s3] (s4) {\textbf{4.}\ Estimate the probabilities};
+  \node[fproc,minimum width=4.1cm,hlon=5,below=of s4] (s5) {\textbf{5.}\ Test with known cases};
+  \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5} \draw[farr] (\a) -- (\b);
+  \draw[farr,dashed,primary!45] (s5.east) -- ++(0.35,0) |- (s3.east)
+    node[pos=0.25,right,font=\scriptsize,text=primary!55] {fix};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\only<1| handout:0>{\exline{Fire, Person, Smoke, Alarm, Heat, Voice. Include the sensors, the question and possible causes.}}%
+\only<2| handout:0>{\exline{List Fire and Person first. Place Smoke before Alarm.}}%
+\only<3| handout:0>{\exline{For each node, ask: which earlier nodes affect it \textbf{directly}? Heat: Fire and Person.}}%
+\only<4| handout:0>{\exline{Estimate each row from data or expert judgment. Its probabilities must sum to 1.}}%
+\only<5| handout:0>{\exline{With a fire and nobody present, the model should predict heat is likely and a voice is unlikely.}}%
+\mode<handout>{\begin{block}{In the rescue room}
+\footnotesize
+\begin{enumerate}
+\item Fire, Person, Smoke, Alarm, Heat, Voice.
+\item List Fire and Person first. Place Smoke before Alarm.
+\item Heat gets arrows from Fire and from Person.
+\item Estimate each row from data or experts. Check that it sums to 1.
+\item With a fire and nobody present, are the sensor predictions plausible?
+\end{enumerate}
+\end{block}}
+\begin{block}{Why start with causes?}
+\small
+\begin{cardlist}
+\item In this network it gives each sensor fewer parents.
+\item Sensor tests can estimate the detection rates.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{To build a network, first list the variables. Include the question you want to answer, what
+you can observe, and any other causes you need. Here the robot asks about a person and can
+observe heat or voice.}%
+\only<2>{Next, order the variables. For this model, start with Fire and Person. Place Smoke after
+Fire and Alarm after Smoke. A parent must come before its child.}%
+\only<3>{Choose each node's parents. Which earlier variables directly affect the heat reading in this
+model? Both Fire and Person do, so draw both arrows into Heat.}%
+\only<4>{Fill each probability table from data or expert estimates. For each combination of parent
+values, the probabilities of the possible outcomes must add up to one.}%
+\only<5>{Check the predictions against cases you understand. With a fire and nobody in the room, the
+model predicts heat is likely and a voice is unlikely. If the predictions disagree with
+observations, review the arrows and the table entries.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+% Causal order P, H, V: 1 + 2 + 2 = 5. Diagnostic order V, H, P: 1 + 2 + 4 = 7.
+\begin{frame}{How Variable Order Changes the Tables}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.1,every node/.style={transform shape}]
+  \node[flabi] at (1.2,2.45) {causal order: P, H, V};
+  \node[bnv,minimum width=1.5cm] (P) at (1.2,1.7) {\icP\ Person};
+  \node[bnv,minimum width=1.5cm] (H) at (0.2,0.2) {\icH\ Heat};
+  \node[bnv,minimum width=1.5cm] (V) at (2.2,0.2) {\icV\ Voice};
+  \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);
+  \node[chipg,font=\scriptsize] at (1.2,-0.75) {$1 + 2 + 2 = 5$ numbers};
+  \begin{scope}[visible on=<2->]
+  \node[flabi] at (5.0,2.45) {diagnostic order: V, H, P};
+  \node[bnv,minimum width=1.5cm] (V2) at (4.0,1.7) {\icV\ Voice};
+  \node[bnv,minimum width=1.5cm] (H2) at (6.0,1.7) {\icH\ Heat};
+  \node[bnv,minimum width=1.5cm] (P2) at (5.0,0.2) {\icP\ Person};
+  \draw[bnarr] (V2) -- (H2); \draw[bnarr] (V2) -- (P2); \draw[bnarr] (H2) -- (P2);
+  \node[chipr,font=\scriptsize] at (5.0,-0.75) {$1 + 2 + 4 = 7$ numbers};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}<3->{Starting with the sensors}
+\small
+\begin{cardlist}
+\item Voice and Heat are associated before Person is observed.
+\item The Person table needs four rows, one for each pair of sensor readings.
+\end{cardlist}
+\end{alertblock}
+\begin{exampleblock}<4->{Rule}
+\small Here, putting Person first gives smaller sensor tables.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Compare two ways to order Person, Heat, and Voice. If Person comes first, Heat and Voice
+each need only one parent. Together the tables require five probabilities.}%
+\only<2>{Put Voice first, then Heat, then Person. Voice and Heat are associated before we know
+whether a person is there. In this order, Heat needs Voice as a parent, and Person needs
+both readings. The tables now need seven probabilities.}%
+\only<3>{Both orders can represent the same joint distribution. The arrow from Voice to Heat in the
+second graph represents an association. Hearing a voice does not cause the room to warm up.}%
+\only<4>{When the causes are known, try putting them first. Here that gives smaller tables. You can
+also estimate sensor detection rates directly by testing the sensors in rooms with and
+without a person.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Clinic: P(w) = 0.25, P(flu|w) = 0.2 / 0.05, P(fever|flu) = 0.8 / 0.1,
+% P(cough|flu) = 0.7 / 0.15. One world: 0.25 x 0.2 x 0.8 x 0.3 = 0.012.
+\begin{frame}{Practice: Build a Clinic Network}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape}]
+  \begin{scope}[visible on=<2->]
+  \node[bnv] (W) at (1.3,2.2) {\faSnowflake\ Winter};
+  \node[bnv] (Fl) at (1.3,0.9) {Flu};
+  \node[bnv] (Fe) at (0.1,-0.4) {\faThermometerFull\ Fever};
+  \node[bnv] (Co) at (2.5,-0.4) {Cough};
+  \draw[bnarr] (W) -- (Fl); \draw[bnarr] (Fl) -- (Fe); \draw[bnarr] (Fl) -- (Co);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \foreach \n/\k in {W/1,Fl/2,Fe/2,Co/2} \node[nbadge] at (\n.north east) {\k};
+  \end{scope}
+  \node[font=\scriptsize,text=primary!65,align=center,visible on=<1| handout:0>] at (1.3,0.9)
+    {Draw the arrows.};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Question}
+\small Winter raises the chance of flu. Flu causes fever and cough. (a) Draw the network. (b) Count the independent probabilities. (c) Compute $P(w, \p{flu}, \p{fever}, \neg\p{cough})$.
+\end{block}
+\xstep{2}{a}{Winter $\to$ Flu $\to$ Fever, and Flu $\to$ Cough.}
+\xstep{3}{b}{Network: $1 + 2 + 2 + 2 = 7$. Full table: $2^4 - 1 = 15$.}
+\xstep{4}{c}{$P(w)\,P(\p{flu} \cond w)\,P(\p{fever} \cond \p{flu})\,P(\neg\p{cough} \cond \p{flu})$\\
+$= 0.25 \times 0.2 \times 0.8 \times (1 - 0.7) = 0.012$}
+{\scriptsize\color{primary!65} Illustrative values: $P(w) = 0.25$; $P(\p{flu} \cond w) = 0.2$; $P(\p{fever} \cond \p{flu}) = 0.8$; $P(\p{cough} \cond \p{flu}) = 0.7$}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Try a clinic example. Winter affects the chance of flu. Flu can cause fever and cough. Draw
+the network, count its independent probabilities, and find the probability of winter, flu,
+fever, and no cough together.}%
+\only<2>{Start with Winter pointing to Flu. Draw two arrows out of Flu, one to Fever and one to
+Cough. Each symptom has Flu as its only parent in this model.}%
+\only<3>{Count one probability for Winter. Flu, Fever, and Cough each have one binary parent, so each
+needs two. The network uses seven independent probabilities. A full joint table would need
+fifteen.}%
+\only<4>{Select one entry from each table. The probability of no cough given flu is one minus zero
+point seven, or zero point three. Multiply by zero point two five, zero point two, and zero
+point eight. The result is zero point zero one two, or one point two percent.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{When does the alarm change the probability that a person is in the room?}
+\section{Conditional Independence}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% P(p | a) = 0.20 = P(p); P(p | h) = 0.529 -> P(p | h, a) = 0.304.
+\begin{frame}{Does the Alarm Provide Evidence of a Person?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \only<1| handout:0>{\rnet{bnv}{bnq}{bnv}{bnv}{bnv}{bnv}}%
+  \only<2| handout:0>{\rnet{bnv}{bnq}{bnv}{bnobs}{bnv}{bnv}}%
+  \only<3->{\rnet{bnv}{bnq}{bnv}{bnobs}{bnobs}{bnv}}%
+  \rnetedges
+  \node[chip,font=\scriptsize,visible on=<1| handout:0>] at (1.7,-1.45) {query: is someone in the room?};
+  \node[chipb,font=\scriptsize,visible on=<2| handout:0>] at (1.7,-1.45) {alarm alone: $P(\per \cond \ala) = 0.20$};
+  \node[chipr,font=\scriptsize,visible on=<3->] at (1.7,-1.45) {heat and alarm: $P(\per \cond \hea,\ala) \approx 0.30$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}<2->{The alarm rings}
+\small
+\begin{cardlist}
+\item Alarm only: the probability of a person stays at $0.20$.
+\item<3-> If heat was detected first, the alarm lowers it from $0.53$ to $0.30$.
+\end{cardlist}
+\end{block}
+\begin{alertblock}<4->{Compare the observations}
+\small
+\begin{cardlist}
+\item Both cases include a ringing alarm.
+\item How does observing Heat change the path from Alarm to Person?
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The blue node, Person, is the variable we want to predict. We will compare two cases using
+the same network and the same alarm.}%
+\only<2>{First, the alarm is the only observation. The probability that someone is present is twenty
+percent before the alarm and twenty percent after it.}%
+\only<3>{Now suppose the camera has already detected heat. The probability of a person is about
+fifty-three percent. When the alarm also rings, it falls to about thirty percent.}%
+\only<4>{What changed between the two cases? Only the evidence about heat. To explain the difference,
+we will check the path between Alarm and Person.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Alarm given smoke: P(a | s, f) = 0.95 = P(a | s).
+\begin{frame}{Definition: The Local Markov Property}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \only<1| handout:0>{\rnet{bnd}{bng}{bnd}{bnd}{bnd}{bnq}}%
+  \only<2->{\rnet{bnd}{bnd}{bng}{bnq}{bnd}{bnd}}%
+  \rnetedges
+  \node[chipg,font=\scriptsize,visible on=<1| handout:0>] at (1.7,-1.45)
+    {$\Voi \ci \{\Fir, \Smo, \Ala, \Hea\} \mid \Per$};
+  \node[chipg,font=\scriptsize,visible on=<2->] at (1.7,-1.45)
+    {$\Ala \ci \{\Fir, \Per, \Hea, \Voi\} \mid \Smo$};
+  \node[font=\scriptsize,text=primary!65,visible on=<2->] at (1.7,-2.0)
+    {$P(\ala \cond \smo, \fir) = 0.95 = P(\ala \cond \smo)$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Definition: local Markov property}
+\small
+\begin{cardlist}
+\item Given its parents, a node is independent of its other \textbf{non-descendants}.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<3->{Why it matters}
+\small
+\begin{cardlist}
+\item Each factor $P(x_i \cond \Par(X_i))$ uses only the node's parents.
+\item<4-> For other evidence, check the paths between the nodes.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{A descendant is a node you can reach by following arrows forward. The local Markov property
+says that once a node's parents are known, it is independent of its other non-descendants.
+For Voice, the parent is Person. Once we know whether someone is present, learning about
+heat or fire adds no information about voice.}%
+\only<2>{For Alarm, the parent is Smoke. With smoke present, the probability of an alarm is
+ninety-five percent. Learning that there is also a fire leaves it at ninety-five percent.}%
+\only<3>{This property explains why a node's table needs only its parents. Once we know Smoke, we can
+read the Alarm table directly. We do not need a separate row for each possible cause of the
+smoke.}%
+\only<4>{Our original question gives us different evidence. We observed Heat and want to know whether
+Alarm tells us anything about Person. To answer that question, examine how the arrows meet
+along their connecting path.}%
+}
+\end{frame}
+
+%---------------------------------------------------------------------
+% P(a) = 0.262 -> P(a | f) = 0.857; P(a | s) = 0.95 = P(a | s, f).
+\begin{frame}{The Chain: Fire $\to$ Smoke $\to$ Alarm}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape}]
+  \node[prn] (F) at (0,0) {\icF\ Fire};
+  \only<-2| handout:0>{\node[prn] (S) at (2.4,0) {\icS\ Smoke};}%
+  \only<3->{\node[prn,bnobs] (S) at (2.4,0) {\icS\ Smoke};}%
+  \node[prn] (A) at (4.8,0) {\icA\ Alarm};
+  \draw[bnarr] (F) -- (S); \draw[bnarr] (S) -- (A);
+  \begin{scope}[visible on=<2| handout:0>]
+  \draw[bnhot] ([yshift=0.45cm]F.north) -- node[above,font=\scriptsize,text=warning!60!black] {open path} ([yshift=0.45cm]A.north);
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\ala) = 0.262 \ \to\ P(\ala \cond \fir) = 0.857$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[bncut] ([yshift=0.45cm]F.north) -- node[above,font=\scriptsize,text=danger!75!black] {blocked at Smoke} ([yshift=0.45cm]A.north);
+  \node[font=\large,text=danger!75,fill=white,inner sep=1pt] at (2.4,0.45) {\faCut};
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\ala \cond \smo) = 0.95 = P(\ala \cond \smo, \fir)$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}<2->{Middle node unobserved: \textbf{open}}
+\small A fire makes smoke more likely, so the alarm is more likely to ring.
+\end{block}
+\begin{exampleblock}<3->{Middle node observed: \textbf{blocked}}
+\small With smoke present, the alarm probability stays at $0.95$ when a fire is confirmed.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Fire can produce smoke, and smoke can trigger the alarm. These three nodes form a chain.
+Smoke is the middle node.}%
+\only<2>{Suppose we have no smoke reading. Learning that there is a fire raises the probability of an
+alarm from about twenty-six percent to about eighty-six percent. The path through Smoke is
+open.}%
+\only<3>{Now suppose we know there is smoke. The probability of an alarm is ninety-five percent,
+whether or not we also learn there is a fire. Observing the middle node blocks this chain.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(v) = 0.16 -> P(v | h) = 0.341; P(v | h, p) = 0.6 = P(v | p).
+\begin{frame}{The Fork: Heat $\leftarrow$ Person $\to$ Voice}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape}]
+  \only<-2| handout:0>{\node[prn] (P) at (2.4,1.3) {\icP\ Person};}%
+  \only<3->{\node[prn,bnobs] (P) at (2.4,1.3) {\icP\ Person};}%
+  \node[prn] (H) at (0.6,0) {\icH\ Heat};
+  \node[prn] (V) at (4.2,0) {\icV\ Voice};
+  \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);
+  \begin{scope}[visible on=<2| handout:0>]
+  \draw[bnhot] (H.north) to[bend left=30] (P.west);
+  \draw[bnhot] (P.east) to[bend left=30] (V.north);
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\voi) = 0.16 \ \to\ P(\voi \cond \hea) = 0.341$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[font=\large,text=danger!75] at (2.4,0.45) {\faCut};
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\voi \cond \hea, \per) = 0.6 = P(\voi \cond \per)$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}<2->{Middle node unobserved: \textbf{open}}
+\small Detecting heat makes a person more likely. This raises the chance of hearing a voice.
+\end{block}
+\begin{exampleblock}<3->{Middle node observed: \textbf{blocked}}
+\small Once we know a person is present, detecting heat does not change the probability of hearing a voice.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Heat and Voice share a possible cause. A person can produce heat and make a sound. Two
+arrows leaving the same middle node form a fork.}%
+\only<2>{If we do not know whether anyone is present, a heat reading makes a person more likely. That
+makes a voice more likely too. Its probability rises from sixteen percent to about
+thirty-four percent.}%
+\only<3>{Suppose we confirm that someone is present. The probability of a voice is sixty percent.
+Detecting heat as well leaves it at sixty percent. Observing the common cause blocks this
+fork.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(p) = 0.20 = P(p | f); P(p | h) = 0.529 -> P(p | h, f) = 0.234.
+\begin{frame}{The Collider: Fire $\to$ Heat $\leftarrow$ Person}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.97,every node/.style={transform shape}]
+  \node[prn] (F) at (0.6,1.3) {\icF\ Fire};
+  \node[prn] (P) at (4.2,1.3) {\icP\ Person};
+  \only<-2| handout:0>{\node[prn] (H) at (2.4,0) {\icH\ Heat};}%
+  \only<3->{\node[prn,bnobs] (H) at (2.4,0) {\icH\ Heat};}%
+  \draw[bnarr] (F) -- (H); \draw[bnarr] (P) -- (H);
+  \begin{scope}[visible on=<2| handout:0>]
+  \node[font=\large,text=danger!75] at (2.4,0.75) {\faCut};
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\per) = 0.20 = P(\per \cond \fir)$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[bnhot] (F.south) to[bend right=30] (H.west);
+  \draw[bnhot] (H.east) to[bend right=30] (P.south);
+  \node[font=\scriptsize,anchor=north] at (2.4,-0.6) {$P(\per \cond \hea) = 0.529 \ \to\ P(\per \cond \hea, \fir) = 0.234$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}<2->{Middle node unobserved: \textbf{blocked}}
+\small Before heat is observed, finding a fire leaves the probability of a person at $0.20$.
+\end{alertblock}
+\begin{exampleblock}<3->{Middle node observed: \textbf{open}}
+\small After heat is detected, finding a fire lowers the probability of a person.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Fire and Person can both produce a heat reading. This time the two arrows point into the
+same middle node. That node, Heat, is called a collider.}%
+\only<2>{Before any heat reading, the path is blocked at Heat. Finding a fire leaves the probability
+that someone is present at twenty percent.}%
+\only<3>{Now the camera detects heat. A person is one possible cause. If we then find a fire, the
+probability of a person falls from about fifty-three percent to about twenty-three percent.
+Observing Heat opened the path between its two causes.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Person: 0.20, heat 0.529, heat + fire 0.234, heat + no fire 0.815.
+\begin{frame}{Explaining Away in the Heat Sensor Example}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,3.55) {probability that a person is present};
+  \beliefbar{2.85}{0.20}{prior}{secondary!65}
+  \begin{scope}[visible on=<2->]
+  \beliefbar{1.75}{0.53}{the camera sees heat}{warning!85!black}
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \beliefbar{0.65}{0.23}{heat, and a fire in the room}{danger!65}
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \beliefbar{-0.45}{0.81}{heat, and no fire}{success!60!black}
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}<3->{Fire found}
+\small A fire can explain the heat. The probability of a person falls to $0.23$.
+\end{block}
+\begin{exampleblock}<4->{No fire}
+\small With fire ruled out, the heat raises the probability of a person to $0.81$.
+\end{exampleblock}
+\begin{block}<5->{Another example}
+\small
+\begin{cardlist}
+\item A car fails to start. Is the battery dead or the fuel tank empty?
+\item An empty tank makes a dead battery a less likely explanation.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{This change is called explaining away. Read each bar as the probability that someone is in
+the room under the evidence shown. Before any observations, that probability is twenty
+percent.}%
+\only<2>{The camera detects heat. Either a fire or a person could produce that reading. The heat
+raises the probability of a person to about fifty-three percent.}%
+\only<3>{Now a fire is confirmed. It can account for the heat, so the heat provides less evidence for
+a person. The probability of a person falls to about twenty-three percent.}%
+\only<4>{Suppose instead that we rule out a fire. The same heat reading now gives stronger evidence
+for a person. The probability rises to about eighty-one percent.}%
+\only<5>{A car that will not start gives a similar example. Both an empty fuel tank and a dead
+battery could cause this. Finding the tank empty makes a dead battery a less likely
+explanation for the failure.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Open and Blocked Paths: Chain, Fork, Collider}
+\vspace{0.02cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  mn/.style={circle,draw=primary!70,thick,fill=white,minimum size=0.55cm,font=\scriptsize\bfseries},
+  mo/.style={mn,fill=warning!45,draw=warning!80!black},
+  st/.style={font=\footnotesize\bfseries},
+  hd/.style={font=\small\bfseries,text=primary}]
+  \node[hd] at (0.9,2.25) {chain};
+  \node[hd] at (5.0,2.25) {fork};
+  \node[hd] at (9.1,2.25) {collider};
+  \node[font=\footnotesize\bfseries,text=primary!70,anchor=east] at (-0.8,1.0) {no observation};
+  \node[font=\footnotesize\bfseries,text=primary!70,anchor=east] at (-0.8,-0.8) {middle observed};
+  % row 1: unknown
+  \foreach \yy/\ms/\ca/\cb/\cc/\ta/\tb/\tc in {1.0/mn/success/success/danger/open/open/blocked,
+                                    -0.8/mo/danger/danger/success/blocked/blocked/open}{
+    % chain
+    \node[mn] (a) at (0,\yy) {A}; \node[\ms] (b) at (0.9,\yy) {M}; \node[mn] (c) at (1.8,\yy) {B};
+    \draw[bnarr] (a) -- (b); \draw[bnarr] (b) -- (c);
+    \node[st,text=\ca!60!black,anchor=north] at (0.9,\yy-0.32) {\ta};
+    % fork
+    \node[mn] (a) at (4.1,\yy-0.15) {A}; \node[\ms] (b) at (5.0,\yy+0.35) {M}; \node[mn] (c) at (5.9,\yy-0.15) {B};
+    \draw[bnarr] (b) -- (a); \draw[bnarr] (b) -- (c);
+    \node[st,text=\cb!60!black,anchor=north] at (5.0,\yy-0.32) {\tb};
+    % collider
+    \node[mn] (a) at (8.2,\yy+0.35) {A}; \node[\ms] (b) at (9.1,\yy-0.15) {M}; \node[mn] (c) at (10.0,\yy+0.35) {B};
+    \draw[bnarr] (a) -- (b); \draw[bnarr] (c) -- (b);
+    \node[st,text=\cc!60!black,anchor=north] at (9.1,\yy-0.47) {\tc};}
+  \draw[primary!20] (-3.0,0.1) -- (10.6,0.1);
+  \draw[primary!20] (3.0,-1.6) -- (3.0,2.0);
+  \draw[primary!20] (7.1,-1.6) -- (7.1,2.0);
+\end{tikzpicture}
+
+\vspace{0.12cm}
+\begin{alertblock}{Observing a collider's descendant}
+\small Observing M \textbf{or any descendant of M} opens the path at a collider.
+\end{alertblock}
+
+\note{%
+Look at the middle node in each diagram. Observing it blocks a chain or a fork. A collider
+blocks a path until we observe the collider or one of its descendants. For example, a
+recorded copy of the heat reading could provide evidence about Heat even if we never saw the
+camera display.%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Given the observations, are all paths between two variables blocked?}
+\section{d-Separation}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: d-Separation}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \node[prn] (S) at (0,0) {\icS\ Smoke};
+  \node[prn] (F) at (1.75,1.1) {\icF\ Fire};
+  \node[prn] (H) at (3.5,0) {\icH\ Heat};
+  \node[prn] (P) at (5.25,1.1) {\icP\ Person};
+  \node[prn] (V) at (7.0,0) {\icV\ Voice};
+  \draw[bnarr] (F) -- (S); \draw[bnarr] (F) -- (H); \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);
+  \begin{scope}[visible on=<2->]
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},thick,secondary] (-0.6,-0.45) -- node[below=4pt,font=\scriptsize,text=secondary] {triple 1: fork} (4.1,-0.45);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[decorate,decoration={brace,amplitude=4pt},thick,warning!80!black] (1.15,1.55) -- node[above=4pt,font=\scriptsize,text=warning!60!black] {triple 2: collider} (5.85,1.55);
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},thick,secondary] (2.9,-1.05) -- node[below=4pt,font=\scriptsize,text=secondary] {triple 3: fork} (7.6,-1.05);
+  \end{scope}
+  \node[flabi] at (3.5,-2.2) {the only path from Smoke to Voice};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Definition: d-separation}
+\small
+\begin{cardlist}
+\item<4-> One blocked triple \textbf{blocks the whole path}.
+\item<5-> $X$ and $Y$ are d-separated given $E$ if $E$ blocks \textbf{every} path between them.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<6->{What the graph tells us}
+\small
+\begin{cardlist}
+\item D-separated nodes are conditionally independent given $E$.
+\item With an open path, the nodes can be dependent. The tables determine the probabilities.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Follow the path from Smoke to Voice through Fire, Heat, and Person. You can trace a path in
+either direction. At each middle node, use the arrowheads to decide whether the three
+neighboring nodes form a chain, a fork, or a collider.}%
+\only<2>{Start with Smoke, Fire, and Heat. Both arrows leave Fire. This part of the path is a fork.}%
+\only<3>{Move one node along. In Fire, Heat, and Person, both arrows point into Heat. This part is a
+collider.}%
+\only<4>{The last three nodes are Heat, Person, and Voice. Both arrows leave Person, so this is
+another fork. One blocked connection anywhere along the path blocks the entire path.}%
+\only<5>{Two nodes are d-separated given the evidence when every path between them is blocked. If you
+find even one open path, the nodes are not d-separated.}%
+\only<6>{D-separation guarantees conditional independence for every distribution described by this
+network. An open path means the variables can be dependent. To find out how much a
+probability changes, use the tables.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{d-Separation: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.86,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.8cm,hlon=1] (n) at (0,3.2) {choose a path\\from $X$ to $Y$};
+  \node[fproc,minimum width=2.8cm,hlon={2,3,4}] (t) at (0,1.9) {check each triple:\\chain, fork, collider};
+  \node[fdec,hlon=5] (b) at (0,0.45) {any blocked\\triple?};
+  \node[fend,hlon=5] (dep) at (0,-0.95) {return: not d-separated};
+  \node[fdec] (m) at (3.15,0.45) {more\\paths?};
+  \node[fret] (ind) at (3.15,-0.95) {return: d-separated};
+  \draw[farr] (n) -- (t); \draw[farr] (t) -- (b);
+  \draw[farr] (b) -- node[right,font=\scriptsize] {no} (dep);
+  \draw[farr] (b) -- node[above,font=\scriptsize] {yes} (m);
+  \draw[farr] (m) -- node[right,font=\scriptsize] {no} (ind);
+  \draw[farr] (m.north) |- node[pos=0.25,right,font=\scriptsize] {yes} (n.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\begin{pseudobox}{Pseudocode: D-Separated}
+\pln{0}{\kw{function} \textsc{D-Separated}($X$, $Y$, $E$)}
+\pl{1}{1}{\kw{for each} path between $X$ and $Y$ \kw{do}}
+\pl{2,3,4}{2}{\kw{for each} triple $(A, M, B)$ on the path \kw{do}}
+\pl{2,4}{3}{chain or fork, $M \in E$: \kw{blocked}}
+\pl{3}{3}{collider, no observed $M$ or descendant: \kw{blocked}}
+\pl{5}{2}{\kw{if} no triple blocked \kw{then return} false}
+\pln{1}{\kw{return} true \hfill {\color{primary!50}every path blocked}}
+\end{pseudobox}
+
+\exline{%
+\only<1| handout:0>{Query: Smoke $\ci$ Voice given $E = \{\Hea\}$? One path: S, F, H, P, V.}%
+\only<2| handout:0>{(S, F, H): a fork at Fire. Fire $\notin E$: \textbf{open}.}%
+\only<3| handout:0>{(F, H, P): a collider at Heat. Heat $\in E$: \textbf{open}.}%
+\only<4| handout:0>{(H, P, V): a fork at Person. Person $\notin E$: \textbf{open}.}%
+\only<5| handout:1>{All three connections are open. Smoke and Voice can be dependent given Heat.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Let's test Smoke and Voice when Heat is the only observation. Start with the path from Smoke
+through Fire, Heat, and Person to Voice. We will check its three middle nodes.}%
+\only<2>{At Fire the path forms a fork. Fire is unobserved, so this part is open.}%
+\only<3>{At Heat the path forms a collider. Heat is observed, so this part is open too.}%
+\only<4>{At Person the path forms another fork. Person is unobserved, so this part stays open.}%
+\only<5>{We found a path with no blocked connection. The algorithm returns false for d-separation.
+With Heat observed, hearing a voice can change the estimated probability of smoke.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+% E = {}: P(s | v) = 0.26 = P(s). E = {h}: 0.493 -> 0.306.
+% E = {h, f}: P(s | h, v, f) = 0.9 = P(s | f).
+\begin{frame}{Does Hearing a Voice Change the Probability of Smoke?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \only<-3| handout:0>{\node[prn] (F) at (1.75,1.1) {\icF\ Fire};}%
+  \only<4->{\node[prn,bnobs] (F) at (1.75,1.1) {\icF\ Fire};}%
+  \only<-2| handout:0>{\node[prn] (H) at (3.5,0) {\icH\ Heat};}%
+  \only<3->{\node[prn,bnobs] (H) at (3.5,0) {\icH\ Heat};}%
+  \node[prn,bnq] (S) at (0,0) {\icS\ Smoke};
+  \node[prn] (P) at (5.25,1.1) {\icP\ Person};
+  \node[prn,bnq] (V) at (7.0,0) {\icV\ Voice};
+  \draw[bnarr] (F) -- (S); \draw[bnarr] (F) -- (H); \draw[bnarr] (P) -- (H); \draw[bnarr] (P) -- (V);
+  \node[font=\large,text=danger!75,visible on=<2| handout:0>] at (3.5,0.75) {\faCut};
+  \begin{scope}[visible on=<3| handout:0>]
+  \draw[bnhot] ([yshift=-0.35cm]S.south) -- ([yshift=-0.35cm]V.south);
+  \node[font=\scriptsize,text=warning!60!black] at (3.5,-0.95) {open path};
+  \end{scope}
+  \node[font=\large,text=danger!75,visible on=<4>] at (1.75,1.85) {\faCut};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Probability of smoke before and after hearing a voice}
+\small
+\begin{cardlist}
+\stepline{2}{No evidence: $0.26 \to 0.26$. The unobserved collider, Heat, blocks the path.}
+\stepline{3}{Heat detected: $0.49 \to 0.31$. The path is open.}
+\stepline{4}{Heat and fire detected: $0.90 \to 0.90$. Fire blocks the path.}
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{Lesson}
+\small Observing Heat opens the collider. Observing Fire blocks the fork.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Keep the question fixed. Does hearing a voice change the probability of smoke? Compare three
+sets of observations and watch what happens to the same path.}%
+\only<2>{With no other observations, the collider at Heat blocks the path. The probability of smoke
+is twenty-six percent both before and after we hear a voice.}%
+\only<3>{With Heat observed, the path opens. Hearing a voice makes a person more likely as the source
+of heat. A fire becomes less likely, so the probability of smoke falls from about forty-nine
+percent to thirty-one percent.}%
+\only<4>{Now suppose both Heat and Fire are observed. The fork at Fire blocks the path. Given a fire,
+smoke has probability ninety percent, and hearing a voice leaves that probability unchanged.}%
+\only<5>{The result depends on which variable we observe. Observing Heat opened the collider.
+Observing Fire then blocked the fork on the same path.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(p | a) = 0.20; P(p | h) = 0.529 -> P(p | h, a) = 0.304; P(f | a) = 0.655.
+\begin{frame}{Why the Alarm Matters After Heat Detection}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \node[prn,bnobs] (A) at (0,0) {\icA\ Alarm};
+  \node[prn] (S) at (0,1.3) {\icS\ Smoke};
+  \node[prn] (F) at (1.9,2.3) {\icF\ Fire};
+  \only<-2| handout:0>{\node[prn] (H) at (3.8,1.3) {\icH\ Heat};}%
+  \only<3->{\node[prn,bnobs] (H) at (3.8,1.3) {\icH\ Heat};}%
+  \node[prn,bnq] (P) at (5.7,2.3) {\icP\ Person};
+  \draw[bnarr] (S) -- (A); \draw[bnarr] (F) -- (S); \draw[bnarr] (F) -- (H); \draw[bnarr] (P) -- (H);
+  \begin{scope}[visible on=<2| handout:0>]
+  \node[font=\large,text=danger!75] at (4.65,1.25) {\faCut};
+  \node[font=\scriptsize,anchor=north] at (2.9,-0.45) {$P(\per \cond \ala) = 0.20 = P(\per)$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[bnhot,-] (S) -- (A); \draw[bnhot,-] (F) -- (S);
+  \draw[bnhot,-] (F) -- (H); \draw[bnhot,-] (P) -- (H);
+  \node[font=\scriptsize\bfseries,text=warning!60!black] at (2.0,0.85) {open path};
+  \node[font=\scriptsize,anchor=north] at (2.9,-0.45) {$P(\per \cond \hea) = 0.53 \ \to\ P(\per \cond \hea, \ala) = 0.30$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}<2->{Alarm alone}
+\small Heat is unobserved, so it blocks the path from Alarm to Person.
+\end{block}
+\begin{exampleblock}<3->{Heat and alarm observed}
+\small Observing Heat opens the path. The alarm now supports fire as a cause of heat.
+\end{exampleblock}
+\begin{block}<4->{Graph and tables}
+\small The graph identifies the open path. The tables give the size of the change.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Return to the original alarm question. Trace the path from Alarm to Person through Smoke,
+Fire, and Heat. Which of these nodes is a collider?}%
+\only<2>{Heat is the collider. With only the alarm observed, Heat blocks the path to Person. The
+probability of a person stays at twenty percent.}%
+\only<3>{Once heat is observed, the collider opens. A ringing alarm provides evidence of a fire,
+which can account for the detected heat. In this model, adding the alarm lowers the
+probability of a person from about fifty-three percent to thirty percent.}%
+\only<4>{The graph tells us when the alarm and Person are independent. To find the direction and size
+of the change when Heat is observed, we also need the probabilities in the tables.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Practice: Test for Independence in the Clinic Network}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.1,every node/.style={transform shape}]
+  \node[prn] (W) at (0.3,2.4) {\faSnowflake\ Winter};
+  \node[prn] (Fl) at (0.3,1.2) {Flu};
+  \node[prn] (Al) at (2.9,1.2) {Allergy};
+  \node[prn] (Fe) at (-0.9,-0.1) {Fever};
+  \node[prn] (Co) at (1.6,-0.1) {Cough};
+  \draw[bnarr] (W) -- (Fl); \draw[bnarr] (Fl) -- (Fe);
+  \draw[bnarr] (Fl) -- (Co); \draw[bnarr] (Al) -- (Co);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{block}{Are these pairs d-separated?}
+\small
+\begin{cardlist}
+\item Winter and Fever? \uncover<2->{No. The chain is open.}
+\item Given Flu? \uncover<3->{Yes. Flu blocks the chain.}
+\item Flu and Allergy? \uncover<4->{Yes. Unobserved Cough blocks the path.}
+\item Given Cough? \uncover<5->{No. Observing Cough opens the path.}
+\item Fever and Allergy given Cough? \uncover<6->{No. The path is open.}
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<7->{Check each middle node}
+\small Observing Flu blocks the chain. Observing Cough opens the collider.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Return to the clinic network. We have added Allergy as a second possible cause of Cough. For
+each pair on the slide, decide whether the stated evidence blocks every path between them.}%
+\only<2>{First consider Winter and Fever with no observations. Their path runs through Flu. Flu is
+unobserved, so the chain is open. Winter and Fever are not d-separated.}%
+\only<3>{Now the patient's flu status is known. That blocks the chain from Winter to Fever. Once we
+know the flu status, the season gives no additional information about fever in this model.}%
+\only<4>{Next consider Flu and Allergy. Both arrows point into Cough. With no symptom observed, the
+collider blocks their only path. Flu and Allergy are independent in this model.}%
+\only<5>{Now we observe a cough. That opens the collider between Flu and Allergy. Learning about one
+possible cause can change the probability of the other.}%
+\only<6>{Finally, consider Fever and Allergy after observing Cough. Follow the path through Flu and
+Cough. Flu is an unobserved fork, and Cough is an observed collider. Both connections are
+open, so Fever and Allergy are not d-separated.}%
+\only<7>{For each question, identify the middle nodes, check which are observed, and apply the rule
+for each connection. One blocked connection is enough to block that path.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% P(p | v): ancestors of {Person, Voice} = {Person}; answer 0.75 with or
+% without the other four nodes.
+\begin{frame}{Which Nodes Do We Need for the Voice Query?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.96,every node/.style={transform shape}]
+  \only<1| handout:0>{\rnet{bnv}{bnq}{bnv}{bnv}{bnv}{bnobs}}%
+  \only<2->{\rnet{bnd}{bnq}{bnd}{bnd}{bnd}{bnobs}}%
+  \rnetedges
+  \node[chipg,font=\scriptsize,visible on=<3->,anchor=north west] at (-0.2,-0.95)
+    {$P(\per \cond \voi) = \dfrac{0.2 \times 0.6}{0.2 \times 0.6 + 0.8 \times 0.05} = 0.75$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}<2->{Nodes needed for this query}
+\small
+\begin{cardlist}
+\item Keep the query, the evidence and their ancestors.
+\item Here, only Person and Voice are needed.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<4->{Inference notes: Lecture 11c}
+\small Sum over hidden variables using enumeration or variable elimination.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The robot hears a voice. We want the probability of a person given that observation. Which
+of the six variables do we need for this calculation?}%
+\only<2>{Keep the query node, the evidence node, and their ancestors. Here we need only Person and
+Voice. The unobserved Fire, Smoke, Alarm, and Heat variables sum out of this calculation.}%
+\only<3>{The probability of a person and a voice together is zero point two times zero point six, or
+zero point one two. Rooms without a person contribute another zero point zero four to the
+probability of hearing a voice. Divide zero point one two by zero point one six. The
+probability of a person given a voice is seventy-five percent.}%
+\only<4>{Some queries still involve hidden variables after this step. The self-study lecture on
+inference shows how enumeration sums over their values and how variable elimination reuses
+intermediate calculations.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Bayesian Networks and d-Separation in Four Rules}
+\vspace{0.12cm}
+\begin{block}{Rules for calculations and paths}
+\small
+\begin{cardlist}
+\item \textbf{Joint probability}: multiply one entry per node. $P(x_1,\ldots,x_n) = \prod_i P(x_i \cond \Par(X_i))$.
+\item \textbf{Chain and fork}: observing the middle node blocks the path.
+\item \textbf{Collider}: observing the collider or a descendant opens the path at that node.
+\item \textbf{d-separation}: if the evidence blocks every path, the nodes are conditionally independent.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 12, from beliefs to decisions}
+\small Given the probability of a person in the room, which route should the robot take?
+\end{exampleblock}
+
+\note{%
+To calculate a joint probability, multiply one entry from each node's table. To test for
+independence, examine paths. Observing the middle of a chain or fork blocks that path.
+Observing a collider or one of its descendants opens that connection. If every path is
+blocked, the variables are conditionally independent.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What the Rescue Network Tells Us}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Bayesian\\Networks II};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Bayesian networks}{\yes\ 12 local probabilities\\\yes\ One table per node}
+  \mapbranch{0,2.55}{success}{b2}{2. Conditional independence}{\yes\ Fire can explain heat\\\yes\ A voice suggests a person}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. d-Separation}{\yes\ Heat opens the collider\\\yes\ Fire blocks the fork}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next, Lecture 12: from beliefs to decisions};
+\end{tikzpicture}
+
+\note{%
+The rescue network needs twelve probabilities to describe six binary variables. It also
+explains the alarm result. The alarm alone leaves the probability of a person at twenty
+percent. After heat is detected, the alarm lowers it from about fifty-three percent to
+thirty percent.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 12} --- From beliefs to decisions.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~13.1--13.2; inference notes 13.3\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+
+\note{%
+You can now use a network to decide which observations matter and calculate how they change
+a probability. In Lecture twelve, the robot uses those probabilities to choose an action.%
+}
+\end{frame}
+
+\end{document}

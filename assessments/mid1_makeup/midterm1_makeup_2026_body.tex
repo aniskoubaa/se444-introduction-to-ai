@@ -1,0 +1,384 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[left=20mm,right=18mm,top=17mm,bottom=18mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,array,tabularx,graphicx,enumitem,fancyhdr,lastpage,xcolor,needspace,mdframed}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\definecolor{seblue}{HTML}{183477}
+\definecolor{solutionbg}{HTML}{F3F7FC}
+\hypersetup{colorlinks=true,linkcolor=seblue,urlcolor=seblue}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\headheight}{14pt}
+\renewcommand{\arraystretch}{1.15}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.18em,parsep=0pt,leftmargin=2em}
+% ---- Exam logistics: edit here once the makeup slot is confirmed ----
+\newcommand{\ExamDate}{To be announced}
+\newcommand{\ExamTime}{90 minutes}
+\newcommand{\ExamRoom}{To be announced}
+% ---------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small AI444 Midterm 1 Makeup Exam Fall 2026\ifsolutions\ --- Solutions\fi}
+\fancyhead[R]{\small Page \thepage\ of \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\Question}[4]{\Needspace{7\baselineskip}\subsection*{Question #1 --- #2 \hfill #3 \ifnum#3=1 point\else points\fi, #4 min, CLO \ifnum#1=1 1\else\ifnum#1=2 1\else\ifnum#1=5 1\else 2\fi\fi\fi}}
+\newmdenv[linecolor=seblue!35,backgroundcolor=solutionbg,linewidth=0.7pt,roundcorner=3pt,innertopmargin=7pt,innerbottommargin=7pt,innerrightmargin=9pt,innerleftmargin=9pt,skipabove=7pt,skipbelow=9pt,nobreak=true]{solutionframe}
+\newcommand{\Concept}[2]{\par\smallskip\textit{Study guide: }\hyperref[#1]{#2}.}
+\newcommand{\Answer}[2]{\ifsolutions\begin{solutionframe}\textbf{Solution and explanation.}\par #2\end{solutionframe}\fi}
+\newcommand{\Opts}[5]{\begin{enumerate}[label=\textbf{\Alph*.}]\item #1\item #2\item #3\item #4\item #5\end{enumerate}}
+\begin{document}
+\thispagestyle{empty}
+
+\begin{minipage}[t]{0.79\textwidth}
+\vspace{0pt}\bfseries
+Alfaisal University College of Engineering \& Advanced Computing\\
+Department of Software Engineering\\
+AI444 Introduction to Artificial Intelligence
+\end{minipage}\hfill
+\begin{minipage}[t]{0.15\textwidth}
+\vspace{0pt}\raggedleft\includegraphics[height=29mm,keepaspectratio]{../mid1_support/assets/alfaisal_logo.png}
+\end{minipage}
+
+\vspace{4mm}
+\begin{center}{\LARGE\bfseries AI444 Midterm 1 Makeup Exam}\ifsolutions\\[2mm]{\color{seblue}\large\bfseries INSTRUCTOR SOLUTIONS}\fi\end{center}
+\vspace{3mm}
+
+\begin{tabular}{@{}p{42mm}p{118mm}@{}}
+\textbf{Student Name:} & \hrulefill\\[4mm]
+\textbf{ID Number:} & \hrulefill\\[4mm]
+\textbf{Student Signature:} & \hrulefill\\[4mm]
+\textbf{Professor Name:} & Prof. Anis Koubaa
+\end{tabular}
+
+\vspace{8mm}
+\begin{tabular}{|>{\bfseries}p{39mm}|p{65mm}|}\hline
+Date & \centering\arraybackslash \ExamDate\\\hline
+Time & \centering\arraybackslash \ExamTime\\\hline
+Location & \centering\arraybackslash \ExamRoom\\\hline
+Grade Percentage & \centering\arraybackslash 20\%\\\hline
+\end{tabular}
+
+\vspace{8mm}
+\underline{Information and Instructions}
+\begin{itemize}[label=$\rhd$,leftmargin=12mm,itemsep=0pt,topsep=2pt]
+\item \emph{This is a closed-book, closed-notes exam. Electronic devices are not permitted. The University's code of ethics applies.}
+\item \emph{\ifsolutions Answer all questions.\else Answer all questions in the separate answer booklet.\fi\ Allocate your time wisely; follow the suggested time for each question.}
+\item \emph{For MCQ write one answer letter; for MSQ write all correct answer letters in the answer booklet.}
+\item \emph{For MSQ, the exact set earns 1 point, one selection error earns 0.5, and two or more errors earn 0.}
+\item \emph{Show your work for written questions and state any assumptions needed to understand your solution.}
+\item \emph{A correct method can earn credit after a small calculation mistake. Unsupported answers may earn incomplete credit.}
+\end{itemize}
+
+\vspace{3mm}
+\begin{center}
+\begin{tabular}{|>{\bfseries}c|p{20mm}|>{\centering\arraybackslash}p{20mm}|}\hline
+Section & \centering\arraybackslash\textbf{Mark} & \textbf{Full}\\\hline
+Part I: Objective & & 4\\\hline
+Part II: Formulation & & 4\\\hline
+Part III: Search & & 9\\\hline
+Part IV: Local search & & 3\\\hline
+Total & & 20\\\hline
+\end{tabular}
+\end{center}
+
+\vspace{3mm}
+\begin{center}\small
+\begin{tabularx}{0.96\textwidth}{|p{25mm}|X|p{24mm}|}\hline
+\multicolumn{2}{|c|}{\bfseries Course Learning Outcomes (CLO)} & \textbf{Questions}\\\hline
+Outcome 1 & Understand fundamental AI concepts and agent architectures. & 1, 2, 5\\\hline
+Outcome 2 & Implement search algorithms for problem solving; this written exam assesses formulation, hand tracing, analysis, and method selection. & 3, 4, 6--10\\\hline
+\end{tabularx}
+\end{center}
+
+\newpage
+\textbf{Coverage:} Introduction to AI; Foundations of AI Agents; Uninformed Search; Informed Search and A*; Local Search. Genetic algorithms and game theory are excluded.
+
+\textbf{Answer style.} You may use short phrases, tables, diagrams, and calculations to show your reasoning. Marks are for the AI reasoning, not English grammar. BFS means breadth-first search; DFS means depth-first search; UCS means uniform-cost search; DLS means depth-limited search; IDS means iterative deepening search.
+
+\textbf{Search conventions.} Use graph search. Test a goal when it is \emph{removed} from the frontier. Generate successors in alphabetical order; if two states have equal priority, choose the one whose name comes first alphabetically. Keep the cheapest frontier path to a state and replace a more expensive one if discovered. Never re-expand a state that was already removed (expanded); a question states it explicitly if reopening is allowed. All edge costs are positive. The graph in each question is directed and contains only the listed edges.
+
+\section*{Part I --- Objective questions (4 points, 16 minutes)}
+
+\Question{1}{AI views and evaluation (MCQ)}{1}{4}
+A hospital tests an assistant that answers patient questions by text and decides which patients need care first. In a trial, 20 nurses chatted with it and could not distinguish its replies from a human nurse's replies. Which conclusion is best supported?
+\Opts{It has shown general intelligence (AGI), because a conversation with patients combines medical knowledge, reasoning, and language in one task.}
+{It acts rationally, because behaviour that people cannot distinguish from a nurse's behaviour also maximizes the hospital's performance measure.}
+{It thinks humanly, because only a reasoning process that matches human thinking could produce replies that nurses judged to be human.}
+{It shows human-like conversational behaviour; whether its advice is correct and safe still needs measurable tests on representative patient cases.}
+{It is reliable enough to deploy, because twenty experienced nurses agreed, and agreement among experienced staff is a valid measure of correctness.}
+\Answer{0.2in}{\textbf{Correct answer: D.} The trial is a Turing-test-style check: it measures \emph{acting humanly} in conversation. Success in that test does not establish correctness, safety, or ability in every task. The systematic method requires a measurable performance definition and evaluation on cases that reflect the real task, its errors, and new inputs. A confuses success in one narrow application with AGI. B confuses acting humanly with acting rationally: human-like replies can still be wrong. C confuses observed behaviour with the internal thinking process. E treats the nurses' impression of human-likeness as evidence that the advice is correct.\par\smallskip\textbf{Marking:} 1 point for D.\Concept{sg-1}{\S1.1 Four views and important distinctions; \S1.2 A systematic engineering method}}
+
+\ifsolutions\Needspace{19\baselineskip}\fi
+\Question{2}{Environment classification (MCQ)}{1}{4}
+A robot works in a new warehouse. An overhead camera shows the robot the whole floor at every moment. The robot does not yet know how far each motor command moves it on the new floor surface; it learns this from trials. Nothing on the floor moves while the robot plans, but its score decreases for every second it spends planning. Which classification is correct?
+\Opts{Fully observable but unknown, and semidynamic: the robot can see the whole state, it lacks the action rules, and the world stays fixed while the score changes with planning time.}
+{Partially observable, because the robot cannot predict the effect of its motor commands, so part of the relevant state is hidden from its sensors.}
+{Fully observable and known, because the camera shows every relevant state variable at all times, so the robot has all the information it needs.}
+{Fully observable and dynamic, because the score decreases while the robot plans, so the environment itself changes while the robot is planning.}
+{Fully observable and static, because nothing moves while the robot plans; a score that changes with time does not affect the classification.}
+\Answer{0.2in}{\textbf{Correct answer: A.} Treat the two distinctions separately. \emph{Observability} asks whether observations reveal the relevant current state: the camera shows the whole floor, so the task is fully observable. \emph{Knownness} asks whether the agent knows the transition rules: it does not know the effect of its motor commands, so the task is unknown. The world does not change during deliberation, but the score does, which is the definition of \emph{semidynamic}. B confuses unknown rules with hidden state. C ignores the unknown action effects. D treats a time-dependent score as a changing world. E ignores the effect of time on the score.\par\smallskip\textbf{Marking:} 1 point for A.\Concept{sg-2}{\S2.3 Environment classification (knownness versus observability; semidynamic)}}
+
+\ifsolutions\clearpage\else\Needspace{18\baselineskip}\fi
+\Question{3}{Uninformed-search properties (MSQ)}{1}{4}
+Select every correct statement. $b$ is the branching factor, $d$ the depth of the shallowest goal, and $\ell$ a depth limit. Assume finite branching and positive step costs.
+\Opts{DLS with a limit $\ell<d$ reports \emph{failure}, which means that the problem has no solution at any depth.}
+{IDS with equal positive step costs returns a shallowest goal and needs only $O(bd)$ memory in the tree-search model.}
+{Bidirectional BFS reaches $O(b^{d/2})$ time on every problem, including problems where the predecessors of a state cannot be computed.}
+{If UCS tests the goal when a node is \emph{generated} instead of when it is removed, it can return a path that is not the cheapest.}
+{Graph-search DFS on a finite state space is complete: the reached set prevents repeats, so it reaches a goal if one is reachable.}
+\Answer{0.2in}{\textbf{Correct answers: B, D, E.} A is false: when the limit stops the search, DLS reports a \emph{cutoff}; failure means no solution exists among the searched possibilities. A goal deeper than $\ell$ can still exist. B is true: IDS repeats DLS with limits $0,1,2,\ldots$, so it finds the shallowest goal, and each iteration stores one path with siblings, $O(bd)$. C is false: bidirectional search needs a reverse search (predecessors) and an intersection check. D is true: a goal generated through an expensive edge can be accepted before a cheaper path is completed; testing on removal prevents this. E is true: with a finite state space and repeat detection, DFS cannot loop forever and eventually expands every reachable state.\par\smallskip\textbf{Marking:} 1 point for the exact set; 0.5 for exactly one selection error; 0 otherwise.\Concept{sg-3}{\S3.1 Tracking states and paths; \S3.2 Algorithm comparison; \S3.3 Time and space}}
+
+\ifsolutions\clearpage\fi
+\Question{4}{Heuristic properties (MSQ)}{1}{4}
+The directed edges are $P\!\to\!Q$ (cost 1), $P\!\to\!R$ (4), $Q\!\to\!R$ (2), $Q\!\to\!G$ (6), and $R\!\to\!G$ (3). The start is $P$ and the goal is $G$. Three heuristics are given:
+\[
+\begin{array}{c|cccc} & P & Q & R & G\\\hline h_1 & 4 & 3 & 2 & 0\\ h_2 & 6 & 5 & 3 & 0\\ h_3 & 6 & 2 & 3 & 0\end{array}
+\]
+Select every correct statement.
+\Opts{$h_1$ and $h_2$ are both admissible, and $h_2$ dominates $h_1$.}
+{On this graph, every admissible heuristic is also consistent, so checking the edges of $h_1$ is unnecessary.}
+{$h_3$ is admissible but not consistent; the consistency condition fails on the edge $P\to Q$.}
+{Greedy best-first search with $h_2$ returns the cheapest path, because $h_2$ equals the true remaining cost at every state.}
+{A* with $h_2$ removes only states that lie on the cheapest path $P\to Q\to R\to G$ before it stops.}
+\Answer{0.2in}{\textbf{Correct answers: A, C, E.} True remaining costs: $h^*(G)=0$, $h^*(R)=3$, $h^*(Q)=\min(6,\,2+3)=5$, $h^*(P)=\min(1+5,\,4+3)=6$. A: $h_1\le h^*$ and $h_2=h^*$ everywhere, and $h_2\ge h_1$ at every state. B is false: $h_3$ is admissible ($6\le6$, $2\le5$, $3\le3$) but $h_3(P)=6>c(P,Q)+h_3(Q)=1+2=3$, which also shows C. D is false: Greedy compares $h_2(Q)=5$ with $h_2(R)=3$, chooses $R$, then $G$, and returns $P\to R\to G$ with cost 7, while the cheapest cost is 6. Greedy ignores the cost already paid. E: A* removes $P(0,6,6)$, $Q(1,5,6)$, $R(3,3,6)$ after $R$ improves from $f=7$ to 6, and $G(6,0,6)$; all lie on the cheapest path.\par\smallskip\textbf{Marking:} 1 point for the exact set; 0.5 for exactly one selection error; 0 otherwise.\Concept{sg-4}{\S4.1 Cost, estimate, and priority; \S4.2 Other lecture concepts (dominance); \S4.4 Practice 6}}
+
+\ifsolutions\clearpage\fi
+\section*{Part II --- Formulation and agent design (4 points, 18 minutes)}
+
+\Question{5}{Delivery-drone agent (short response)}{2}{9}
+A drone delivers medicines from a pharmacy to clinics. Each delivery has a deadline. Battery energy is limited and costly. A civil-aviation regulation forbids the drone from entering any no-fly zone, without exception. The drone uses sensors and actuators to fly between buildings.
+
+Use these measurements for one day of operation:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{20mm}X@{}}\toprule
+\textbf{Symbol} & \textbf{Meaning}\\\midrule
+$N>0$ & Total number of deliveries requested.\\
+$N_{\mathrm{on}}$ & Number of deliveries that arrive by their deadlines.\\
+$E$ & Battery energy used, in kilowatt-hours.\\
+$V$ & Number of times the drone enters a no-fly zone.\\\bottomrule
+\end{tabularx}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Write one utility function $U(N_{\mathrm{on}},E,V)$ for the PEAS \emph{performance measure} $P$. Justify each term and constant. Explain how your answer handles the regulation on no-fly zones. \hfill\mbox{(1 point)}
+\item For PEAS, name one item in the \emph{environment} and one \emph{actuator}. Explain why the drone needs that actuator. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2.1in}{\textbf{Question (a): Utility function.} Maximize
+\[
+U=\alpha\frac{N_{\mathrm{on}}}{N}-\beta\frac{E}{E_0}\qquad\text{subject to } V=0,\qquad \alpha,\beta>0,\ E_0>0.
+\]
+The first term increases the score for deliveries by their deadlines. The second term decreases it for energy use; $E_0$ is a reference energy (for example, a full battery) that puts the energy on a comparable scale, and the weights express the priority between punctuality and energy. The regulation is a hard requirement, so it is written as a \emph{constraint}: a plan with $V>0$ is not acceptable at any utility. A finite penalty $-\gamma V$ only \emph{discourages} entries; a large enough gain in $N_{\mathrm{on}}$ could still outweigh it. Other valid formulations, such as $U=N_{\mathrm{on}}-\lambda E$ subject to $V=0$, earn full credit.\par\smallskip
+\textbf{Question (b): Environment and actuator.} The \emph{environment} may include clinics, buildings, no-fly zones, wind, and the medicines. A propeller motor is an \emph{actuator}: it changes the drone's position so that it can fly to a clinic. A release mechanism that drops or hands over the package is also an actuator.\par\smallskip
+\textbf{Marking:} (a) 0.5 for a measurable timely-delivery term with the correct sign; 0.25 for an energy penalty with an explained weight or scaling; 0.25 for treating $V$ as a constraint (or for a penalty with the explicit statement that a finite penalty does not forbid entries, which then fails the regulation: base 0, best 0.25). (b) 0.5 for a valid environment item; 0.5 for a valid actuator with its reason (an actuator without a reason: 0.25).\Concept{sg-5}{\S2.2 PEAS; \S2.5 How to write a utility function (finite penalty versus constraint)}}
+
+\ifsolutions\clearpage\fi
+\Needspace{24\baselineskip}
+\Question{6}{Local-search formulation (short response)}{2}{9}
+Five laboratory sessions $L_1,\ldots,L_5$ must be placed into three time slots. Each session receives exactly one slot. Each slot has one laboratory room, which can host \emph{at most two} sessions. Some students are enrolled in two sessions; when those two sessions share a slot, the students have a clash. The goal is to reduce the number of clashes. Use the local-search terms \emph{state}, \emph{objective function}, and \emph{neighbor} from the lectures.
+
+Use these symbols:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{20mm}X@{}}\toprule
+\textbf{Symbol} & \textbf{Meaning}\\\midrule
+$L_i$ & Session $i$, where $i\in\{1,\ldots,5\}$.\\
+$c_{ij}$ & Known number of students enrolled in both $L_i$ and $L_j$ ($c_{ij}=c_{ji}\ge0$).\\\bottomrule
+\end{tabularx}
+\end{center}
+An assignment is \emph{valid} if every session has exactly one slot and no slot holds more than two sessions. You do not need to calculate a numerical answer.
+\begin{enumerate}[label=(\alph*)]
+\item Define a \emph{state representation} $x$ for a complete assignment. Give one example of a valid state, and explain why it is valid. \hfill\mbox{(0.5 point)}
+\item Write an \emph{objective function} using $c_{ij}$. State whether it should be minimized or maximized. Define any additional symbols you use. \hfill\mbox{(0.75 point)}
+\item The operation ``move one session to any other slot'' can produce an invalid state. Explain why with an example. Then describe one \emph{neighborhood operation} that always keeps the assignment valid, and explain why it does. \hfill\mbox{(0.75 point)}
+\end{enumerate}
+\Answer{1.5in}{\textbf{Question (a): State representation.} Let $x=[x_1,\ldots,x_5]$, where $x_i\in\{1,2,3\}$ is the slot of session $L_i$. For example, $x=[1,1,2,2,3]$: slots 1 and 2 hold two sessions each and slot 3 holds one. Every session has one slot and no slot exceeds two sessions, so the state is valid. Unlike a permutation, two sessions may share a value of $x_i$.\par\smallskip
+\textbf{Question (b): Objective function.} Minimize
+\[
+E(x)=\sum_{1\le i<j\le5} c_{ij}\,\mathbf{1}[x_i=x_j],
+\]
+where $\mathbf{1}[\text{condition}]$ is 1 if the condition is true and 0 otherwise. Each pair of sessions in the same slot adds the number of students who clash. For the example, $E=c_{12}+c_{34}$. The target is $E=0$. Maximizing $-E(x)$ is equivalent.\par\smallskip
+\textbf{Question (c): Neighborhood operation.} With five sessions and a capacity of two, every valid state has slot sizes 2, 2, 1. Moving $L_1$ from slot 1 to slot 2 in $[1,1,2,2,3]$ gives $[2,1,2,2,3]$, where slot 2 holds three sessions: invalid. A valid operation is to \emph{swap the slots of two sessions that are in different slots}, for example $[1,1,2,2,3]\to[1,3,2,2,1]$. The number of sessions in every slot is unchanged, so the capacity rule still holds, and each session still has one slot. (Moving a session only into a slot that holds fewer than two sessions is also valid.)\par\smallskip
+\textbf{Marking:} (a) state 0.25 and valid example with reason 0.25; (b) objective 0.5 and direction with defined indicator 0.25; (c) invalid-move example 0.25 and a validity-preserving operation with explanation 0.5.\Concept{sg-6}{\S5.1 Four formulation questions; \S5.2 Practice 7; \S6 Independent practice B}}
+
+\clearpage
+\section*{Part III --- Search traces and analysis (9 points, 42 minutes)}
+
+\Question{7}{BFS, UCS, and complexity}{3}{14}
+For questions (a) and (b), start at state $S$ and search for goal state $G$. Each arrow below is a one-way edge; its number is the edge cost. No other edges exist.
+\[
+\begin{array}{c|ccccc}
+\text{edge}&S\to A&S\to B&S\to C&A\to D&A\to G\\\hline
+\text{cost}&3&1&5&1&9
+\end{array}
+\]
+\[
+\begin{array}{c|ccccc}
+\text{edge}&B\to A&B\to C&B\to D&C\to G&D\to G\\\hline
+\text{cost}&1&2&4&3&4
+\end{array}
+\]
+\textbf{Search rules for (a) and (b):} Use graph search. Stop when $G$ is removed from the frontier. Generate successors alphabetically; do not expand a state twice. BFS keeps the first discovered path. UCS keeps the cheapest path to each frontier state and, if two states have equal cost, chooses the one that comes first alphabetically.
+\begin{enumerate}[label=(\alph*)]
+\item For BFS, list the states in the order they are removed from the frontier, including $G$. Write the returned path from $S$ to $G$ and calculate its total edge cost. \hfill\mbox{(1 point)}
+\item For UCS, list the states in the order they are removed from the frontier, including $G$. For each frontier entry replaced by a cheaper path, record the state, its old cost, and its new cost. Write the returned path and calculate its total edge cost. \hfill\mbox{(1 point)}
+\item A different search tree has branching factor $b=3$, its shallowest goal at depth $d=5$, and maximum depth $m=12$. Give the space complexity of IDS and of DLS with limit $\ell=3$, in Big-O notation, and substitute the values. What does DLS with $\ell=3$ report on this tree, and what does that report mean? \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{3.6in}{\textbf{Question (a): BFS.} Use a FIFO queue. Remove $S$: queue $[A,B,C]$. Remove $A$: add $D$ and $G$, queue $[B,C,D,G]$. Remove $B$: $A$, $C$, $D$ are already reached, so nothing is added. Remove $C$: $G$ is already reached. Remove $D$: $G$ is already reached. Remove $G$ and stop. \textbf{Order} $S,A,B,C,D,G$; \textbf{path} $S\to A\to G$; \textbf{cost} $3+9=12$. BFS keeps the first path, which has the fewest edges, not the lowest cost.\par\smallskip
+\textbf{Question (b): UCS.} Order the frontier by accumulated cost $g$.
+\begin{center}\small\begin{tabular}{@{}ll@{}}\toprule
+Removed & Frontier afterwards and replacements\\\midrule
+$S(0)$ & $B(1)$, $A(3)$, $C(5)$\\
+$B(1)$ & replace $A$: $3\to2$; replace $C$: $5\to3$; add $D(5)$\\
+$A(2)$ & replace $D$: $5\to3$; add $G(11)$\\
+$C(3)$ & ties with $D(3)$, removed first alphabetically; replace $G$: $11\to6$\\
+$D(3)$ & route to $G$ costs 7, worse than 6: keep $G(6)$\\
+$G(6)$ & stop\\\bottomrule
+\end{tabular}\end{center}
+\textbf{Order} $S,B,A,C,D,G$; \textbf{replacements} $A\,3\to2$, $C\,5\to3$, $D\,5\to3$, $G\,11\to6$; \textbf{path} $S\to B\to C\to G$; \textbf{cost} $1+2+3=6$.\par\smallskip
+\textbf{Question (c): IDS and DLS.} IDS needs $O(bd)=O(3\cdot5)=O(15)$ space; DLS needs $O(b\ell)=O(3\cdot3)=O(9)$. Because the shallowest goal is at depth $5>\ell=3$, DLS reports a \emph{cutoff}: the depth limit stopped the search before a goal was found. It does not mean that no solution exists; a deeper search (such as the next IDS iterations) can find it.\par\smallskip
+\textbf{Marking:} (a) order 0.5, path and cost 0.5. (b) order 0.25 (tie $C$ before $D$ included); the four replacements 0.5 (two or three of them: 0.25); path and cost 0.25. (c) IDS bound 0.25, DLS bound 0.25, cutoff with its meaning 0.5 (``failure'' or ``no solution'': 0).\Concept{sg-7}{\S3.2 Algorithm comparison (DLS cutoff, IDS); \S3.3 Time and space; \S3.4 Practices 3 and 4}}
+
+\ifsolutions\clearpage\fi
+\Question{8}{A* trace and Greedy comparison}{3}{14}
+Start at $S$ and stop at goal $G$. Directed edges and costs are
+\[
+S\to A:1,\quad S\to B:3,\quad A\to C:3,\quad A\to D:6,\quad B\to D:2,
+\]
+\[
+B\to E:5,\quad C\to E:1,\quad C\to G:8,\quad D\to G:4,\quad E\to G:3.
+\]
+Heuristic values are $h(S)=5$, $h(A)=5$, $h(B)=4$, $h(C)=4$, $h(D)=3$, $h(E)=3$, $h(G)=0$.
+Test the goal when it is removed. If two states have equal $f$, choose the one that comes first alphabetically. Replace a frontier entry if a cheaper path to that state is found.
+\begin{enumerate}[label=(\alph*)]
+\item Trace A* using $f=g+h$. For each removed state, record $(g,h,f)$ and record every improved frontier entry with its old and new $f$. \hfill\mbox{(2 points)}
+\item Give the returned A* path and cost. Then give the path and cost that Greedy best-first search ($f=h$) returns on this graph. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{3.8in}{\textbf{Search graph.} Each node shows its heuristic $h$; each edge shows its cost.
+\begin{center}
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},
+  st/.style={circle,draw=seblue,fill=white,thick,minimum size=7mm,inner sep=0pt,font=\bfseries},
+  hl/.style={font=\footnotesize,text=black!70},
+  ed/.style={->,draw=black!55,semithick},
+  cost/.style={font=\footnotesize,fill=solutionbg,inner sep=1.5pt},
+  astar/.style={->,draw=seblue,line width=1.6pt},
+  greedy/.style={->,draw=orange!85!black,line width=1.3pt,dashed}]
+\node[st] (S) at (0,0) {$S$};
+\node[st] (A) at (2.4,1.3) {$A$};
+\node[st] (B) at (2.4,-1.3) {$B$};
+\node[st] (C) at (4.8,1.3) {$C$};
+\node[st] (D) at (4.8,-1.3) {$D$};
+\node[st] (E) at (6.6,0) {$E$};
+\node[st,double] (G) at (9,0) {$G$};
+\node[hl,left=1pt of S] {$h=5$};
+\node[hl,above=1pt of A] {$h=5$};
+\node[hl,below=1pt of B] {$h=4$};
+\node[hl,above=1pt of C] {$h=4$};
+\node[hl,below=1pt of D] {$h=3$};
+\node[hl,below=2pt of E] {$h=3$};
+\node[hl,right=1pt of G] {$h=0$};
+\draw[ed] (A) -- node[cost,pos=0.3] {6} (D);
+\draw[ed] (B) -- node[cost,pos=0.35] {5} (E);
+\draw[ed] (C) to[bend left=25] node[cost] {8} (G);
+\draw[astar] (S) -- node[cost] {1} (A);
+\draw[astar] (A) -- node[cost] {3} (C);
+\draw[astar] (C) -- node[cost] {1} (E);
+\draw[astar] (E) -- node[cost] {3} (G);
+\draw[greedy] (S) -- node[cost] {3} (B);
+\draw[greedy] (B) -- node[cost] {2} (D);
+\draw[greedy] (D) to[bend right=20] node[cost] {4} (G);
+\end{tikzpicture}\par\smallskip
+{\footnotesize\textcolor{seblue}{\rule[0.5ex]{6mm}{1.6pt}}~A* path $S\to A\to C\to E\to G$ (cost 8)\qquad
+\textcolor{orange!85!black}{\rule[0.5ex]{1.6mm}{1.3pt}\,\rule[0.5ex]{1.6mm}{1.3pt}\,\rule[0.5ex]{1.6mm}{1.3pt}}~Greedy path $S\to B\to D\to G$ (cost 9)}
+\end{center}
+\textbf{Question (a): A* trace.}
+\begin{center}\small\begin{tabular}{@{}lrrrl@{}}\toprule
+Removed & $g$ & $h$ & $f$ & Frontier changes\\\midrule
+$S$ & 0 & 5 & 5 & add $A(1,5,6)$, $B(3,4,7)$\\
+$A$ & 1 & 5 & 6 & add $C(4,4,8)$, $D(7,3,10)$\\
+$B$ & 3 & 4 & 7 & improve $D$: $f$ $10\to8$ $(5,3,8)$; add $E(8,3,11)$\\
+$C$ & 4 & 4 & 8 & tie $C,D$ at 8: $C$ first; improve $E$: $f$ $11\to8$ $(5,3,8)$; add $G(12,0,12)$\\
+$D$ & 5 & 3 & 8 & tie $D,E$ at 8: $D$ first; improve $G$: $f$ $12\to9$\\
+$E$ & 5 & 3 & 8 & improve $G$: $f$ $9\to8$\\
+$G$ & 8 & 0 & 8 & stop\\\bottomrule
+\end{tabular}\end{center}
+\textbf{Question (b): Returned paths.} A* follows the parents $G\leftarrow E\leftarrow C\leftarrow A\leftarrow S$: path $S\to A\to C\to E\to G$, cost $1+3+1+3=8$. Greedy looks only at $h$: from $S$ it chooses $B$ ($4<5$); from $B$ the successors $D$ and $E$ tie at $h=3$, so it chooses $D$ alphabetically; then $G$ ($h=0$). Greedy returns $S\to B\to D\to G$, cost $3+2+4=9$. The high estimate at $A$ hides the cheaper route.\par\smallskip\textbf{Marking:} (a) correct $(g,h,f)$ for the seven removed states 1 (deduct 0.25 per wrong triple, min 0); removal order 0.5 (ties broken alphabetically); the four improvements $D$, $E$, $G$, $G$ 0.5 (two or three of them: 0.25). (b) A* path and cost 0.5; Greedy path and cost 0.5.\Concept{sg-8}{\S4.1 Cost, estimate, and priority; \S4.3 Practice 5 (A* and Greedy)}}
+
+\ifsolutions\clearpage\fi
+\Needspace{22\baselineskip}
+\Question{9}{Checking a heuristic and A* optimality}{3}{14}
+Start at $S$; the goal is $G$. The directed edges and costs are:
+\[
+S\to A:1,\qquad S\to B:1,\qquad A\to C:1,\qquad B\to C:3,\qquad C\to G:3.
+\]
+\[
+\begin{array}{c|rrrrr}n&S&A&B&C&G\\\hline h(n)&1&4&0&0&0\end{array}
+\]
+A* uses $f=g+h$, where $g$ is the cost from $S$. Use graph search \emph{without reopening}: a state that has been removed is never expanded again, even if a cheaper path to it is found later. Stop when $G$ is removed from the frontier.
+\begin{enumerate}[label=(\alph*)]
+\item Calculate $h^*(n)$, the actual minimum cost from state $n$ to $G$, for all five states. Is $h$ admissible? Justify. \hfill\mbox{(1 point)}
+\item Is $h$ consistent? Check all five edges and name each edge where it fails, if any. \hfill\mbox{(1 point)}
+\item Trace A*: list the removed states in order with their $f$ values, and give the returned path and its cost. Is it the cheapest path? Explain why A* behaves this way, using your answers to (a) and (b). \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2.6in}{\textbf{Question (a):} Work backward from the goal: $h^*(G)=0$, $h^*(C)=3$, $h^*(A)=1+3=4$, $h^*(B)=3+3=6$, and $h^*(S)=\min(1+4,\,1+6)=5$. Every estimate is at most the true cost: $1\le5$, $4\le4$, $0\le6$, $0\le3$, $0\le0$. The heuristic is \emph{admissible}.\par\smallskip
+\textbf{Question (b):} Check $h(u)\le c(u,v)+h(v)$. $S\to A$: $1\le1+4$ holds. $S\to B$: $1\le1+0$ holds. $A\to C$: $4\le1+0$ is \emph{false}. $B\to C$: $0\le3+0$ holds. $C\to G$: $0\le3+0$ holds. The heuristic is \emph{not consistent}; it fails only on $A\to C$.\par\smallskip
+\textbf{Question (c):} Remove $S$ ($f=0+1=1$); add $A(f=1+4=5)$ and $B(f=1+0=1)$. Remove $B$ ($f=1$); add $C$ with $g=4$, $f=4$. Remove $C$ ($f=4$); add $G$ with $g=7$, $f=7$. Remove $A$ ($f=5$); it finds $C$ with $g=2$, but $C$ was already removed and is not reopened. Remove $G$ ($f=7$) and stop. \textbf{Order} $S(1),B(1),C(4),A(5),G(7)$; \textbf{returned path} $S\to B\to C\to G$, \textbf{cost} 7. The path $S\to A\to C\to G$ costs $1+1+3=5$, so the returned path is \emph{not} cheapest. Admissibility alone guarantees optimality for tree search; graph search without reopening needs consistency. Because $h$ drops by 4 on the edge $A\to C$ that costs only 1, $C$ is expanded through the expensive route before its cheap route is found, and the cheaper path is then discarded.\par\smallskip
+\textbf{Marking:} (a) five $h^*$ values 0.5 (three or four correct: 0.25), admissible with comparisons 0.5; (b) edge checks 0.5, failing edge $A\to C$ named 0.5; (c) removal order with $f$ values 0.25, returned path and cost 0.25, not cheapest with cost 5 0.25, explanation (consistency needed without reopening; $C$ closed too early) 0.25.\Concept{sg-9}{\S4.1 (admissibility, consistency, reopening); \S4.4 Practice 6; \S6 Independent practice C(d)}}
+
+\ifsolutions\clearpage\fi
+\section*{Part IV --- Local search (3 points, 14 minutes)}
+\Question{10}{Exploration and exploitation in simulated annealing}{3}{14}
+A program builds an exam timetable by minimizing a penalty $E$ (the number of clashes and rule violations). It combines hill-climbing steps, random restarts, and simulated annealing. For a worse neighbor, it accepts the move with probability $p=e^{-\Delta E/T}$, where $\Delta E=E_{\mathrm{new}}-E_{\mathrm{current}}$, and accepts when a random number $u$ (between 0 and 1) satisfies $u<p$.
+\begin{enumerate}[label=(\alph*)]
+\item Its log shows four actions. Label each action as \emph{exploration} or \emph{exploitation}, with a short reason. \hfill\mbox{(1 point)}\\[2pt]
+{\small\begin{tabularx}{\linewidth}{@{}cX@{}}
+1 & Evaluates all neighbors of the current timetable and moves to the one with the lowest penalty.\\
+2 & Throws away the current timetable and starts again from a new random valid timetable.\\
+3 & At a high temperature, accepts a neighbor whose penalty is higher than the current one.\\
+4 & At a very low temperature, rejects every worse neighbor and keeps only improvements.
+\end{tabularx}}
+\item The current penalty is 30 and a proposed neighbor has penalty 36. The random number is $u=0.35$. Decide whether the move is accepted at $T=12$ and at $T=3$. Use $e^{-0.5}\approx0.61$ and $e^{-2}\approx0.14$. \hfill\mbox{(1 point)}
+\item An engineer runs the program twice. Run 1 keeps the temperature very high for all 500 iterations. Run 2 drops the temperature to almost zero after 5 iterations. Explain, using exploration and exploitation, why each run can end with a poor timetable, and describe a temperature schedule that avoids both problems. \hfill\mbox{(1 point)}
+\end{enumerate}
+\Answer{2in}{\textbf{Question (a):} Action 1 is \emph{exploitation}: it improves the current timetable using nearby candidates. Action 2 is \emph{exploration}: it moves the search to a different part of the state space. Action 3 is \emph{exploration}: accepting a temporarily worse candidate can carry the search out of a locally good region. Action 4 is \emph{exploitation}: at low temperature annealing behaves like hill climbing and keeps only improvements.\par\smallskip
+\textbf{Question (b):} The penalty is minimized, so $\Delta E=36-30=6>0$ (a worse move). At $T=12$: $p=e^{-6/12}=e^{-0.5}\approx0.61$; since $0.35<0.61$, \emph{accept}. At $T=3$: $p=e^{-6/3}=e^{-2}\approx0.14$; since $0.35>0.14$, \emph{reject}. The same worse move is likely at high temperature and unlikely at low temperature.\par\smallskip
+\textbf{Question (c):} Run 1 explores almost all the time: it keeps accepting worse timetables, so it wanders and wastes its evaluations, and it never settles to improve a good timetable. Run 2 stops exploring too early: after five iterations it behaves like hill climbing and can stop at the first local optimum (or plateau) near its start, although a better timetable exists elsewhere. A suitable schedule starts with a high temperature for exploration and cools \emph{gradually}, so that the search increasingly favors exploitation and ends with improving moves.\par\smallskip
+\textbf{Marking:} (a) 0.25 per correct label with a reason (label without a reason: base 0.125, best 0.25). (b) $\Delta E$ with the correct sign 0.25; both probabilities 0.25; both decisions with the comparison $u$ versus $p$ 0.5 (0.25 each). (c) Run 1 explained as too much exploration 0.25; Run 2 explained as too little exploration, stuck at a local optimum 0.5; gradual cooling 0.25.\Concept{sg-10}{\S5.3 Hill climbing and landscape vocabulary; \S5.4 Exploration and exploitation (Practice 8); \S5.5 Simulated annealing (Practice 9)}}
+
+\ifsolutions
+\clearpage
+\section*{Study guide map}
+Every question is answered with material from the Midterm 1 review notes. Each entry below names the section of those notes that prepares the question.
+
+\phantomsection\subsection*{Question 1}\label{sg-1}
+\S1.1: the Turing test examines human-like conversational behaviour, and success does not establish correctness, safety, or ability in every task; narrow AI versus AGI; the four views. \S1.2 step 5: evaluate cases that reflect the real task.
+
+\phantomsection\subsection*{Question 2}\label{sg-2}
+\S2.3: ``Knownness means knowing the rules; observability means being able to observe the state.'' ``In a semidynamic environment, the world stays unchanged while the agent decides but the score changes with time.''
+
+\phantomsection\subsection*{Question 3}\label{sg-3}
+\S3.1: goal detection on generation can return a costly solution in UCS. \S3.2: DLS cutoff versus failure; IDS guarantees; bidirectional search needs reverse search; graph DFS on a finite graph with repeat detection is complete. \S3.3: IDS space $O(bd)$.
+
+\phantomsection\subsection*{Question 4}\label{sg-4}
+\S4.1: admissibility by states, consistency by edges, consistency implies admissibility but not the reverse; Greedy selects by $h$ alone. \S4.2 (other lecture concepts): dominance. \S4.4 Practice 6: an admissible heuristic that is not consistent. \S6 E(b): Greedy with an admissible heuristic need not be cheapest.
+
+\phantomsection\subsection*{Question 5}\label{sg-5}
+\S2.2: PEAS components. \S2.5: utility steps; ``A finite penalty discourages an outcome; it does not automatically forbid it. Hard requirements may need constraints.'' Practice 2 uses a constraint $F=0$ for a forbidden outcome.
+
+\phantomsection\subsection*{Question 6}\label{sg-6}
+\S5.1: state, objective, direction, neighborhood; representation decides which constraints are automatic. Practice 7: indicator objective $\mathbf{1}[\cdot]$ and a validity-preserving swap; overwriting without a swap can create invalid states.
+
+\phantomsection\subsection*{Question 7}\label{sg-7}
+\S3.4 Practice 3: BFS and UCS traces with replacements. \S3.2: DLS cutoff. \S3.3 and Practice 4 (\S3.4): substituting $b$, $d$, $\ell$ into space bounds.
+
+\phantomsection\subsection*{Question 8}\label{sg-8}
+\S4.3 Practice 5: A* trace with $(g,h,f)$, improved frontier entries, and a separate Greedy path.
+
+\phantomsection\subsection*{Question 9}\label{sg-9}
+\S4.1: ``For graph search without reopening, consistency provides the standard guarantee. An inconsistent admissible heuristic may require reopening expanded states.'' \S4.4 Practice 6 and \S6 C(d): computing $h^*$ and checking every edge.
+
+\phantomsection\subsection*{Question 10}\label{sg-10}
+\S5.4 and Practice 8: labelling actions as exploration or exploitation. \S5.5 and Practice 9: $\Delta E$, $p=e^{-\Delta E/T}$, $u<p$; ``Cooling too quickly may stop exploration early; high temperature used for too long may waste evaluations.''
+\fi
+
+\end{document}

@@ -1,0 +1,184 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=2.2cm,bottom=2cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{needspace}
+\usepackage{verbatim}
+\usepackage{tikz}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 — Introduction to Artificial Intelligence}
+\rhead{\small\color{accent}L01--L02 Review Session}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---- answer box with faint writing rules -------------------------------
+\newcounter{ruleno}
+\newcommand{\answerbox}[1]{%
+  \par\vspace{4pt}%
+  \noindent\begin{tikzpicture}
+    \pgfmathsetmacro{\bh}{#1}
+    \pgfmathtruncatemacro{\nlines}{(#1/0.9)-1}
+    \draw[rule,rounded corners=2pt,fill=white] (0,0) rectangle (\linewidth,\bh);
+    \foreach \y in {1,...,\nlines}{%
+      \draw[rule!60,line width=0.3pt] (0.4,{\bh-\y*0.9}) -- (\linewidth-0.4,{\bh-\y*0.9});}
+  \end{tikzpicture}%
+  \par\vspace{6pt}}
+
+\newcommand{\qhead}[4]{%
+  \Needspace{5\baselineskip}%
+  \vspace{6pt}%
+  {\color{accent}\large\bfseries Question #1.\ #2}\\[2pt]
+  {\small\color{black!60}\textbf{Type:} #3 \quad\textbullet\quad \textbf{Suggested time:} #4}
+  \par\vspace{2pt}\hrule height 0.6pt\vspace{6pt}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} L01--L02 Review Worksheet}\\[4pt]
+  {\large Concepts, Critical Thinking, and Pseudocode}\\[6pt]
+  {\small SE 444 — Introduction to Artificial Intelligence \quad\textbullet\quad Alfaisal University}
+\end{center}
+
+\vspace{4pt}
+\noindent\begin{tikzpicture}
+  \draw[rule,fill=soft,rounded corners=3pt] (0,0) rectangle (\linewidth,1.5);
+  \node[anchor=west,font=\small] at (0.4,1.05) {Name:\ \makebox[6.5cm]{\hrulefill}\hspace{0.6cm} Student ID:\ \makebox[4cm]{\hrulefill}};
+  \node[anchor=west,font=\small] at (0.4,0.45) {Section:\ \makebox[3cm]{\hrulefill}\hspace{0.6cm} Date:\ \makebox[3.5cm]{\hrulefill}\hspace{0.6cm} Total: 5 questions \quad 30 minutes};
+\end{tikzpicture}
+
+\vspace{8pt}
+{\small\textbf{How to answer.} Write inside the box provided under each question. Unless a
+question asks only for a short label, structure every answer as:}
+
+\vspace{-2pt}
+{\small\itshape\color{accent}\hspace*{1.5em} Claim $\rightarrow$ course concept $\rightarrow$ evidence from the scenario $\rightarrow$ assumption or limitation.}
+
+\vspace{-2pt}
+{\small A label without reasoning is an incomplete answer.}
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------ Q1
+\qhead{1}{Percept or Internal State?}{Concept}{4 minutes}
+
+A delivery robot's camera currently reports:
+
+\hspace*{1.5em}\texttt{person\_detected = True, distance = 2.5 metres}
+
+Its memory contains:
+
+\hspace*{1.5em}\texttt{corridor\_B\_was\_blocked\_30\_seconds\_ago = True}
+
+Which item is a \textbf{percept}, and which item is part of the agent's \textbf{internal
+state}? Explain the distinction, and state what the agent would lose if the second item
+were deleted.
+
+\answerbox{10.2}
+
+\newpage
+
+% ------------------------------------------------------------------ Q2
+\qhead{2}{Select the Simplest Sufficient Agent}{Concept / Application}{6 minutes}
+
+Consider three versions of the delivery task:
+
+\begin{enumerate}[label=\Alph*.,leftmargin=2em,itemsep=1pt]
+  \item The robot moves in one empty corridor. Whenever its front sensor reports an
+        obstacle, waiting is always the correct action.
+  \item The robot must remember which of two corridors was previously blocked.
+  \item The robot must choose a sequence of corridors that reaches a destination on a
+        campus map.
+\end{enumerate}
+
+For each version, select the \textbf{simplest justified design} from: simple reflex,
+model-based reflex, goal-based. For B and C, state precisely what the simpler design
+would fail to do.
+
+\answerbox{16.8}
+
+\newpage
+
+% ------------------------------------------------------------------ Q3
+\qhead{3}{The Powerful Planner}{Critical Thinking}{5 minutes}
+
+The delivery robot's camera detects a child, but the child is omitted from the state
+passed to the planner. The planner computes the mathematically optimal route and causes
+a dangerous near miss. A team member proposes:
+
+\hspace*{1.5em}\textit{``The solution is to replace the planner with a more powerful algorithm.''}
+
+Evaluate the claim. Classify the primary failure (syntax, runtime, logic,
+representation, model, or algorithmic limitation) and defend your classification.
+
+\answerbox{17.4}
+
+\newpage
+
+% ------------------------------------------------------------------ Q4
+\qhead{4}{Partial Observability and Reflex Agents}{Critical Thinking}{5 minutes}
+
+Evaluate the statement:
+
+\hspace*{1.5em}\textit{``A simple reflex agent can never operate rationally in a partially
+observable environment.''}
+
+Give either a counterexample or the additional condition needed to make the claim
+accurate. Be precise about \emph{which} hidden information matters.
+
+\answerbox{17.4}
+
+\newpage
+
+% ------------------------------------------------------------------ Q5
+\qhead{5}{Write the Agent in Pseudocode}{Pseudocode}{10 minutes}
+
+Write, \textbf{in pseudocode}, the decision logic of a model-based reflex agent for the
+delivery robot. The agent keeps one state variable, \texttt{blocked\_count}, and on every
+step receives the percept \texttt{(obstacle, battery\_level, delivered)}. It must:
+
+\begin{itemize}[leftmargin=2em,itemsep=1pt]
+  \item stop after delivery;
+  \item return to the charger when battery is below 20\%;
+  \item choose another route after detecting an obstacle on \emph{two consecutive} steps;
+  \item wait after detecting an obstacle once;
+  \item move otherwise.
+\end{itemize}
+
+Start from the state update below, then write the decision rules. Afterwards, name
+(i)~the internal state and (ii)~one important fact about the world that this state still
+does \textbf{not} represent.
+
+\vspace{2pt}
+\noindent\begin{tikzpicture}
+  \draw[rule,fill=soft,rounded corners=3pt] (0,0) rectangle (\linewidth,2.1);
+  \node[anchor=north west,font=\small\ttfamily,align=left,inner sep=8pt] at (0.15,2.05)
+    {procedure ACT(obstacle, battery\_level, delivered)\\
+     \hspace*{1em}if obstacle then blocked\_count $\leftarrow$ blocked\_count + 1\\
+     \hspace*{1em}else blocked\_count $\leftarrow$ 0\\
+     \hspace*{1em}\textit{-- write your decision rules below --}};
+\end{tikzpicture}
+
+\answerbox{13.2}
+
+\vfill
+{\footnotesize\color{black!55} Source: \textit{SE 444 — L01 and L02 Review Question Bank}
+(Questions 2, 16, 23, 25, and 31). Full bank with the instructor answer key is available
+on the course page.}
+
+\end{document}

@@ -1,0 +1,1948 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 03a: Problem Formulation and Uninformed Search
+%
+% Teaching story:
+%   L02 left a goal-based agent that must search -> write the task as PEAS ->
+%   classify the environment and discover why offline search is legal here ->
+%   five components -> the state space is a graph, the search is a tree ->
+%   ONE loop whose only variable is the frontier -> shallowest (BFS) ->
+%   deepest (DFS) -> restart deeper (IDS) -> cheapest (UCS)
+%
+% One main example: the Saudi road map, Riyadh -> Makkah. Every algorithm is
+% traced on the SAME graph so students compare orderings, not maps. The vacuum
+% from L02, the 8-puzzle and the robot arm appear once, as contrast only.
+%
+% Every number on every slide is produced by tmp/map_data.py. Do not edit a
+% cost, a heuristic or a trace by hand -- change the data file and re-run it.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 3.1--3.4
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+% Match L01/L02: a short visual pause between parts, instead of the repeated
+% table-of-contents frame that the shared preamble installs by default.
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Uninformed Search]{Search Algorithms I}
+\subtitle{Problem Formulation and Uninformed Search}
+
+% ---------------------------------------------------------------------
+% The Saudi road map. ONE definition, reused on every trace slide.
+% Argument #1 is TikZ code drawn on top of the base map, so a trace slide
+% recolours nodes and edges without redrawing the graph.
+% Node names: riyadh qassim hail medina jeddah makkah taif abha
+% ---------------------------------------------------------------------
+\tikzset{
+  city/.style={draw=primary,thick,circle,fill=white,inner sep=1pt,
+               minimum size=0.62cm,font=\tiny\bfseries},
+  road/.style={draw=primary!45,thick},
+  roadcost/.style={font=\tiny,fill=white,inner sep=0.7pt,text=primary!70},
+  seen/.style={city,fill=primary!12},
+  onfrontier/.style={city,fill=warning!55,draw=warning!80!black,very thick},
+  expanded/.style={city,fill=secondary!30,draw=secondary,very thick},
+  current/.style={city,fill=accent!45,draw=accent!80!black,very thick},
+  goalcity/.style={city,fill=success!45,draw=success!70!black,very thick,double},
+  trap/.style={city,fill=danger!30,draw=danger!80,very thick},
+  cutoff/.style={city,fill=danger!18,draw=danger!75,very thick,
+                 dash pattern=on 2pt off 1.6pt},
+  backward/.style={city,fill=success!35,draw=success!70!black,very thick},
+  meetnode/.style={city,fill=accent!50,draw=accent!85!black,very thick,double},
+  chosen/.style={draw=success!70!black,line width=1.7pt},
+  rejected/.style={draw=danger!75,line width=1.7pt,dash pattern=on 3pt off 2pt},
+}
+
+% Road-cost labels are legible down to about scale 0.6. Below that they are
+% noise, so small comparison panels switch \rcstyle to the hidden variant.
+\tikzset{roadcosthidden/.style={inner sep=0pt,opacity=0,text opacity=0}}
+\newcommand{\rcstyle}{roadcost}
+
+\newcommand{\samap}[2][0.86]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \node[city] (riyadh) at (5.20, 2.10) {Riyadh};
+  \node[city] (qassim) at (3.20, 3.70) {Qassim};
+  \node[city] (hail)   at (1.50, 4.50) {Hail};
+  \node[city] (medina) at (0.10, 3.15) {Medina};
+  \node[city] (jeddah) at (-0.70,1.45) {Jeddah};
+  \node[city] (makkah) at (0.70, 0.05) {Makkah};
+  \node[city] (taif)   at (2.35, 1.00) {Taif};
+  \node[city] (abha)   at (1.80,-1.30) {Abha};
+
+  \draw[road] (riyadh) -- node[\rcstyle]{320} (qassim);
+  \draw[road] (riyadh) -- node[\rcstyle,pos=0.42]{750} (taif);
+  \draw[road] (riyadh) to[bend right=14] node[\rcstyle,pos=0.5]{950} (jeddah);
+  \draw[road] (riyadh) to[bend right=20] node[\rcstyle,pos=0.55]{880} (abha);
+  \draw[road] (qassim) -- node[\rcstyle]{320} (hail);
+  \draw[road] (qassim) -- node[\rcstyle,pos=0.55]{480} (medina);
+  \draw[road] (hail)   -- node[\rcstyle]{430} (medina);
+  \draw[road] (medina) -- node[\rcstyle]{420} (jeddah);
+  \draw[road] (taif)   -- node[\rcstyle]{90}  (makkah);
+  \draw[road] (taif)   -- node[\rcstyle]{170} (jeddah);
+  \draw[road] (jeddah) -- node[\rcstyle]{85}  (makkah);
+  \draw[road] (abha)   -- node[\rcstyle,pos=0.4]{560} (taif);
+  #2
+\end{tikzpicture}%
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 03a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~3.1--3.4}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Overview}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. Agent-to-Search Problem Mapping}
+Describe the goal-based agent from Lecture 02 as a precise search problem.
+\end{block}
+
+\begin{block}{2. Generic Search Loop}
+All six methods use the same search loop. Only the frontier order changes.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{3. Six uninformed strategies}
+Expand the shallowest, deepest, or lowest-cost node; limit the depth, repeat
+DFS with a larger depth limit, or search from both ends at once. We compare the
+benefits and costs of each strategy.
+\end{block}
+
+\begin{alertblock}{Question for this lecture}
+Which node should we expand next? How does this choice affect memory use and
+solution quality?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Lecture 02 ended with an open question. A goal-based agent must search for a
+sequence of actions. We did not explain how the agent performs this search.
+Today we answer that question. This is the first lecture in the course that
+develops an algorithm instead of introducing only terminology. By the end of
+the next lecture, you will know six search algorithms. Part 1 converts the
+agent's task into a precise computational problem. Part 2 presents one search
+loop with six main steps. Part 3 shows that the uninformed algorithms use this
+same loop. Only the rule for ordering the frontier changes. The red box asks the
+question for every comparison: which node should the algorithm expand next?%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.15cm}
+\small
+\begin{enumerate}
+\item \textbf{Formulate} a task as a search problem: state space, actions,
+transition model, goal test, path cost.
+\item \textbf{Justify} from the PEAS description and the environment
+properties why offline search is suitable for the task.
+\item \textbf{Trace} BFS, DFS, DLS, IDS, UCS and bidirectional search on a
+graph, maintaining the frontier and the reached set by hand.
+\item \textbf{Derive} the completeness, optimality, time and space properties
+of each, in terms of $b$, $d$ and $m$.
+\item \textbf{Select} a strategy for a stated problem and explain its
+guarantees and computational costs.
+\end{enumerate}
+
+\vspace{0.15cm}
+\begin{block}{Evidence of learning}
+\small Given a weighted graph you have not seen, you can say which strategy
+returns the cheapest path, which returns the shortest one, and why those are
+not the same question.
+\end{block}
+
+\note{%
+These verbs describe what you will do in the assessment: formulate, justify,
+trace, derive, and select. Tracing is a step-by-step procedure. You need to
+trace each algorithm accurately because the other learning outcomes depend on
+this skill. The evidence box states the main distinction in this lecture. The
+path with the fewest actions and the path with the lowest cost are not always
+the same path. This distinction is new for many students, so we will examine it
+carefully.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Search Problem Formulation}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Goal-Based Agents and Search}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\scriptsize
+\begin{block}{Goal-based agent (L02)}
+It stores a model of the world and a \textbf{goal}. It plans the
+\textit{sequence of actions} that reaches the goal.
+\end{block}
+
+\begin{alertblock}{Open question from L02}
+How does the agent compute this action sequence? It needs a search
+algorithm.
+\end{alertblock}
+
+\begin{exampleblock}{Topic of this lecture}
+The process that computes the sequence is \textbf{search}. It runs
+\textit{before} the agent acts.
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.82,every node/.style={transform shape},
+  stage/.style={draw=primary,thick,rounded corners=3pt,minimum width=3.05cm,
+    minimum height=0.66cm,align=center,font=\scriptsize},
+  fl/.style={->,very thick,draw=secondary}]
+\node[stage,fill=accent!16]                    (perc) {percept};
+\node[stage,fill=secondary!12,below=0.34cm of perc] (state){state: where am I now};
+\node[stage,fill=secondary!12,below=0.34cm of state](goal) {goal: where must I be};
+\node[stage,fill=danger!22,draw=danger!80,very thick,below=0.34cm of goal]
+  (search){\textbf{?}\\ \tiny which actions lead from state to goal?};
+\node[stage,fill=warning!30,below=0.34cm of search](plan) {action sequence};
+\node[stage,fill=success!20,below=0.34cm of plan] (act)  {act};
+\draw[fl] (perc)--(state); \draw[fl] (state)--(goal);
+\draw[fl] (goal)--(search); \draw[fl] (search)--(plan);
+\draw[fl] (plan)--(act);
+\end{tikzpicture}
+
+{\scriptsize The red box shows the search process introduced in this lecture.}
+\end{column}
+\end{columns}
+
+\note{%
+Start where we stopped. In Lecture 02 we built five agent designs, and the
+fourth type was the goal-based agent. It stores a model of the world and a
+goal. Instead of reacting only to the current percept, it searches for a
+sequence of actions that reaches the goal. The red box in the diagram
+represents this search process. We already studied the components above and
+below it, but we did not explain how to implement search. This lecture and the
+next lecture address that problem. Notice that search occurs before the agent
+acts. The agent first computes a complete plan and then executes it. This is
+called offline search. We will now examine the environment properties that
+make offline search suitable.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{PEAS Description for Route Planning}
+
+\begin{columns}[T]
+\begin{column}{0.53\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{1.35cm}p{5.1cm}@{}}
+\toprule
+\textbf{P} & minimise total kilometres driven; arrive at Makkah \\
+\textbf{E} & the Saudi road network: cities and the roads between them, with
+             known lengths \\
+\textbf{A} & drive along one road to an adjacent city \\
+\textbf{S} & current city; the road map \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.28cm}
+{\scriptsize The route-finding agent must travel from Riyadh to Makkah with the
+lowest possible total distance.}
+\end{column}
+
+\begin{column}{0.43\textwidth}
+\begin{block}{Goal test and performance measure}
+\small ``Arrive at Makkah'' is the \textbf{goal test}. ``Fewest kilometres''
+is the \textbf{performance measure}. In L02, a different measure gave a
+different rational action.
+\end{block}
+
+\begin{alertblock}{Available action}
+\small The action is \textit{drive to an adjacent city}, not \textit{drive to
+Makkah}. Each action moves to one neighbouring city. A plan is a sequence of
+these actions.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before selecting an algorithm, we describe the task as we learned in Lecture
+02. PEAS identifies the performance measure, environment, actuators, and
+sensors. Two details are important. First, reaching Makkah is the goal test.
+It is a yes-or-no test. The performance measure is the total distance in
+kilometres. This numerical measure allows us to compare two routes that both
+reach the goal. Recall the vacuum example from Lecture 02. Changing only the
+performance measure changed whether the program was rational. A similar issue
+appears here. Two algorithms will reach Makkah but return a route that is about
+two hundred kilometres longer than the optimal route. Second, the actuator
+allows the agent to drive only to an adjacent city. The agent must therefore
+select a sequence of local actions that reaches Makkah.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Environment Properties for Offline Search}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{3.3cm}p{2.5cm}p{5.4cm}@{}}
+\toprule
+\textbf{Property (L02)} & \textbf{This task} & \textbf{Why it helps} \\
+\midrule
+Observable      & \cellcolor{success!16}fully   & the agent knows its city; no belief states \\
+Deterministic   & \cellcolor{success!16}yes     & a plan made now still works later \\
+Episodic?       & \cellcolor{success!16}sequential & each drive changes the next city, so we plan \\
+Static          & \cellcolor{success!16}yes     & the map does not change during planning \\
+Discrete        & \cellcolor{success!16}yes     & finitely many cities to enumerate \\
+Agents          & \cellcolor{success!16}single  & no other agent changes the roads \\
+Known           & \cellcolor{success!16}yes     & we have the map before we start \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Suitable properties for offline search}
+\small Each property makes planning simpler. This is the simplest type of
+environment that we study in this course.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Main conclusion}
+\small With these seven properties, the agent can compute the \textbf{entire
+plan before moving}. If one property changes, offline search may fail.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This slide connects Lectures 02 and 03. In Lecture 02, we classified
+environments using seven properties. We also learned that these properties
+affect the agent design. Route finding is fully observable, deterministic,
+sequential, static, discrete, single-agent, and known. These properties allow
+the agent to compute the complete journey before it moves. This method is
+called offline search. Consider what happens if one property changes. If a
+road can close unexpectedly, the environment is non-deterministic and a fixed
+plan may fail. If the agent does not know its current city, the environment is
+partially observable and the agent must search over belief states. If another
+agent can affect traffic, the problem requires methods from Lecture 05. The
+properties in the green column therefore explain why offline search is valid
+for our example.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Components of a Search Problem}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\small
+\begin{enumerate}
+\item \textbf{Initial state} $\startstate$ \hfill \textit{Riyadh}
+\item \textbf{Actions} $\actions{s}$ \hfill \textit{drive to an adjacent city}
+\item \textbf{Transition model} $\result{s}{a}$ \hfill \textit{you are now in
+that city}
+\item \textbf{Goal test} $s \in \goalset$ \hfill \textit{is it Makkah?}
+\item \textbf{Path cost} $\pathcost$ \hfill \textit{sum of road lengths}
+\end{enumerate}
+
+\vspace{0.15cm}
+\begin{block}{Solution}
+\small A \textbf{path}: a sequence of actions from $\startstate$ to a goal
+state. It is \textbf{optimal} if no other path has lower $\pathcost$.
+\end{block}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\centering
+\samap[0.80]{
+  \node[startnode,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[goalnode,minimum size=0.62cm,font=\tiny\bfseries]  at (makkah) {Makkah};
+}
+
+\vspace{0.05cm}
+{\scriptsize Eight cities, twelve roads, distances in km. Every trace in both
+lectures runs on this one map.}
+\end{column}
+\end{columns}
+
+\note{%
+Five components convert an English task description into a precise
+computational problem. The initial state is Riyadh. Each action drives to an
+adjacent city. The transition model states that after this action, the agent is
+in the selected city. This model is simple for the road map, but it can be more
+difficult to define for the eight puzzle or a robot arm. The goal test asks
+whether the current city is Makkah. The path cost is the sum of the road
+lengths. A solution is a path from the initial state to a goal. An optimal
+solution has the lowest path cost. All four algorithms in this lecture can
+find solutions under suitable conditions, but not all return an optimal
+solution. We will use the same map throughout the lecture. It contains eight
+cities and twelve roads. Riyadh is the blue initial state, and Makkah is the
+green goal state.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Search Problem Formulations}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}p{1.35cm}p{3.0cm}p{3.0cm}p{3.4cm}@{}}
+\toprule
+ & \textbf{Vacuum world (L02)} & \textbf{8-puzzle} & \textbf{Robot arm} \\
+\midrule
+Initial   & agent square + dirt   & any tile arrangement  & current joint angles \\
+Actions   & Left, Right, Suck     & slide blank L/R/U/D   & continuous joint motions \\
+Result    & move, or remove dirt  & blank swaps with tile & physics of the arm \\
+Goal test & every square clean    & tiles in order 1--8   & object grasped \\
+Cost      & 1 per action          & 1 per move            & time, energy, smoothness \\
+\midrule
+States    & \cellcolor{success!16}$8$
+          & \cellcolor{warning!25}$181{,}440 = 9!/2$
+          & \cellcolor{danger!18}infinite (continuous) \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Common formulation}
+\small The five components are the same for all three problems. The number of
+states determines the size and difficulty of the search.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Generate states only when needed}
+\small For a very large or infinite state space, do not store the complete
+graph. Generate states only when the search needs them.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This table describes three tasks as search problems: the vacuum world, the
+eight puzzle, and a robot arm. Each task uses the same five components: initial
+state, actions, transition model, goal test, and path cost. This shows that the
+same formulation can represent very different problems. The final row shows an
+important difference in scale. The vacuum world has eight states, so we can
+draw all of them. The eight puzzle has one hundred and eighty-one thousand,
+four hundred and forty reachable states. The robot arm has infinitely many
+possible states. We therefore do not construct the complete state-space graph
+in advance. The search generates nodes only when it needs them. This approach
+allows the algorithm to work with large or infinite state spaces.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{State Spaces and Search Trees}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+{\scriptsize\textbf{State space} --- a graph. Riyadh is one place.}
+
+\vspace{0.05cm}
+\begin{tikzpicture}[scale=0.75,every node/.style={transform shape},
+  c/.style={city,minimum size=0.55cm}]
+\node[c,fill=accent!35] (r) at (0,1.4) {Riyadh};
+\node[c]                (q) at (-1.25,0) {Qassim};
+\node[c]                (t) at (1.25,0)  {Taif};
+\draw[road] (r)--(q); \draw[road] (r)--(t); \draw[road] (q) to[bend right=30] (t);
+\end{tikzpicture}
+
+\vspace{0.1cm}
+{\scriptsize 8 cities, 12 roads --- \textbf{finite}.}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\centering
+{\scriptsize\textbf{Search tree} --- paths. Riyadh appears many times.}
+
+\vspace{0.05cm}
+\begin{tikzpicture}[scale=0.72,every node/.style={transform shape},
+  c/.style={city,minimum size=0.52cm},
+  lvl/.style={edgearrow,draw=secondary}]
+\node[c,fill=accent!35] (r)  at (0,2.0) {Riyadh};
+\node[c] (q)  at (-1.6,1.0) {Qassim};
+\node[c] (t)  at ( 1.6,1.0) {Taif};
+\node[c,fill=danger!22] (r1) at (-2.6,0.0) {Riyadh};
+\node[c] (t1) at (-0.7,0.0) {Taif};
+\node[c] (q1) at ( 0.8,0.0) {Qassim};
+\node[c,fill=danger!22] (r2) at ( 2.5,0.0) {Riyadh};
+\draw[lvl] (r)--(q); \draw[lvl] (r)--(t);
+\draw[lvl] (q)--(r1); \draw[lvl] (q)--(t1);
+\draw[lvl] (t)--(q1); \draw[lvl] (t)--(r2);
+\end{tikzpicture}
+
+\vspace{0.05cm}
+{\scriptsize Grows \textbf{without bound}. Red nodes are a cycle.}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Cycle}
+\small A cycle occurs when a path returns to a state already on that path.
+Cycles can make the search tree infinite even when the state space is finite.
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Redundant path}
+\small Two different paths reach the same state. The result can remain
+correct, but the search repeats work unless it records reached states.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Students must distinguish the state space from the search tree. The state space
+on the left is a graph with eight city states. Riyadh appears once because it
+is one state. The search tree on the right represents paths. Riyadh can appear
+many times because many paths can pass through it. The state space is finite,
+but the search tree can be infinite. For example, a path can repeat Riyadh,
+Qassim, Riyadh, and Qassim without ending. This is a cycle. DFS without cycle
+detection can therefore continue forever on a small finite map. The blue box
+shows a related problem: two different paths can reach the same state. The
+result can remain correct, but the algorithm repeats work. A reached set helps
+prevent both repeated states and cycles.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Generic Search Framework}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Search Terminology}
+\centering
+\includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{search_terminology_infographic}
+
+\vspace{-0.05cm}
+{\small A search moves from \textbf{START} to \textbf{GOAL}: it expands nodes,
+keeps generated but unexpanded nodes in the \textbf{frontier}, records states
+in the \textbf{reached set}, and follows parent pointers to recover the path.}
+
+\note{%
+These four terms are used throughout both lectures. The purple nodes have been
+expanded. The dashed node has not yet been generated. The orange nodes form
+the frontier. They have been generated but not yet expanded. The frontier
+separates the processed part of the search from the part that remains to be
+processed. The rule for ordering the frontier defines the search algorithm.
+The reached set stores states that the search has already generated. It helps
+prevent repeated work and cycles. A parent pointer stores the node that
+generated the current node. After the search reaches Makkah, these pointers
+allow us to reconstruct the route from Riyadh to Makkah.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Generic Best-First Search}
+
+\begin{columns}[T]
+\begin{column}{0.55\textwidth}
+{\scriptsize\textsc{Best-First-Search}(\textit{problem}, $f$)}
+
+\vspace{-0.1cm}
+{\scriptsize
+\begin{algorithmic}[1]
+\STATE \alert<1>{$node \leftarrow$ node with state $\startstate$, $\pathcost = 0$}
+\STATE \alert<1>{$frontier \leftarrow$ container ordered by $f$, holding $node$}
+\STATE \alert<1>{$reached \leftarrow \{\startstate : node\}$}
+\WHILE{$frontier$ is not empty}
+  \STATE \alert<2>{$node \leftarrow \textsc{Pop}(frontier)$}
+  \IF{\textsc{Goal-Test}($node$.state)}
+     \RETURN \alert<5>{path back to the root}
+  \ENDIF
+  \FORALL{\alert<3>{$child$ in \textsc{Expand}($node$)}}
+    \IF{$child$.state $\notin reached$ \textbf{or} cheaper}
+      \STATE \alert<4>{$reached[child.\text{state}] \leftarrow child$}
+      \STATE \alert<4>{add $child$ to $frontier$}
+    \ENDIF
+  \ENDFOR
+\ENDWHILE
+\RETURN failure
+\end{algorithmic}}
+\end{column}
+
+\begin{column}{0.41\textwidth}
+\centering
+{\renewcommand{\rcstyle}{roadcosthidden}
+
+\only<1>{\textbf{1. Initialize}\par\vspace{0.08cm}
+\samap[0.70]{
+  \node[onfrontier] at (riyadh) {Riyadh};}
+\par\vspace{0.05cm}\scriptsize
+\textit{frontier}: Riyadh\\ \textit{reached}: \{Riyadh\}}
+
+\only<2>{\textbf{2. Pop the best node}\par\vspace{0.08cm}
+\samap[0.70]{
+  \node[current] at (riyadh) {Riyadh};}
+\par\vspace{0.05cm}\scriptsize
+Riyadh leaves the frontier.\\ It is not the goal, so expand it.}
+
+\only<3>{\textbf{3. Expand: add the children}\par\vspace{0.08cm}
+\samap[0.70]{
+  \draw[chosen] (riyadh) -- (qassim);
+  \draw[chosen] (riyadh) -- (taif);
+  \draw[chosen] (riyadh) to[bend right=14] (jeddah);
+  \draw[chosen] (riyadh) to[bend right=20] (abha);
+  \node[expanded]   at (riyadh) {Riyadh};
+  \node[onfrontier] at (qassim) {Qassim};
+  \node[onfrontier] at (taif)   {Taif};
+  \node[onfrontier] at (jeddah) {Jeddah};
+  \node[onfrontier] at (abha)   {Abha};}
+\par\vspace{0.05cm}\scriptsize
+\textit{frontier}: the four children, ordered by $f$.}
+
+\only<4>{\textbf{4. Repeat the loop}\par\vspace{0.08cm}
+\samap[0.70]{
+  \draw[chosen] (riyadh) to[bend right=14] (jeddah);
+  \draw[chosen] (jeddah) -- (medina);
+  \draw[chosen] (jeddah) -- (makkah);
+  \node[expanded]   at (riyadh) {Riyadh};
+  \node[expanded]   at (jeddah) {Jeddah};
+  \node[onfrontier] at (qassim) {Qassim};
+  \node[onfrontier] at (taif)   {Taif};
+  \node[onfrontier] at (abha)   {Abha};
+  \node[onfrontier] at (medina) {Medina};
+  \node[onfrontier] at (makkah) {Makkah};}
+\par\vspace{0.05cm}\scriptsize
+Pop Jeddah, expand it:\\ Makkah and Medina join the frontier.}
+
+\only<5>{\textbf{5. Goal test succeeds}\par\vspace{0.08cm}
+\samap[0.70]{
+  \draw[chosen] (riyadh) to[bend right=14] (jeddah);
+  \draw[chosen] (jeddah) -- (makkah);
+  \node[expanded] at (riyadh) {Riyadh};
+  \node[expanded] at (jeddah) {Jeddah};
+  \node[goalcity] at (makkah) {Makkah};}
+\par\vspace{0.05cm}\scriptsize
+Makkah is popped and passes the goal test.\\ Follow the parent pointers back.}
+
+}
+\end{column}
+\end{columns}
+
+\note{%
+This slide presents the common loop used by the six algorithms in these two
+lectures. Begin with a node for the initial state and add it to the frontier.
+Then repeat the following process. Remove a node from the frontier and apply
+the goal test. If it is not a goal, expand it and add its children to the
+frontier. Stop when the search finds a goal. If the frontier becomes empty,
+the problem has no solution. In every algorithm below, only the rule for
+ordering the frontier changes.
+Use a first-in-first-out queue for the frontier, and the algorithm is
+breadth-first search. Use a stack, and it is depth-first search. Order the
+frontier by the path cost so far, and it is uniform-cost search. Order it by an
+estimate of the remaining cost, and it is greedy best-first search. Order it by
+the sum of these two values, and it is A star. These five algorithms differ in
+one ordering rule. The following slides examine the effect of each rule.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Search Evaluation Criteria}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\begin{block}{Search Evaluation Criteria}
+\small
+\begin{enumerate}
+\item \textbf{Complete?} If a solution exists, is it always found?
+\item \textbf{Optimal?} Is the returned solution the cheapest one?
+\item \textbf{Time?} How many nodes are generated?
+\item \textbf{Space?} How many are held at once?
+\end{enumerate}
+\end{block}
+
+\begin{alertblock}{Complete $\neq$ optimal}
+\small ``Always finds \textit{a} route'' and ``finds \textit{the best} route''
+are different guarantees. Two algorithms today are complete but are not
+optimal.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{Search Evaluation Symbols}
+\small
+$b$ --- \textbf{branching factor}: most successors any node has \hfill
+\textit{(here $\approx 4$)}
+
+\vspace{0.1cm}
+$d$ --- \textbf{depth of the shallowest goal} \hfill \textit{(here $2$)}
+
+\vspace{0.1cm}
+$m$ --- \textbf{longest path in the space}, possibly $\infty$
+\end{exampleblock}
+
+\vspace{0.05cm}
+{\scriptsize Time and space are always counted in nodes, never in seconds ---
+seconds depend on your laptop, $b^d$ does not.}
+\end{column}
+\end{columns}
+
+\note{%
+We evaluate every algorithm using four questions. First, is it complete? If a
+solution exists, will the algorithm find one? Second, is it optimal? Will it
+find a solution with the lowest cost? Third, how many nodes does it generate?
+Fourth, how many nodes does it store at the same time? Complete and optimal
+are not the same guarantee. Complete means that the algorithm will find a route
+if one exists. Optimal means that it will find a lowest-cost route. Today you
+will meet two algorithms that find a route but may return a suboptimal one.
+Now consider the three symbols. B is the
+branching factor, the largest number of roads leaving any city, and on our map
+it is about four. D is the depth of the shallowest goal, and on our map it is
+two, because Makkah is two drives from Riyadh. M is the longest path anywhere
+in the space, which can be infinite if there are cycles. And we count nodes, not
+seconds, because seconds depend on your hardware and b to the power d does not.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Uninformed Search Algorithms}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Uninformed Search}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\scriptsize
+\begin{block}{Definition: uninformed search}
+An \textbf{uninformed} search strategy uses nothing beyond the problem
+definition. It can tell a goal from a non-goal --- and nothing else.
+\end{block}
+
+\begin{alertblock}{Information it does not use}
+It cannot estimate whether Taif or Hail is closer to Makkah. It treats every
+unexpanded city in the same way.
+\end{alertblock}
+
+\begin{exampleblock}{Why we study uninformed search}
+It needs no domain knowledge. Its completeness and optimality results also
+help us understand A$^*$ in L03b.
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\centering
+\samap[0.72]{
+  \node[startnode,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[goalnode,minimum size=0.62cm,font=\tiny\bfseries]  at (makkah) {Makkah};
+  \draw[draw=danger,line width=1.4pt,dash pattern=on 3pt off 2pt]
+    (riyadh) -- (makkah);
+  \node[font=\tiny,text=danger,align=center] at (3.45,0.55)
+    {straight-line distance:\\not used};
+}
+
+\vspace{0.05cm}
+{\scriptsize Uninformed search uses the road connections and costs, but it has
+no estimate of which city is closer to the goal.}
+\end{column}
+\end{columns}
+
+\note{%
+The term \emph{uninformed} has a precise meaning. The algorithm uses only the
+problem definition. It can apply actions, compute path costs, and test whether
+a state is a goal. However, it cannot compare two unvisited cities by their
+estimated distance to Makkah. The red dashed line is the straight-line distance
+from Riyadh to Makkah. We can see it, but the algorithm does not use it. We can see that Taif is generally in
+the direction of Makkah and that Hail is not. For the algorithm, however, Hail
+and Taif are only state names. Why do we study a method with this limitation?
+First, uninformed search does not require map geometry or other domain
+knowledge. In some problems, a useful estimate is not available. Second, the
+completeness and optimality results in this lecture are also important for
+understanding A star in the next lecture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Breadth-First Search}
+
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\scriptsize
+\begin{block}{Expansion order: level by level}
+Explore the map by depth level. Expand every node one action from the start
+before any node two actions from the start.
+\end{block}
+
+\begin{exampleblock}{Frontier: FIFO queue}
+The frontier is a \textbf{FIFO queue}. Remove the oldest node first.
+\end{exampleblock}
+
+\begin{alertblock}{Goal test on generation}
+BFS may test a child as soon as it is created. Safe \textbf{only}
+because every edge counts as one step.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\centering
+\samap[0.62]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[onfrontier,minimum size=0.62cm,font=\tiny\bfseries] at (qassim) {Qassim};
+  \node[onfrontier,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[onfrontier,minimum size=0.62cm,font=\tiny\bfseries] at (jeddah) {Jeddah};
+  \node[onfrontier,minimum size=0.62cm,font=\tiny\bfseries] at (abha) {Abha};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries]  at (makkah) {Makkah};
+}
+
+\vspace{0.03cm}
+{\scriptsize\textbf{Depth 1} after expanding Riyadh: four cities, each one
+action from the start. BFS processes them in queue order.}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\scriptsize \textbf{Order (neighbours alphabetical):} expand Riyadh $\rightarrow$
+frontier [Abha, Jeddah, Qassim, Taif] $\rightarrow$ expand Abha $\rightarrow$
+expand Jeddah $\rightarrow$ generates \textbf{Makkah}, goal.}
+
+\note{%
+BFS explores nodes one depth level at a time. It processes every city that is
+one action from Riyadh before any city that is two actions away. The frontier
+is a first-in-first-out queue, so the oldest node is removed first. The oldest
+nodes are also the shallowest nodes. After expanding Riyadh, the frontier
+contains Abha, Jeddah, Qassim, and Taif in orange. Each city is one action from
+Riyadh. BFS cannot compare them by direction or road cost, so it processes them
+in their order of arrival. It expands Abha and then Jeddah. Expanding Jeddah
+generates Makkah, so BFS returns the route Riyadh, Jeddah, Makkah. We will soon
+see that this route is valid but suboptimal. Greedy search will later return
+the same route for a different reason.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Breadth-First Search Properties}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.35cm}p{3.5cm}@{}}
+\toprule
+Complete & \textcolor{success!60!black}{\textbf{Yes}} (finite $b$) \\
+Optimal  & \textcolor{warning!60!black}{\textbf{Only if}} every step costs
+           the same \\
+Time     & $O(b^{d})$ \\
+Space    & $O(b^{d})$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\begin{alertblock}{Memory is the main limitation}
+\small A long computation may still finish if we wait. A computation stops if
+it uses all available memory. BFS stores an entire level of the tree at once.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.54\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{Depth} & \textbf{Nodes} & \textbf{Time} & \textbf{Memory} \\
+\midrule
+2  & $110$       & $0.11$ ms & 107 KB \\
+4  & $11{,}110$  & $11$ ms   & 10.6 MB \\
+6  & $10^{6}$    & $1.1$ s   & \cellcolor{warning!20}1 GB \\
+8  & $10^{8}$    & $2$ min   & \cellcolor{danger!18}103 GB \\
+10 & $10^{10}$   & $3$ hours & \cellcolor{danger!30}10 TB \\
+12 & $10^{12}$   & $13$ days & \cellcolor{danger!45}1 PB \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize Assumes $b=10$, $10^{6}$ nodes/second, 1000 bytes/node.}
+\end{column}
+\end{columns}
+
+\note{%
+BFS is complete when the branching factor is finite. It explores the search
+tree one depth at a time, so it will eventually reach any goal at a finite
+depth. Its optimality result has an important condition. BFS returns a goal
+with the fewest actions. This goal also has the lowest cost only when every
+action has the same cost. Now examine the table. It assumes a branching factor
+of ten, one million nodes per second, and one kilobyte per node. At depth six,
+BFS needs one gigabyte of memory. At depth eight, it needs about one hundred
+gigabytes. At depth ten, the search takes three hours but requires ten
+terabytes of memory. The memory requirement becomes impractical before the
+computation time does. This memory limitation motivates the next algorithm.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{bfs_summary}}
+
+\note{%
+This poster collects everything we said about breadth-first search on one
+slide. On the left, BFS expands every node at one depth before it expands any
+node at the next depth. It may generate deeper nodes along the way, but those
+children only wait in the queue. It behaves this way because the frontier is a
+first-in-first-out queue: the oldest node is always the shallowest node. In the middle, the same
+algorithm on our Saudi map expands Riyadh, then Abha, then Jeddah, and returns
+Riyadh, Jeddah, Makkah in two drives and one thousand and thirty-five
+kilometres. That is the route with the fewest actions, but not the cheapest
+route. Uniform-cost search will find eight hundred and forty kilometres through
+Taif. On the right, the properties: complete when the branching factor is
+finite, optimal only when every step costs the same, and both time and space
+exponential in the depth of the shallowest goal. The memory column is the one
+that ends the search first.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Depth-First Search}
+
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\begin{block}{Expansion order: deepest first}
+\small Follow one route to its deepest node. Then backtrack to the most recent
+alternative.
+\end{block}
+
+\begin{exampleblock}{Frontier: LIFO stack}
+\small The frontier is a \textbf{LIFO stack}. Remove the newest node first.
+\end{exampleblock}
+
+\begin{alertblock}{Memory benefit}
+\small DFS stores one path and its untried siblings: $O(bm)$, not $O(b^{d})$.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\centering
+\samap[0.68]{
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[expanded,minimum size=0.62cm,font=\tiny\bfseries] at (taif) {Taif};
+  \node[current,minimum size=0.62cm,font=\tiny\bfseries]  at (abha) {Abha};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries] at (makkah) {Makkah};
+  \draw[chosen] (riyadh) -- (taif);
+  \draw[chosen] (taif) -- (abha);
+  \node[font=\tiny,text=danger,align=center] at (3.70,-0.95)
+    {Makkah is 90 km from Taif,\\but DFS expands Abha};
+}
+
+\vspace{0.03cm}
+{\scriptsize DFS selects a deeper node even when another frontier node is
+closer to the goal.}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+{\scriptsize \textbf{Cycle risk:} without \textit{reached}, DFS can repeat
+Riyadh $\rightarrow$ Taif $\rightarrow$ Riyadh forever.}
+
+\note{%
+DFS uses a different exploration rule from BFS. It follows one route as far as
+possible. When that route ends, it backtracks to the most recent alternative.
+Only one line of the search algorithm changes: the frontier is a stack, so the
+newest node is removed first. The newest node is usually the deepest node. The
+main benefit is lower frontier memory. BFS stores an entire level, which needs
+$O(b^d)$ space. DFS stores one path and the untried siblings along it, which
+needs $O(bm)$ space. Now examine the limitation. DFS moves from Riyadh to Taif
+and then selects Abha. It was one road from Makkah, but depth does not provide
+information about distance to the goal. The line at the bottom shows another
+problem. Without a reached set, DFS repeatedly follows Riyadh, Taif, Riyadh,
+Taif. It does not terminate, even though the map contains only eight cities.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Depth-First Search Properties}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.3cm}p{4.0cm}@{}}
+\toprule
+Complete & \textcolor{danger}{\textbf{No}} on infinite or cyclic spaces;
+           \textcolor{success!60!black}{yes} with \textit{reached} on a
+           finite space \\[0.06cm]
+Optimal  & \textcolor{danger}{\textbf{No}} --- returns the first goal met,
+           at any cost \\[0.06cm]
+Time     & $O(b^{m})$ \\
+Space    & $O(bm)$ \textit{tree search} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{block}{Main trade-off}
+\small DFS can use less frontier memory, but it is not optimal and may not be
+complete.
+\end{block}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\begin{alertblock}{Space Complexity Bound}
+\small $O(bm)$ is the bound for \textbf{tree-search} DFS, which stores only
+the current path.
+
+\vspace{0.1cm}
+If you add \textit{reached} to prevent cycles, DFS stores every visited
+state, and the space is $O(|S|)$ --- \textbf{not} $O(bm)$.
+\end{alertblock}
+
+\begin{exampleblock}{Engineering choice}
+\small Tree-search DFS uses less memory. Graph-search DFS with a reached set
+guarantees termination on a finite cyclic map, but it stores visited states.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now consider the properties of DFS. DFS is not complete in general because it
+can follow cycles. It is also not optimal because it returns the first goal it
+reaches, regardless of that route's cost. Its time complexity is $O(b^m)$,
+where $m$ is the longest path. The value of $m$ can be much larger than $d$.
+The red box explains an important detail about space. Many textbooks state
+that DFS uses $O(bm)$ space because it stores only the current path. This is
+true for tree-search DFS, which has no reached set. The graph-search version
+that prevents cycles stores every visited state in a reached set. Its space is
+therefore proportional to the number of states, not $O(bm)$. A program cannot
+have both space properties. This creates an engineering choice. Tree-search
+DFS uses less memory, but graph-search DFS guarantees termination on a finite
+graph with cycles.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{dfs_summary}}
+
+\note{%
+This poster collects everything we said about depth-first search on one slide.
+On the left, DFS follows one branch until it reaches a node with no
+children. It backtracks only when that branch has no unexpanded nodes. It behaves this way because the
+frontier is a last-in-first-out stack: the newest node is the deepest node. In
+the middle, the same algorithm on our Saudi map expands Riyadh, then Taif, then
+Abha. Look at what happened at Taif. Makkah was ninety kilometres away along
+one road, and DFS drove five hundred and sixty kilometres to Abha instead,
+because Abha was pushed last. Depth carries no information about closeness to
+the goal. On the right, the properties: not complete on an infinite or cyclic
+space, not optimal because it returns the first goal it meets, time order b to
+the m, and space order b times m. That space figure is the reason we study DFS
+at all, but it has a condition. Order b m assumes tree search with no reached
+set. If you add a reached set to prevent cycles, DFS stores every visited
+state, and the space is proportional to the size of the state space.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Depth-Limited Search}
+
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\begin{block}{Depth limit $\ell$}
+\small DFS that never generates a node more than $\ell$ actions from
+the start.
+\end{block}
+
+\begin{exampleblock}{Frontier: stack plus one test}
+\small The frontier is still a \textbf{stack}. One line is added: if
+$\text{depth}(node) = \ell$, treat the node as having \textbf{no children}.
+\end{exampleblock}
+
+\begin{alertblock}{Three possible results}
+\small \textbf{solution} $\vert$ \textbf{failure} (no goal exists) $\vert$
+\textcolor{danger}{\textbf{cutoff}} (a goal may exist deeper than $\ell$).
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\centering
+\only<1>{\textbf{Limit $\ell = 1$}\par\vspace{0.05cm}
+\samap[0.66]{
+  \node[expanded] at (riyadh) {Riyadh};
+  \node[cutoff]   at (qassim) {Qassim};
+  \node[cutoff]   at (taif)   {Taif};
+  \node[cutoff]   at (jeddah) {Jeddah};
+  \node[cutoff]   at (abha)   {Abha};}
+\par\vspace{0.05cm}
+{\scriptsize Makkah is 2 roads away, so it is never generated.
+The answer is \textcolor{danger}{\textbf{cutoff}}, not failure.}}
+\only<2>{\textbf{Limit $\ell = 2$}\par\vspace{0.05cm}
+\samap[0.66]{
+  \draw[chosen] (riyadh) to[bend right=14] (jeddah);
+  \draw[chosen] (jeddah) -- (makkah);
+  \node[expanded] at (riyadh) {Riyadh};
+  \node[expanded] at (jeddah) {Jeddah};
+  \node[goalcity] at (makkah) {Makkah};
+  \node[expanded] at (qassim) {Qassim};
+  \node[expanded] at (taif)   {Taif};
+  \node[expanded] at (abha)   {Abha};
+  \node[cutoff]   at (hail)   {Hail};
+  \node[cutoff]   at (medina) {Medina};}
+\par\vspace{0.05cm}
+{\scriptsize Makkah is at depth $2 = \ell$, so DFS generates it.
+Only $\ell$ changed, from 1 to 2.}}
+\end{column}
+\end{columns}
+
+\note{%
+Depth-first search has one dangerous property. It can follow a single path
+forever. Depth-limited search prevents this with one small change. Choose
+a limit, written as the letter l. The search behaves exactly like depth-first
+search, but a node at depth l is treated as if it had no children. The search
+therefore never generates a node deeper than l. Note the important detail in the red
+box. Depth-limited search can return three different answers, not two. It can
+return a solution. It can return failure, which means no goal exists anywhere
+in the space. Or it can return cutoff, which means no goal was found within
+depth l, but a goal may still exist deeper. Cutoff and failure are not the
+same answer, and students often confuse them in the exam. Look at the map. With
+a limit of one, the search expands Riyadh and stops at its four neighbours.
+Makkah is two roads away, so the search never generates it and returns cutoff.
+With a limit of two, the search may go one level deeper, it reaches Makkah
+through Jeddah, and it returns a solution. The algorithm did not change. Only
+the number changed.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Choosing the Depth Limit}
+
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.3cm}p{4.0cm}@{}}
+\toprule
+Complete & \textcolor{danger}{\textbf{No}} if $\ell < d$ (goal
+           deeper than $\ell$) \\[0.06cm]
+Optimal  & \textcolor{danger}{\textbf{No}} --- it is DFS within
+           depth $\ell$ \\[0.06cm]
+Time     & $O(b^{\ell})$ \\
+Space    & \cellcolor{success!16}$O(b\ell)$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{alertblock}{Small $\ell$ versus large $\ell$}
+\small A small $\ell$ is cheap but may miss the goal. A large $\ell$ finds the
+goal but costs $O(b^{\ell})$.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.52\textwidth}
+\begin{block}{Where does $\ell$ come from? Domain knowledge}
+\small The \textbf{diameter} of the state space: the largest number of actions
+needed between any two states.
+
+\vspace{0.08cm}
+{\scriptsize Our map: $8$ cities, and no pair is more than \textbf{3} roads
+apart, so $\ell = 3$ is safe. Romania: $20$ cities, diameter $9$.}
+\end{block}
+
+\begin{exampleblock}{When the diameter is unknown}
+\small Do not choose one limit. Try \textbf{every} value in order:
+$\ell = 0$, then $1$, then $2$, \dots
+
+\vspace{0.08cm}
+That is \textbf{iterative deepening}, the next slide.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now consider the properties. Depth-limited search is not complete, because the
+goal may be deeper than l. It is not optimal, because within depth l it
+behaves like depth-first search and returns the first goal it meets. Its time
+cost is b to the power l, and its space cost is b times l, which is small. So
+everything depends on one decision: which limit to choose. The limit should
+come from knowledge of the problem, not from a guess. A useful value is the
+diameter of the state space, which is the largest number of actions needed to
+travel between any two states. On our Saudi map, no two cities are more than
+three roads apart, so a limit of three is safe. For the Romania map in the
+textbook, twenty cities give a diameter of nine. Now ask the obvious question.
+What do we do when the diameter is unknown? The answer is on the next slide.
+Do not choose one limit. Try every limit in order: zero, then one, then two,
+and so on. That idea is iterative deepening search.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{dls_summary}}
+
+\note{%
+This poster gathers depth-limited search onto one slide. On the left is the
+whole idea: a depth limit. Choose a limit, written as the letter l, and treat
+any node at depth l as if it had no children. Every node within depth l is
+searched exactly as depth-first search would search it; no node deeper than l
+is ever generated. The poster draws the limit as a fence. That one line is what turns depth-first search into a method that is
+guaranteed to terminate. Below it, the three answers. A solution. Failure,
+which means no goal exists anywhere in the space. Or cutoff, which means no
+goal was found within depth l, but one may still exist deeper. Cutoff is not
+failure, and students lose marks on that distinction every year. In the middle,
+the map with a limit of one. The search expands Riyadh and generates its four
+neighbours. Every one of them sits at depth one, which equals the limit, so
+none of them is allowed children. The stack empties and the answer is cutoff.
+Makkah is two roads away, so it was never generated at all. Raise the limit
+to two and the same algorithm finds Riyadh, Jeddah, Makkah. Only the number
+changed. On the right, the properties. Not complete, unless the limit is at
+least as large as the depth of the goal. Not optimal, because within depth l
+it is still depth-first search. Time order b to the l, and space order b times
+l, which keeps the depth-first memory advantage. And the last panel answers the
+obvious question: where does l come from? From knowledge of the problem. A good
+value is the diameter of the state space, the largest number of actions between
+any two states. On our map that is three; on the Romania map it is nine. And
+when you do not know the diameter, do not guess once. Try every limit in turn:
+zero, one, two, and so on. That is iterative deepening, the next slide.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Iterative Deepening Search}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Procedure: raise $\ell$ by one each round}
+\small Run \textbf{depth-limited search} with $\ell = 0$. Then $1$. Then $2$.
+Stop at the first limit that is not a \textcolor{danger}{cutoff}.
+\end{block}
+
+\begin{exampleblock}{Total cost of the restarts}
+\small Each restart discards the previous search --- yet the total is still
+$O(b^{d})$, because \textbf{almost every node is in the deepest level}.
+\end{exampleblock}
+
+\begin{alertblock}{Main benefit}
+\small BFS's completeness and optimality, at DFS's memory: $O(bd)$.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\centering
+\scriptsize
+\begin{tabular}{@{}rrr@{}}
+\toprule
+\textbf{Level} & \textbf{Nodes ($b=10$)} & \textbf{Share of total} \\
+\midrule
+$\le 3$ & $1{,}110$    & $0.1\%$ \\
+$4$     & $10{,}000$   & $0.9\%$ \\
+$5$     & $100{,}000$  & $9.0\%$ \\
+$6$     & \cellcolor{success!16}$1{,}000{,}000$ & \cellcolor{success!16}$90.0\%$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+\begin{block}{Repeated Work at Increasing Depths}
+\small Repeating levels 0--5 adds about $10\%$ more work. In return, the
+frontier memory decreases by a factor of $b^{d-1}$.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Iterative deepening resolves the choice on the previous slide. First, run DFS
+with a depth limit of zero. Then discard that search and run DFS with a limit
+of one. Repeat the process with limits of two, three, and so on. Stop when the
+search finds a goal. This method repeats work, but the table explains why the
+extra work is small. With a branching factor of ten, the deepest level contains
+ninety per cent of all nodes in the tree. All earlier levels together contain
+only ten per cent. Repeating those earlier levels therefore adds about ten per
+cent more work. In return, iterative deepening uses the frontier memory of DFS
+instead of the much larger frontier memory of BFS. For this reason, iterative
+deepening is a useful standard choice for uninformed search.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{ids_summary}}
+
+\note{%
+This poster puts iterative deepening on one slide. On the left, the whole idea
+in three pictures. Run depth-limited search with a limit of zero: cutoff. Discard
+that search and run again with a limit of one: cutoff. Discard that search and
+run again with a limit of two: a solution. Every round starts over from the root,
+and every earlier round is discarded. That looks wasteful, and the panel on the
+right explains why it is not. In the middle, the same three rounds on our map.
+Round one expands Riyadh alone. Round two generates its four neighbours but
+expands none of them, because they sit at the limit. Round three reaches Makkah
+through Jeddah and returns a solution of two actions. Riyadh was expanded in
+all three rounds; that repetition is the cost of the method. But read the amber
+box. The route returned is one thousand and thirty-five kilometres, while the
+route through Taif is eight hundred and forty and also two actions. Iterative
+deepening is optimal in the number of actions, not in kilometres, exactly like
+breadth-first search, and for exactly the same reason. On the right, the
+properties. Complete when the branching factor is finite, because the limit
+keeps growing. Optimal only when every step costs the same. Time order b to the
+d, the same order as breadth-first search. And space order b times d, which is
+the depth-first memory. The bottom-right panel is the argument. With a
+branching factor of ten and a goal at depth six, ninety per cent of all the
+nodes in the tree are in the deepest level. Every level above it together holds
+about ten per cent. So repeating all of those levels costs about ten per cent
+extra, and in exchange the frontier shrinks by a factor of b to the d minus
+one. Ten per cent more time for a frontier that fits in memory. That is why
+iterative deepening is the standard uninformed search.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Solution Depth and Path Cost}
+
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\samap[0.82]{
+  \node[trap,minimum size=0.62cm,font=\tiny\bfseries] at (jeddah) {Jeddah};
+  \node[startnode,minimum size=0.62cm,font=\tiny\bfseries] at (riyadh) {Riyadh};
+  \node[goalcity,minimum size=0.62cm,font=\tiny\bfseries]  at (makkah) {Makkah};
+  \draw[rejected] (riyadh) to[bend right=14] (jeddah);
+  \draw[rejected] (jeddah) -- (makkah);
+  \draw[chosen]   (riyadh) -- (taif);
+  \draw[chosen]   (taif) -- (makkah);
+}
+\end{column}
+
+\begin{column}{0.46\textwidth}
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Route} & \textbf{Drives} & \textbf{km} \\
+\midrule
+\textcolor{danger}{via Jeddah} & 2 & \cellcolor{danger!18}$1035$ \\
+\textcolor{success!60!black}{via Taif} & 2 & \cellcolor{success!16}$\bm{840}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+\begin{alertblock}{Equal Depth and Different Path Cost}
+\small BFS counts \textbf{drives}. It cannot prefer the cheaper of two
+two-drive routes --- so it returns whichever it meets first.
+\end{alertblock}
+
+\begin{block}{Reason for the suboptimal result}
+\small BFS is optimal only when all step costs are equal. Road distances
+differ, so the optimality guarantee does not apply.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now compare the two routes introduced earlier. Breadth-first search returned
+Riyadh, Jeddah, Makkah. The table shows that this route contains two actions and costs one
+thousand and thirty-five kilometres. The route through Taif is also two drives,
+and it is eight hundred and forty. Same depth, one hundred and ninety-five
+kilometres apart. The BFS route costs twenty-three per cent more. BFS cannot
+distinguish these routes because it counts actions, and both routes contain two
+actions. It returns the first route that it finds at this depth. The diagnosis
+box gives the reasoning required in the assessment. The algorithm is working
+as designed. The problem is that the condition for its optimality guarantee
+does not hold. We said BFS is optimal
+if every step costs the same. On a road map, steps do not cost the same;
+eighty-five kilometres and nine hundred and fifty kilometres are both one
+drive. The equal-cost assumption does not hold, so the BFS optimality guarantee
+does not apply. The next algorithm removes this assumption.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Uniform-Cost Search}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Expansion order: lowest path cost}
+\small Compare path costs instead of the number of actions. Always expand the
+node with the lowest path cost from the start.
+\end{block}
+
+\begin{exampleblock}{Frontier: priority queue on $\pathcost$}
+\small Frontier is a \textbf{priority queue} ordered by $\pathcost(n)$, the
+cost from the start to $n$.
+\end{exampleblock}
+
+\begin{alertblock}{Relation to other algorithms}
+\small UCS is Dijkstra's algorithm. BFS is the special case of UCS in which
+every edge cost equals 1.
+\end{alertblock}
+\end{column}
+
+\begin{column}{0.50\textwidth}
+\centering
+\tiny
+\textbf{Trace: removal order and $\pathcost$}
+
+\vspace{0.05cm}
+\begin{tabular}{@{}rlrl@{}}
+\toprule
+\textbf{\#} & \textbf{Pop} & $\bm{\pathcost}$ & \textbf{Then on frontier} \\
+\midrule
+1 & Riyadh & $0$   & Qas 320, Taif 750, Abha 880, Jed 950 \\
+2 & Qassim & $320$ & Hail 640, Medina 800, \ldots \\
+3 & Hail   & $640$ & (Medina via Hail 1070 --- worse) \\
+4 & Taif   & $750$ & \textbf{Makkah 840}, Jeddah $950\!\rightarrow\!920$ \\
+5 & Medina & $800$ & (Jeddah via Medina 1220 --- worse) \\
+6 & \cellcolor{success!16}\textbf{Makkah} & \cellcolor{success!16}$\bm{840}$
+  & \cellcolor{success!16}goal removed $\Rightarrow$ optimal \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize Riyadh $\rightarrow$ Taif $\rightarrow$ Makkah, $840$ km.
+UCS expands \textbf{5 cities} before confirming that this route is optimal.}
+\end{column}
+\end{columns}
+
+\note{%
+The solution is to stop counting actions and start comparing path costs.
+Uniform-cost search expands the node with the lowest path cost, regardless of
+its depth. Its frontier is a priority queue ordered by g, the path cost so far.
+Follow the trace. Riyadh is removed with cost zero and generates four cities
+with their path costs. Qassim has the lowest cost, three hundred and twenty, so
+it is removed next. Hail follows with a cost of six hundred and forty. At step
+four, Taif is removed with a cost of seven hundred and fifty. Expanding Taif
+generates Makkah with a cost of eight hundred and forty. The search has
+generated the goal, but it does not stop. It next expands Medina with a cost of
+eight hundred. Makkah is then the lowest-cost node on the frontier. UCS removes
+it and returns the optimal route with cost eight hundred and forty. UCS is
+equivalent to Dijkstra's algorithm in this setting. BFS is the special case in
+which every action has cost one. This explains why BFS is optimal only when
+step costs are equal.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Goal Testing in Uniform-Cost Search}
+
+\begin{columns}[T]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape},
+  n/.style={city,minimum size=0.72cm,font=\scriptsize\bfseries}]
+\node[n,fill=accent!35] (s) at (0,1.1) {S};
+\node[n]                (a) at (0,-0.5) {A};
+\node[n,fill=success!45,draw=success!70!black,double] (g) at (2.4,0.3) {G};
+\draw[road] (s) -- node[roadcost,pos=0.5]{10} (g);
+\draw[road] (s) -- node[roadcost]{1} (a);
+\draw[road] (a) -- node[roadcost,pos=0.5]{2} (g);
+\end{tikzpicture}
+
+\vspace{0.15cm}
+{\scriptsize Direct road S--G costs 10. The route through A costs 3.}
+\end{column}
+
+\begin{column}{0.54\textwidth}
+\small
+\begin{alertblock}{Goal test on \textbf{generation} --- suboptimal result}
+Expand S. Child G appears at cost $10$. It is the goal, so return $10$.
+\end{alertblock}
+
+\begin{exampleblock}{Goal test on \textbf{removal} --- optimal result}
+Expand S. Frontier: A at $1$, G at $10$. Pop A (cheapest). A regenerates G at
+$3$. Pop G at $\bm{3}$.
+\end{exampleblock}
+
+\begin{block}{When a path cost is final}
+\small A node is known to have the lowest available path cost only \textbf{when
+it is removed from the queue}. Therefore, UCS and A$^*$ apply the goal test
+when they remove a node.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+This example addresses a common assessment error. The graph has three nodes.
+S connects to G with cost ten. S also connects to A with cost one, and A
+connects to G with cost two. Suppose the algorithm applies the goal test when
+it generates a child. Expanding S generates G with cost ten, so the algorithm
+would return a solution with cost ten. However, the route through A costs only
+three. Now apply the goal test when removing a node from the frontier. After
+expanding S, the frontier contains A with cost one and G with cost ten. The
+algorithm removes A and generates a new path to G with cost three. It then
+removes G with cost three and returns the optimal solution. A node is known to
+have the lowest available path cost only when UCS removes it from the priority
+queue. Therefore, UCS applies the goal test when removing a node. A star uses
+the same rule in the next lecture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Uniform-Cost Search Properties}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\scriptsize
+\begin{tabular}{@{}p{1.3cm}p{4.1cm}@{}}
+\toprule
+Complete & \textcolor{success!60!black}{\textbf{Yes}}, if every step cost is
+           $\ge \varepsilon > 0$ \\[0.06cm]
+Optimal  & \textcolor{success!60!black}{\textbf{Yes}} for any positive
+           step costs \\[0.06cm]
+Time     & $O(b^{1+\lfloor C^{*}/\varepsilon\rfloor})$ \\
+Space    & $O(b^{1+\lfloor C^{*}/\varepsilon\rfloor})$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.12cm}
+{\scriptsize $C^{*}$ = cost of the optimal solution;
+$\varepsilon$ = smallest step cost.}
+
+\vspace{0.12cm}
+\begin{block}{Zero-Cost Step Condition}
+\small A zero-cost action can be repeated forever without raising $\pathcost$, so
+the search makes no progress.
+\end{block}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Optimality result}
+\small UCS is the first algorithm in this course that remains optimal when
+positive step costs are different.
+\end{exampleblock}
+
+\begin{alertblock}{Search effort}
+\small UCS expands \textbf{5 of 8 cities} to find a route through 2. It expands
+nodes in every direction, including Hail, which is 640 km north of Makkah.
+\end{alertblock}
+
+\vspace{0.05cm}
+{\scriptsize Remember this number. In the next lecture, A$^*$ returns the same
+answer after expanding \textbf{2 cities}.}
+\end{column}
+\end{columns}
+
+\note{%
+Uniform-cost search is complete when every step costs at least some positive
+value epsilon. The blue box explains why this condition is necessary. A
+zero-cost action can be repeated without increasing $g$, so the search may
+fail to make progress. UCS is optimal when step costs are positive. Unlike the
+BFS guarantee, this result does not require equal step costs. Now look at the
+red box, which introduces the problem for the next lecture. UCS expands five of
+the eight cities to find a route that passes through only two. It expands
+Qassim and Hail even though Hail is six hundred and forty kilometres north of
+Makkah. UCS does this because it has no estimate of the remaining cost to
+Makkah. It uses only the path cost so far. Remember that UCS expands five
+cities. In the next lecture, a different algorithm will return the same
+eight-hundred-and-forty-kilometre route after expanding only two cities.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{ucs_summary}}
+
+\note{%
+This poster puts uniform-cost search on one slide. Start on the left with the
+question that costs marks in the exam: when do you test for the goal? Three
+nodes are enough. S reaches G directly for ten. S reaches A for one, and A
+reaches G for two. If you test the goal when you generate a child, you return
+ten. If you test it when you remove a node, you pop A at one, regenerate G at
+three, and return three. A node's cost is final only when it is removed from
+the queue, so that is where the goal test belongs. Below it, the frontier
+itself: a priority queue ordered by g, the cost from the start. The cheapest
+node leaves first, regardless of depth. That single change is the whole
+difference from breadth-first search, and if every step costs one, uniform-cost
+search is breadth-first search. In the middle, the run on our map. Riyadh
+leaves at zero, Qassim at three hundred and twenty, Hail at six hundred and
+forty, Taif at seven hundred and fifty. Expanding Taif generates Makkah at
+eight hundred and forty, but the search does not stop there. Medina leaves at
+eight hundred, and only then is Makkah the cheapest node on the queue. It is
+removed, and the route Riyadh, Taif, Makkah, eight hundred and forty
+kilometres, is guaranteed optimal. On the right, the properties. Complete,
+provided every step costs at least some positive epsilon. Optimal
+unconditionally on positive costs, and this is the first algorithm in the
+course with that guarantee. Time and space are both b to the power one plus C
+star over epsilon, which means the memory is as bad as breadth-first search.
+And note the last panel. Uniform-cost search expanded five of the eight cities
+to find a route through two. It went north to Hail, six hundred and forty
+kilometres away from Makkah, because g tells it what a path has cost and
+nothing about what remains. Next lecture, A star returns the same route after
+expanding two cities.%
+}
+
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Bidirectional Search}
+
+\begin{columns}[T]
+\begin{column}{0.45\textwidth}
+\begin{block}{Two searches at once}
+\small Do not search from one end. Run \textbf{two} searches at the same time:
+forward from $\startstate$, backward from the goal. Stop when the two
+frontiers \textbf{meet}.
+\end{block}
+
+\begin{exampleblock}{Why this is cheaper}
+\small Two trees of depth $d/2$ cost far less than one tree of depth $d$:
+$$2\,b^{d/2} \;\lll\; b^{d}$$
+\end{exampleblock}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\centering
+\only<1>{\textbf{One road from each end}\par\vspace{0.05cm}
+\samap[0.66]{
+  \node[expanded] at (riyadh) {Riyadh};
+  \node[backward] at (makkah) {Makkah};
+  \node[onfrontier] at (qassim) {Qassim};
+  \node[onfrontier] at (abha)   {Abha};
+  \node[onfrontier] at (taif)   {Taif};
+  \node[onfrontier] at (jeddah) {Jeddah};}
+\par\vspace{0.05cm}
+{\scriptsize \textcolor{secondary}{$\blacksquare$} forward from Riyadh \quad
+\textcolor{success!60!black}{$\blacksquare$} backward from Makkah}}
+\only<2>{\textbf{Jeddah and Taif reached from both ends}\par\vspace{0.05cm}
+\samap[0.66]{
+  \draw[chosen] (riyadh) to[bend right=14] (jeddah);
+  \draw[chosen] (jeddah) -- (makkah);
+  \node[expanded] at (riyadh) {Riyadh};
+  \node[backward] at (makkah) {Makkah};
+  \node[meetnode] at (jeddah) {Jeddah};
+  \node[meetnode] at (taif)   {Taif};}
+\par\vspace{0.05cm}
+{\scriptsize Each side searched only \textbf{one} road deep to find a
+\textbf{two}-road route.}}
+
+\vspace{0.08cm}
+\scriptsize
+\begin{tabular}{@{}crr@{}}
+\toprule
+$d$ ($b=10$) & one search & two searches \\
+\midrule
+$4$ & $10{,}000$ & \cellcolor{success!16}$200$ \\
+$6$ & $1{,}000{,}000$ & \cellcolor{success!16}$2{,}000$ \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+
+\note{%
+The last uninformed strategy changes the shape of the search instead of the
+order of the frontier. Every algorithm so far grew one tree, starting at the
+initial state. Bidirectional search grows two trees at the same time. One grows
+forward from the start. The other grows backward from the goal. The search
+stops when the two frontiers contain the same state, because at that moment a
+complete path exists: the forward part joins the backward part at the meeting
+state. Now consider why this helps so much. Search cost grows exponentially
+with depth. Two trees of depth d over two are therefore much cheaper than one
+tree of depth d. The table shows the effect with a branching factor of ten. At
+depth six, one search generates about one million nodes, while two searches of
+depth three generate about two thousand. That is a saving of a factor of five
+hundred, from the same algorithm. On the map, the forward search from Riyadh
+and the backward search from Makkah each move only one road before both reach
+Jeddah and Taif. Two roads of search produced the two-road route.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What Bidirectional Search Requires}
+
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{alertblock}{You must know the goal \textit{state}}
+\small A goal \textit{test} is not enough --- you cannot search backward from
+``the board is checkmate''. There are millions of such boards.
+\end{alertblock}
+
+\begin{block}{You must be able to move backward}
+\small The backward search needs \textbf{predecessors}. Roads are reversible,
+so the map is fine. Frying an egg cannot be reversed.
+\end{block}
+\end{column}
+
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Test on generation, not on pop}
+\small Check whether a \textbf{newly generated} node is in the \textit{other}
+side's reached set. Waiting until the node is popped wastes a whole level.
+\end{exampleblock}
+
+\begin{block}{Memory cost and optimality}
+\small Both frontiers must stay in memory: $O(b^{d/2})$ --- smaller than BFS,
+but still exponential. And the \textbf{first} meeting is not automatically the
+\textbf{cheapest} route.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+{\scriptsize \textbf{Complete} and \textbf{optimal} under the same condition
+as BFS (equal step costs, and the cheapest meeting is confirmed before
+stopping). \quad \textbf{Time and space:} $O(b^{d/2})$.}
+
+\note{%
+Bidirectional search sounds like a free improvement, so we must state what it
+costs. First, you must know the goal state itself, not only a goal test. You
+cannot search backward from the sentence, the board is in checkmate, because
+millions of different boards satisfy it. Route planning is the ideal case,
+because there is exactly one destination. Second, the backward search needs
+predecessors. It must ask which states lead into this state. Roads are
+reversible, so the map is fine, but many problems are not. You cannot unfry an
+egg. Third, there is a detail that is often asked in exams. The meeting test
+must be applied when a node is generated, not when it is popped. If you wait
+until the node is popped, you continue expanding an entire extra level for no
+reason. Fourth, the memory cost is real. Both frontiers must be stored, so the
+space is b to the power d over two. That is much smaller than breadth-first
+search, but it is still exponential. Finally, note that the first meeting does
+not always give the cheapest route. To guarantee an optimal solution, the
+search must confirm that no cheaper meeting is still possible before it stops.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{bidir_summary}}
+
+\note{%
+Use this page to close bidirectional search. On the left, the reason it works:
+one tree of depth d against two trees of depth d over two. Because cost is
+exponential in depth, halving the depth halves the exponent, and that is a far
+larger saving than halving the total. The table makes it concrete. With a
+branching factor of ten and a goal at depth six, one search generates about a
+million nodes and two searches generate about two thousand, a factor of five
+hundred. On the map, the forward search from Riyadh and the backward search
+from Makkah each move only one road before Jeddah appears in both reached sets, and
+the search stops. Point at the orange caveat, because it is the exam trap.
+The first meeting is not automatically the cheapest route: Taif also meets,
+and the route through Taif costs eight hundred and forty kilometres against
+one thousand and thirty five through Jeddah. To be optimal the search must
+confirm that no cheaper meeting remains. Finally read the four requirements on
+the right. You need the goal state itself, not a goal test. You need
+predecessors, so the actions must be reversible. You must test for the meeting
+when a node is generated, because waiting until it is removed wastes a whole
+level. And you must hold two frontiers in memory at once.
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Algorithm Comparison}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Comparison of Uninformed Search Algorithms}
+
+\centering
+\small
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+\textbf{Algorithm} & \textbf{Frontier} & \textbf{Complete} & \textbf{Optimal}
+ & \textbf{Time} & \textbf{Space} \\
+\midrule
+BFS & FIFO queue & \textcolor{success!60!black}{Yes}
+    & \textcolor{warning!60!black}{Yes\,$^{*}$} & $O(b^{d})$
+    & \cellcolor{danger!15}$O(b^{d})$ \\
+DFS & LIFO stack & \textcolor{danger}{No\,$^{\dagger}$}
+    & \textcolor{danger}{No} & $O(b^{m})$
+    & \cellcolor{success!16}$O(bm)$ \\
+DLS & LIFO + limit $\ell$ & \textcolor{danger}{No\,$^{\S}$}
+    & \textcolor{danger}{No} & $O(b^{\ell})$
+    & \cellcolor{success!16}$O(b\ell)$ \\
+IDS & LIFO + limit & \textcolor{success!60!black}{Yes}
+    & \textcolor{warning!60!black}{Yes\,$^{*}$} & $O(b^{d})$
+    & \cellcolor{success!16}$O(bd)$ \\
+UCS & priority queue $\pathcost$ & \textcolor{success!60!black}{Yes\,$^{\ddagger}$}
+    & \cellcolor{success!16}\textcolor{success!60!black}{\textbf{Yes}}
+    & $O(b^{1+\lfloor C^{*}\!/\varepsilon\rfloor})$
+    & \cellcolor{danger!15}$O(b^{1+\lfloor C^{*}\!/\varepsilon\rfloor})$ \\
+Bi-dir. & two FIFO queues & \textcolor{success!60!black}{Yes}
+    & \textcolor{warning!60!black}{Yes\,$^{*}$}
+    & \cellcolor{success!16}$O(b^{d/2})$ & $O(b^{d/2})$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.05cm}
+{\scriptsize $^{*}$ only if every step costs the same \quad
+$^{\dagger}$ yes on a finite space with a reached set \quad
+$^{\ddagger}$ needs step costs $\ge \varepsilon > 0$ \quad
+$^{\S}$ yes only if $\ell \ge d$ \quad
+bi-directional also needs a known goal \textbf{state} and predecessors}
+
+\vspace{0.1cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{No single best algorithm}
+\small No algorithm is best for every problem. Each algorithm has benefits and
+limitations.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Common choices}
+\small Equal step costs and limited memory $\Rightarrow$ \textbf{IDS}.
+Different step costs and an optimal solution $\Rightarrow$ \textbf{UCS}.
+One known goal state and reversible actions $\Rightarrow$ \textbf{bi-directional}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This table compares the six algorithms. BFS is complete and conditionally
+optimal, but it requires much memory. DFS has the lowest frontier memory cost,
+but it is not optimal and is not complete in general. IDS has low frontier
+memory and provides both guarantees when step costs are equal. This makes IDS
+a common uninformed search choice. UCS is optimal even when step costs differ,
+but it may require much time and memory. No algorithm is best for every
+problem. An engineer must identify which properties are required and which
+costs are acceptable. In practice, use iterative deepening when step costs are
+equal and memory is limited. Use uniform-cost search when step costs differ and
+the solution must have the lowest cost. Use bidirectional search when you know
+exactly one goal state and the actions can be reversed, because it is the only
+strategy in the table whose exponent is d over two instead of d.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\centering
+\vspace*{-0.4em}
+\makebox[\linewidth][c]{%
+  \includegraphics[width=1.05\linewidth,height=0.99\textheight,keepaspectratio]{compare_summary}}
+
+\note{%
+This single page is the whole lecture. Read it column by column, not row by
+row. The frontier column is the algorithm: a first in first out queue gives
+breadth first search, a stack gives depth first search, a stack with a depth
+limit gives depth limited search, a stack whose limit grows by one each round
+gives iterative deepening, a priority queue ordered by path cost gives uniform cost search,
+and two queues give bidirectional search. Everything else in the table is a
+consequence of that one choice. Now read the guarantee columns. Only uniform
+cost search is optimal without a condition. Breadth first search, iterative
+deepening and bidirectional search are optimal only when every step costs the
+same. Depth first search is never optimal. Then read the price columns. The
+two algorithms with the best guarantees, breadth first and uniform cost, are
+exactly the two whose space is exponential. Iterative deepening is the row
+that buys breadth first guarantees at depth first memory, and bidirectional
+search is the only row whose exponent is d over two. The last column brings
+this back to our map. Breadth first search found a route of two roads costing
+one thousand and thirty five kilometres. Uniform cost search found the
+cheapest route at eight hundred and forty. That difference of one hundred and
+ninety five kilometres is the difference between shortest and cheapest.
+Finally, note the line in red. None of these six algorithms used an estimate
+of the distance to Makkah. The next lecture adds that estimate.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Uninformed Search}
+
+\begin{enumerate}
+\item \textbf{Every search algorithm uses one loop.} The frontier order
+defines the algorithm: queue, stack, or priority queue.
+\item \textbf{Each guarantee has a computational cost.} BFS can be optimal
+when step costs are equal, but it uses much memory. DFS uses less frontier
+memory, but it is not optimal. IDS adds about $10\%$ more work to combine useful
+properties of BFS and DFS. Bidirectional search saves the most, $b^{d/2}$, but
+needs a known goal state.
+\item \textbf{Shortest and cheapest are different questions.} BFS counts
+drives, UCS counts kilometres, and on our map that was 195~km.
+\end{enumerate}
+
+\vspace{0.15cm}
+\begin{block}{Learning Check}
+\small Given a weighted graph and a memory limit, which algorithm would you
+use? Why are the others less suitable?
+\end{block}
+
+\vspace{0.1cm}
+\begin{center}
+\small \textbf{Still open:} every strategy today was \textit{uninformed}. We have a
+map, we can \textit{see} that Taif lies towards Makkah and Hail does not, but
+no algorithm used this distance. Lecture 03b uses it.
+\end{center}
+
+\note{%
+Remember three main ideas. First, every search algorithm today used the same
+loop. The method for ordering the frontier defined the algorithm. A FIFO queue
+gave us breadth-first search. A stack gave us depth-first search. A priority
+queue ordered by path cost gave us uniform-cost search. Second, each guarantee
+has a computational cost. BFS can be optimal when step costs are equal, but it
+uses much memory. DFS uses less frontier memory, but it is not optimal. IDS
+combines useful properties of both methods with about ten per cent more work.
+Third, the path with the fewest actions and the path with the lowest cost can
+be different. Our two routes both contain two actions, but their costs differ
+by one hundred and ninety-five kilometres. One question remains. All four
+algorithms are uninformed. They do not use the map direction to estimate which
+city is closer to Makkah. Uniform-cost search expanded five cities to find a
+route through two. In the next lecture, an estimate of the remaining cost will
+reduce the number of expanded cities from five to two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 03b} --- Informed Search: heuristics, Greedy, A$^*$}\\[0.3cm]
+    {\normalsize Reading: \textbf{AIMA} ch.~3.5--3.6}\\[1.0cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,44 @@
+% ================================================================ MIXED PRACTICE
+\section{Mixed practice: choose the tool yourself}\label{sec:mixed}
+In the exam, a question does not tell you which chapter it comes from. Here the problems are mixed. For each one, first write the \textbf{tool} you will use (step 2 of the routine), then solve.
+
+\begin{turnbox}
+\Turn{M1: which tool?}
+For each situation, name the tool and write only the \emph{first step} of the solution. Do not compute.
+\begin{enumerate}[label=(\roman*)]
+\item A warehouse robot must decide the order of its moves, given what each move needs and what it changes.
+\item A hospital knows $P(\p{cough}\cond\p{flu})$ from a study and wants $P(\p{flu}\cond\p{cough})$ for one patient.
+\item A robot vacuum can slip on a wet floor. Each room gives a reward, and the robot must choose a direction in every room.
+\item Two ride-hailing apps in Dammam each set a price, and each app's profit depends on both prices.
+\item A graph with arrows links exam difficulty, study time and grade. Once the grade is known, does the difficulty tell you anything about the study time?
+\item A table gives 8 probabilities for three yes/no variables, and the question asks for one variable given another.
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{M2: the parking sensor.}
+At an airport car park in Riyadh, 70\% of spaces are taken at noon. A sensor above each space shows a green light (``free'') for 95\% of free spaces, and by mistake for 10\% of taken spaces. Khalid drives to a space with a green light.
+(a) Name the tool. (b) Compute the probability that the space is really free. (c) Without computing, say whether the answer goes up or down at 3\,am, when only 20\% of spaces are taken. Why?
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{M3: harvest now or wait?}
+A farmer in Qassim can \textbf{harvest today} and earn 50 (thousand SAR) for sure, or \textbf{wait one day}. If he waits, the price rises with probability 0.7 (he earns 80), or rain spoils part of the crop with probability 0.3 (he earns 10). Tomorrow's money is discounted by $\gamma=0.95$.
+(a) Name the tool. (b) Compute the expected utility of waiting. Which action should he choose? (c) What sure amount today would make the two actions equally good?
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{M4: find the mistake.}
+Use the network of Chapter~\ref{sec:bn}. Omar writes: ``The roads are wet, so $P(r\cond w)=P(w\cond r)=0.9$.''
+(a) Name his mistake. (b) Compute the correct $P(r\cond w)$. Which nodes did you need, and why could you drop the others?
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{M5: one situation, three tools.}
+A delivery robot at a hospital in Dammam must bring medicine from the Pharmacy to Ward~2.
+(a) The robot first writes the task with the action schemas $\p{Move}$, $\p{Pick}$ and $\p{Drop}$. Which kind of problem is this, and which assumption about the world does it make about the corridors?
+(b) In real corridors the robot slips with probability 0.1 on every move. Which model from this guide can include the slip, and what does it return instead of a plan?
+(c) A second robot uses the same lift. Each robot chooses ``use the lift now'' or ``wait''. Which model describes this, and what do you check in each cell?
+\end{turnbox}
+
+\input{parts/08b_objective}

@@ -1,0 +1,303 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 3 --- Solutions}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\raggedright\hyphenpenalty=10000\exhyphenpenalty=10000
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 3 --- Female Section}\\[0.2em]{\bfseries WITH SOLUTIONS}\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 30 minutes\\
+\textbf{Total Marks:} & 20 points\\
+\textbf{Topics:} & Automated planning: describing facts and actions (L09a); finding the plan (L09b)\\
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item You have 30 minutes for 20 questions. Each question is worth 1 point.
+\item For each of the 15 MCQs, choose one answer.
+\item For each of the 5 MSQs (Select all that apply), choose every correct answer. You can earn partial credit. Each wrong selection cancels one correct selection. The lowest score for a question is zero.
+\item In the action tables, R is the robot, o is an object, and l is a location. The robot has one gripper and can hold one object at a time.
+\item In the library, Book and Laptop are objects. Shelf and Desk are locations.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ}
+A library robot uses a general planner. The library gives it a new task. What does the programmer give the planner?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A new search algorithm for this task.
+\item A description of the actions and the new task.
+\item A separate set of instructions for each library shelf.
+\item A record of past actions so the planner can learn the task.
+\item A list of distances from every shelf to the goal.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} An action schema tells the planner when it can use an action and how the action changes the state. The planner can read a new task description and use the same search algorithm.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MSQ}
+Which situations break an assumption of classical planning? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The robot has one gripper, so it holds one object at a time.
+\item The Laptop can slip from the gripper, so Pick has two possible results.
+\item A librarian moves books while the robot is still planning.
+\item The goal says nothing about where the robot must be at the end.
+\item A dark corner hides part of the Shelf from the robot's camera.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: B, C, E.} A slipping laptop gives Pick two possible results. A librarian moving books changes the world during planning. A hidden shelf prevents the robot from observing the whole state.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MCQ}
+In Drop(o, l), o is an object and l is a location. What does the precondition describe?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The facts that become true after the drop, such as At(o, l) and HandEmpty.
+\item The facts that become false after the drop, such as Holding(o).
+\item The order in which the robot must drop the two objects.
+\item The places where the robot is not allowed to go.
+\item The facts that must be true before the robot can drop o at l.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Drop requires both Holding(o) and At(R, l). The robot must hold the object and be at the location where it will drop it.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MCQ}
+The library robot R has one gripper. The initial state is s0 = \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), HandEmpty\}. What does this state tell you about Holding(Laptop)?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item False. The state does not list Holding(Laptop).
+\item Unknown. The state gives no value for Holding(Laptop).
+\item True. The robot can hold the Laptop whenever it is at the same location.
+\item True. The Laptop is one of the objects in the task.
+\item Undefined. Holding cannot describe the Laptop.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} The closed-world assumption treats facts missing from the state as false. Holding(Laptop) is missing from s0, so it is false.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MSQ}
+The library robot R has one gripper. Before the robot picks up the Laptop, At(Book, Desk) is true. The robot then uses Pick(Laptop, Shelf). This action does not mention the Book. Which statements are true? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item At(Book, Desk) is true after Pick.
+\item The location of the Book becomes unknown.
+\item The planner can keep the location of the Book without a separate rule.
+\item Pick must include At(Book, Desk) in its add list to keep it true.
+\item If At(Book, Shelf) was false before Pick, it stays false.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: A, C, E.} STRIPS keeps the value of any fact outside the add and delete lists. At(Book, Desk) was true before Pick(Laptop, Shelf), so it is still true afterward. No separate rule is needed to keep it true.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MSQ}
+The library robot R has one gripper. The goal is g = \{At(Book, Shelf), At(Laptop, Desk)\}. Which states satisfy this goal? Select all that apply.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Shelf), At(Book, Shelf), At(Laptop, Desk), HandEmpty\}
+\item \{At(R, Shelf), At(Book, Shelf), Holding(Laptop)\}
+\item \{At(R, Desk), At(Book, Desk), At(Laptop, Shelf), HandEmpty\}
+\item \{At(R, Shelf), At(Book, Desk), At(Laptop, Desk), HandEmpty\}
+\item \{At(R, Desk), At(Book, Shelf), At(Laptop, Desk), HandEmpty\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: A, E.} A state satisfies g when it contains both At(Book, Shelf) and At(Laptop, Desk). The goal allows either robot location.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ}
+The library robot R has one gripper. The initial state is s0 = \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), HandEmpty\}. The robot uses Pick(Laptop, Shelf). Use the action table to find the new state.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Shelf), At(Book, Desk), Holding(Laptop)\}
+\item \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), Holding(Laptop)\}
+\item \{At(R, Shelf), At(Book, Desk), Holding(Laptop), HandEmpty\}
+\item \{At(Book, Desk), Holding(Laptop)\}
+\item \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), HandEmpty\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} The robot and the Laptop are at the same location, and the gripper is empty. Remove At(Laptop, Shelf) and HandEmpty. Add Holding(Laptop). The robot and the Book keep their locations.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MCQ}
+The library robot R has one gripper. The current state is s = \{At(R, Desk), Holding(Laptop), At(Book, Shelf)\}. The robot uses Move(Desk, Shelf). Which state does the action table give after the move?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(R, Shelf), Holding(Laptop), At(Laptop, Shelf), At(Book, Shelf)\}
+\item \{At(R, Shelf), At(Book, Shelf)\}
+\item \{At(R, Desk), At(R, Shelf), Holding(Laptop), At(Book, Shelf)\}
+\item \{At(R, Shelf), Holding(Laptop), At(Book, Shelf)\}
+\item \{At(R, Desk), Holding(Laptop), At(Book, Shelf)\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} Move replaces At(R, Desk) with At(R, Shelf). The robot still holds the Laptop, and At(Book, Shelf) stays true.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ}
+The library has four objects (Book, Laptop, Pen and Charger) and two locations (Shelf and Desk). Only these objects can be picked up. Using the table, how many different ground actions are there in total?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item 20: 8 Pick, 8 Drop and 4 Move.
+\item 16: 8 Pick and 8 Drop. Move is not counted.
+\item 18: 8 Pick, 8 Drop and 2 Move.
+\item 17: 8 Pick, 8 Drop and 1 Move.
+\item 3: one per schema, as a schema is an action.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} There are 4 objects and 2 locations, so there are 8 Pick actions and 8 Drop actions. The robot can move from Shelf to Desk or from Desk to Shelf. The total is 8 + 8 + 2 = 18.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MCQ}
+Which information belongs in the PDDL domain file for the library robot?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The objects, the initial state and the goal of one task of the robot.
+\item The types, the predicates and the action schemas, written once for all tasks.
+\item The plan that the planner found for the last task of the robot.
+\item Only the goal facts of the task, with one line for each goal fact.
+\item The search algorithm that the planner must use for this robot.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} The domain file defines the types, predicates and action schemas. The problem file gives the objects, initial state and goal for one task.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 11 --- MCQ}
+A planner uses the breadth-first search algorithm from Lecture 3. How does it use the action schemas during forward search?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item It uses the schemas to replace the frontier with a list of goals.
+\item It uses the schemas to search backward from the goal.
+\item It reads the initial state from the precondition of the first schema.
+\item It uses the schemas to find applicable actions and their results.
+\item It reads a complete plan from the add list of each schema.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} Forward search begins at the initial state. At each step, the planner checks the action preconditions and uses the add and delete lists to find the next states. It looks for a state that contains every goal fact.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 12 --- MSQ}
+The library robot R has one gripper. The initial state is s0 = \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), HandEmpty\}. Which actions can the robot take as its first step? Select all that apply.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Move(Desk, Shelf)
+\item Move(Shelf, Desk)
+\item Pick(Book, Desk)
+\item Drop(Laptop, Desk)
+\item Pick(Laptop, Shelf)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: B, E.} Pick(Laptop, Shelf) is possible because the robot and the Laptop are together and HandEmpty is true. Move(Shelf, Desk) is also possible because the robot is at Shelf and the destination is different.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 13 --- MCQ}
+In breadth-first search, what does the reached set store, and how does the search use it?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Every action already tried, so that no action is ever used twice in the same plan.
+\item Every goal fact already true, so that the goal test can be skipped later.
+\item Every state already seen, so a repeated state (s0 after a pick and a drop) is skipped.
+\item Only the last state visited, so that the search uses less memory.
+\item Every plan already found, so that the search can return the longest one.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Picking up an object and putting it back restores the same set of facts. Breadth-first search records states in the reached set so it can skip a state it has already found.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 14 --- MCQ}
+The library robot R has one gripper. The initial state is s0 = \{At(R, Shelf), At(Laptop, Shelf), At(Book, Desk), HandEmpty\}. The goal is g = \{At(Book, Shelf), At(Laptop, Desk)\}. Which plan can the robot carry out from start to finish to reach the goal?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick(Laptop, Shelf); Move(Shelf, Desk); Pick(Book, Desk); Drop(Laptop, Desk); Move(Desk, Shelf); Drop(Book, Shelf)
+\item Pick(Laptop, Shelf); Drop(Laptop, Desk); Move(Shelf, Desk); Pick(Book, Desk); Move(Desk, Shelf); Drop(Book, Shelf)
+\item Move(Shelf, Desk); Pick(Book, Desk); Move(Desk, Shelf); Drop(Book, Shelf); Drop(Laptop, Desk)
+\item Pick(Laptop, Shelf); Move(Shelf, Desk); Drop(Laptop, Desk); Pick(Book, Desk); Drop(Book, Shelf)
+\item Pick(Laptop, Shelf); Move(Shelf, Desk); Drop(Laptop, Desk); Pick(Book, Desk); Move(Desk, Shelf); Drop(Book, Shelf)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} First deliver the Laptop to Desk. Dropping it frees the gripper. The robot can then pick up the Book, return to Shelf, and drop it there. Both goal facts now hold.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 15 --- MCQ}
+A library has 60 books. A reader needs only 2 books. Why might breadth-first forward search explore many states?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Pick can be used only if at most ten objects are in a location.
+\item Many applicable actions move objects that the goal does not mention.
+\item A large number of objects makes every shortest plan impossible to find.
+\item The planner must write a separate heuristic for each object.
+\item The planner starts at the goal and must guess the initial state.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: B.} The search considers every action whose preconditions hold. With an empty gripper, the robot can pick up any object at its location. Each choice can create a new state, even when the goal concerns other objects.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 16 --- MCQ}
+In backward search, how does the planner decide whether an action is relevant to a goal g?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Its precondition is true in the start state s0 of the task.
+\item It is applicable in every state that the search visits.
+\item It adds at least one fact of g, and it deletes no fact of g.
+\item It deletes at least one fact of g, and it adds no fact of g.
+\item It moves the robot to a place that is named in g.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: C.} Backward search considers an action if its add list contains a goal fact and its delete list contains no goal fact. The action can then achieve part of the goal and preserve the rest.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 17 --- MSQ}
+The library robot R has one gripper. The goal is g = \{At(Book, Shelf), At(Laptop, Shelf)\}. Which actions are relevant to this goal in backward search? Select all that apply.
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Drop(Book, Shelf)
+\item Move(Desk, Shelf)
+\item Drop(Laptop, Shelf)
+\item Pick(Book, Shelf)
+\item Drop(Laptop, Desk)
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answers: A, C.} Each Drop at Shelf adds one required object location and deletes only a Holding fact. Neither Drop removes a goal fact.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 18 --- MCQ}
+The library robot R has one gripper. The goal is g = \{At(Book, Shelf), At(Laptop, Desk)\}. Use regression through Drop(Book, Shelf). Which facts must be true just before this action for the goal to hold after it?
+\begin{center}\small\begin{tabular}{@{}p{0.2\linewidth}p{0.3\linewidth}p{0.2\linewidth}p{0.22\linewidth}@{}}\toprule
+\textbf{Action} & \textbf{Precondition} & \textbf{Add list} & \textbf{Delete list}\\\midrule
+Move(from, to) & At(R, from), from \ensuremath{\neq} to & At(R, to) & At(R, from)\\
+Pick(o, l) & At(o, l), At(R, l), HandEmpty & Holding(o) & At(o, l), HandEmpty\\
+Drop(o, l) & Holding(o), At(R, l) & At(o, l), HandEmpty & Holding(o)\\
+\bottomrule\end{tabular}\end{center}
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item \{At(Book, Shelf), Holding(Book), At(R, Shelf), At(Laptop, Desk)\}
+\item \{Holding(Book), At(R, Shelf)\}
+\item \{At(Laptop, Desk), HandEmpty\}
+\item \{Holding(Book), At(R, Desk), At(Laptop, Desk)\}
+\item \{Holding(Book), At(R, Shelf), At(Laptop, Desk)\}
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: E.} Drop adds At(Book, Shelf), so remove that fact from g. Add the two preconditions, Holding(Book) and At(R, Shelf). Keep At(Laptop, Desk) because Drop does not change it.}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 19 --- MCQ}
+The library robot R has one gripper. The goal is g = \{At(Book, Shelf), At(Laptop, Desk)\}. The current state is s = \{At(R, Desk), At(Laptop, Desk), At(Book, Desk), HandEmpty\}. For this task, h(s) counts the goal facts missing from s. What is h(s)?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item h(s) = 3. Three actions are still needed.
+\item h(s) = 2. The goal has two facts.
+\item h(s) = 0. The robot is next to both objects.
+\item h(s) = 1. One goal fact is missing from s.
+\item h(s) = 4. The state s has four facts.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: D.} At(Laptop, Desk) is already true. Only At(Book, Shelf) is missing, so h(s) = 1. The robot still needs three actions to deliver the Book (Pick, Move and Drop).}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 20 --- MCQ}
+In the library task, two facts about object locations are missing at the start. The shortest plan takes six actions. Why is two a valid lower bound?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Each action can add at most one missing goal fact.
+\item Every action in a shortest plan adds exactly one missing goal fact.
+\item The number of missing facts is always half the shortest plan length.
+\item The estimate includes all the moves needed to reach each object.
+\item The estimate counts how many facts are true in the initial state.
+\end{enumerate}
+{\color{quizblue}\textbf{Correct answer: A.} Each action costs one step and can add at most one of these goal facts. Each missing fact therefore needs a separate action. Ignoring preconditions lets the relaxed planner use a Drop immediately. The real robot may need extra steps to pick up and carry the object.}\par\medskip
+\end{document}

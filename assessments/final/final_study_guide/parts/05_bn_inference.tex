@@ -1,0 +1,69 @@
+% ================================================================ CHAPTER 5: INFERENCE IN BAYESIAN NETWORKS
+\section{Inference in Bayesian networks}\label{sec:inference}
+\textit{Lecture L11c (probabilistic inference).}
+
+\begin{keybox}
+\Key{Key ideas}
+\begin{itemize}
+\item Three kinds of variables: the \textbf{query} $X$ (asked about), the \textbf{evidence} $e$ (observed), the \textbf{hidden} variables $Y$ (everything else that is still needed).
+\item \textbf{Drop first.} Keep only the query, the evidence and their \textbf{ancestors}. Every other node sums to 1 and disappears. Only the kept nodes that are not observed are hidden.
+\item \textbf{Enumeration}: $P(X\cond e)=\alpha\sum_{y}P(X,e,y)$. For each value of the query: sum over every combination of hidden values; each term is the product of one table entry per kept node. Normalise once, at the end.
+\item \textbf{Variable elimination}: move each sum next to the tables that use it, compute it \emph{once}, store the result as a small table (a \textbf{factor}), and reuse it. Same answer as enumeration, less work. The rule behind it: $2\times3+2\times4=2\times(3+4)$.
+\item \textbf{Cost}: a chain of $n$ hidden true/false nodes gives $2^n$ terms by enumeration and about $4n$ products by elimination. The elimination \textbf{order} matters. In general networks, exact inference is NP-hard.
+\end{itemize}
+\end{keybox}
+
+\begin{trapbox}
+\Traps
+\begin{itemize}[itemsep=0pt]
+\item Forgetting the prior of a root query, such as $P(o)$, before you normalise.
+\item Normalising in the middle. Keep the unnormalised numbers until the last line.
+\item Keeping a node that is not an ancestor of the query or the evidence. It only adds work, and it is a common source of arithmetic slips.
+\end{itemize}
+\end{trapbox}
+
+\subsection*{Worked example: why was the student late?}
+Use the network of Chapter~\ref{sec:bn} (late for the 8\,am class). The student arrived late ($l$).
+
+\textbf{Questions.} (a) For $P(O\cond l)$, which nodes can you drop, and which are hidden? (b) Compute $P(o\cond l)$ by enumeration. (c) The student then says there was a traffic jam. Compute $P(o\cond l,t)$, then $P(o\cond l,\neg t)$, and explain. (d) Which part of the work in (b) can be computed once and reused?
+
+\begin{worked}
+\Step{(a) Drop, then name.} Query $O$, evidence $L$. Ancestors of $L$: $T$, $O$, $R$. Drop $W$ and $Y$: they are not ancestors of $O$ or $L$. Hidden: \Result{$R$ and $T$}.
+
+\FigRoles
+
+\Step{(b) One sum per query value.}
+\[P(o,l)=P(o)\sum_{t}\Big[\textstyle\sum_{r}P(r)P(t\cond r)\Big]P(l\cond t,o).\]
+The bracket is $P(t)$: $0.3\times0.8+0.7\times0.2=0.38$, so $P(\neg t)=0.62$.\\
+$o$: \ $0.1\times(0.38\times0.9+0.62\times0.7)=0.1\times0.776=0.0776$.\\
+$\neg o$: \ $0.9\times(0.38\times0.5+0.62\times0.05)=0.9\times0.221=0.1989$.\\
+Normalise: $P(o\cond l)=0.0776/(0.0776+0.1989)=0.0776/0.2765=$ \Result{0.281}.
+\Key{Check:} the prior was $P(o)=0.1$. Being late is evidence for oversleeping, so the belief went up.
+
+\Step{(c) Add evidence on the other cause.} With $t$ observed, nothing is hidden except $R$, which now sums to 1:\\
+$o$: $0.1\times0.9=0.09$; \ $\neg o$: $0.9\times0.5=0.45$; \ $P(o\cond l,t)=0.09/0.54=$ \Result{0.167}.\\
+With $\neg t$: $o$: $0.1\times0.7=0.07$; \ $\neg o$: $0.9\times0.05=0.045$; \ $P(o\cond l,\neg t)=0.07/0.115=$ \Result{0.609}.\\
+\textbf{Explanation.} $T$ and $O$ are two causes of the observed effect $L$ (a collider). In these tables each cause makes lateness more likely. The traffic jam already explains the lateness, so oversleeping becomes less likely (0.281 $\to$ 0.167): \textbf{explaining away}. With no jam, something else must explain the lateness, so oversleeping becomes more likely (0.281 $\to$ 0.609).
+
+\FigExplainAway
+
+\Step{(d) Spot the repeated sum.} The inner sum $\sum_r P(r)P(t\cond r)$ does not depend on $O$. Enumeration computes it again for $o$ and for $\neg o$. Variable elimination computes the factor $f_1(T)=\langle0.38,\ 0.62\rangle$ once and reuses it.
+\end{worked}
+
+\begin{turnbox}
+\Turn{5.1: was it the rain?}
+Same network and tables. The student is late ($l$).
+\begin{enumerate}[label=(\alph*)]
+\item For $P(R\cond l)$, which nodes do you drop? Which are hidden?
+\item First compute the factor $g(T)=\sum_{o}P(o)\,P(l\cond T,o)$ for $T=t$ and $T=\neg t$.
+\item Use $g$ to compute $P(r,l)$, $P(\neg r,l)$ and $P(r\cond l)$. Check that $P(r,l)+P(\neg r,l)$ equals $P(l)$ from the worked example.
+\item A friend adds that the roads were wet ($w$). Compute $P(r\cond l,w)$. Which node did you drop in (a) that you must keep now, and why?
+\end{enumerate}
+\end{turnbox}
+
+\begin{turnbox}
+\Turn{5.2: cost and order.}
+(a) A chain has 20 hidden true/false nodes. About how many terms does enumeration add, and about how many products does elimination along the chain need?
+(b) For $P(o\cond l)$, Sara forgets the factor $P(o)$ and computes $0.776/(0.776+0.221)$. What answer does she get, and which mistake from Chapter~\ref{sec:bayes} is this?
+\end{turnbox}
+\newpage

@@ -1,0 +1,701 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 12a: From Beliefs to Decisions 1 -- Markov Decision Processes
+%
+% Last lecture of the course, taught in one session with L12b (game
+% theory). Easy essentials only. Same five-stage recipe as L11a/L11b:
+% Problem -> Idea -> Formula -> Run it -> Meaning (\xstep, \fml, \why).
+%
+% Teaching story: three parts, each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 Choosing one action: the robot believes a person is inside (0.93);
+%     Short (smoky hall) or Long (safe corridor)? Expected utility: Long = 7;
+%     the hall has a term that depends on the hall itself (the robot slips).
+%   2 MDPs: states, actions, transitions, rewards, discount; a policy, not a
+%     plan; discounting (10 after 3 steps, gamma 0.9 -> 7.29).
+%   3 Value iteration: Bellman equation (V(Hall) = 5 + 0.2 V(Hall) = 6.25,
+%     Short 5.25 < Long 7); the algorithm as flowchart + pseudocode; the run
+%     (the door prefers Short in round 2, Long from round 3); practice: the
+%     smoke clears (V(Hall) = 8.89, Short 7.89 > 7).
+% Every number is checked by ../verify_l12a.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 17.1--17.2.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l12_shared}
+
+\title[Beliefs to Decisions I]{From Beliefs to Decisions 1: MDP}
+\subtitle{Markov Decision Processes and Value Iteration}
+
+% ---- The rescue map ----------------------------------------------------
+% \rmap{Door}{Hall}{C1}{C2}: node styles (ms, msh, msq, msg, msd)
+\tikzset{
+  ms/.style={chip,font=\footnotesize\bfseries,minimum width=1.45cm,minimum height=0.62cm,thick},
+  msh/.style={ms,draw=warning!80!black,fill=warning!30},   % highlighted
+  msq/.style={ms,draw=secondary,fill=secondary!15,line width=1.2pt}, % current
+  msd/.style={ms,draw=primary!22,fill=primary!4,text=primary!40},  % dimmed
+  mgood/.style={ms,draw=success!65!black,fill=success!18},
+  mbad/.style={ms,draw=danger!70,fill=danger!12},
+  marr/.style={->,>=Stealth,thick,primary!70},
+  mhot/.style={->,>=Stealth,line width=2.2pt,warning!85!black},
+  plab/.style={font=\scriptsize\bfseries,text=secondary!85!black,fill=white,inner sep=1pt},
+  vlab/.style={font=\scriptsize\bfseries,text=mathink},
+}
+\newcommand{\rmap}[4]{%
+  \node[#1] (D) at (0,0) {\faIcon{door-open}\ Door};
+  \node[#2] (H) at (2.5,0.95) {\faIcon{smog}\ Hall};
+  \node[#3] (C1) at (1.7,-1.05) {C1};
+  \node[#4] (C2) at (3.3,-1.05) {C2};
+  \node[mgood] (P) at (5.0,0) {\faUser\ Person};
+  \node[mbad] (F) at (2.5,2.35) {\faFire\ Fire};
+  \node[font=\scriptsize\bfseries,text=success!40!black,anchor=north] at (P.south) {$+10$, end};
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=west] at (F.east) {$-10$, end};}
+% the arrows, with the hall's probabilities when #1 = 1
+\newcommand{\rmapedges}[1]{%
+  \draw[marr] (D) -- node[above left=-2pt,font=\scriptsize] {Short} (H);
+  \draw[marr] (D) -- node[below left=-2pt,font=\scriptsize] {Long} (C1);
+  \draw[marr] (C1) -- (C2); \draw[marr] (C2) -- (P);
+  \draw[marr] (H) -- (P); \draw[marr] (H) -- (F);
+  \draw[marr] (H.south east) to[out=-60,in=-120,looseness=6] (H.south);
+  \ifnum#1=1
+  \node[plab] at (3.85,0.62) {0.7};
+  \node[plab] at (2.72,1.68) {0.1};
+  \node[plab] at (2.95,0.10) {0.2};
+  \fi}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 12a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~17.1--17.2 (Global ed.: 16.1--16.2)}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     1.425/secondary/\faBalanceScale/Compute/{the expected utility of an action},
+     4.275/success/\faProjectDiagram/Model/{a problem as an MDP: states, actions, rewards},
+     7.125/warning/\faIcon{sync-alt}/Run/{value iteration, one round at a time},
+     9.975/danger/\faRoute/Read/{the best policy from the values}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ evidence: the practice slide, the best route after the smoke clears};
+\end{tikzpicture}
+
+\note{%
+Here is what you will be able to do at the end of this lecture. First,
+compute the expected utility of an action: weigh each outcome by its chance.
+Second, model a problem as a Markov decision process: states, actions,
+chances and rewards. Third, run value iteration, one round at a time. And
+fourth, read the best policy from the values. On the practice slide at the
+end, the smoke clears, and you compute whether the best route changes from
+Long to Short.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Three Questions About the Robot's Route}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions I};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Choosing one action}{Short can reach the fire.\\Short or Long?}
+  \mapbranch{0,2.55}{success}{b2}{2. MDPs}{A slip returns to the hall.\\How do we model that?}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Value iteration}{Too many policies to test.\\Which one is best?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx] at (0,-2.05) {running example: the rescue robot drives from the door to the person};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {goal: compute a value for the Short route and the Long route, and choose the larger};
+\end{tikzpicture}
+
+\note{%
+In Lecture 11, the robot computed that a person is inside with probability
+zero point nine three. That probability does not tell the robot which way to
+drive. Today the robot chooses actions. We have three questions. First: when the outcome
+of an action is uncertain, which action is best? Second: when actions
+repeat, and the robot can slip and try again, how do we describe the
+problem? That is a Markov decision process, or MDP. Third: there are too
+many policies to try one by one. How does the robot find the best one? That
+is value iteration. Our goal: decide between a short smoky route and a long
+safe route, and explain the choice with numbers.%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{A person is inside with probability 0.93. Should the robot take the Short route or the Long route?}
+\section{Choosing One Action}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Routes to the Person: Short or Long?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \only<-1>{\rmap{msq}{ms}{ms}{ms}}%
+  \only<2| handout:0>{\rmap{msq}{msh}{ms}{ms}}%
+  \only<3->{\rmap{msq}{ms}{msh}{msh}}%
+  \rmapedges{0}
+  \node[font=\scriptsize,text=primary!70,anchor=north] at (2.5,-1.5) {every move costs $1$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{\rtag{Problem}: two routes from the door}
+\small
+\begin{cardlist}
+\item<2-> \textbf{Short}: 2 moves, through a smoky hall.
+\item<2-> In the hall, the robot may slip or enter the fire.
+\item<3-> \textbf{Long}: 3 moves, safe corridor C1, C2.
+\end{cardlist}
+\end{alertblock}
+\begin{block}<4->{Compare the two routes}
+\small
+\begin{cardlist}
+\item Which route gives more reward on average?
+\item We need one number for each route.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Lecture 11 ended with a belief: a person is inside with probability zero
+point nine three. That probability does not say which way to drive. The
+robot must now reach the person. Here is the map. The robot is at the door, in blue. The
+person is on the right, worth plus ten when the robot reaches them. Every
+move costs one, for battery and time.}%
+\only<2>{The first option is the short route, through the hall. Only two moves.
+But the hall is full of smoke. In the smoke, the robot can slip and stay in
+the hall, and there is a fire above the hall. Reaching the fire costs minus ten.}%
+\only<3>{The second option is the long route, through the corridor C1 and C2.
+Three moves, and no risk at all.}%
+\only<4>{Which route should the robot take? Short has two moves and a risk of
+fire. Long has three moves and no risk. To compare them, the robot needs one
+number for each route. That number is the expected utility.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Long: -1 -1 + 9 = 7. Hall: 0.7 x 9 + 0.1 x (-11) + 0.2 x (-1 + V(Hall)).
+\begin{frame}{Definition: Expected Utility}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\begin{block}{\rtag{Formula}: expected utility}
+\small
+\fml{$\displaystyle EU(a) = \sum_{s'} P(s' \cond a)\; U(s')$}
+\begin{cardlist}
+\item Multiply each outcome's utility by its probability, then add.
+\item \textbf{MEU}: choose the action with the largest $EU$.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{\rtag{Meaning}: the hall's value is unknown}
+\small
+\begin{cardlist}
+\item A slip leaves the robot in the hall.
+\item The formula for the hall's value contains the hall's value.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Problem.} Short has three possible outcomes. Long has one.}
+\xstep{2}{2}{\textbf{Run it}, Long: every move is certain.
+\fml{$U(\text{Long}) = -1 - 1 + (10 - 1) = 7$}}
+\xstep{3}{3}{\textbf{Run it}, the hall: Go has three outcomes.
+\fml{$0.7 \times 9 \;+\; 0.1 \times (-11) \;+\; 0.2 \times (-1 + \,?\,)$}
+\why{reach the person: $-1 + 10$; reach the fire: $-1 - 10$.}}
+\xstep{4}{4}{The slip term needs the value of the hall: \textbf{?}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The problem: the short route has three possible outcomes, the long route
+has only one. How do we compare them? Multiply the utility of each outcome
+by its probability, and add. That is the expected utility of an action. The
+principle of maximum expected utility says: choose the action with the
+largest expected utility. In other words: choose the action that gives the
+larger reward on average.}%
+\only<2>{Run it on the long route first. Three moves, each costs one, and the
+last move reaches the person, worth plus ten. Minus one, minus one, plus
+nine: seven. There is no risk, so the long route is worth exactly seven.}%
+\only<3>{Now the hall. The robot tries to cross. With probability zero point seven
+it reaches the person: minus one for the move, plus ten, so nine. With
+probability zero point one it reaches the fire: minus one, minus ten, so
+minus eleven. And with probability zero point two it slips and stays in the
+hall: minus one for the move, plus whatever the hall is worth.}%
+\only<4>{This leaves one unknown: what is the hall worth? To compute the value of
+the hall, we need the value of the hall, because a slip brings the robot
+back to the hall.}%
+\only<5>{The formula is correct. The hall's value appears on both sides because,
+after a slip, the robot tries Go again. A single action does not describe
+this. We need a model where actions
+repeat, and outcomes lead to new decisions. That model is the Markov
+decision process.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{After a slip, the robot is back in the hall. How do we describe actions that repeat?}
+\section{Markov Decision Processes}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Markov Decision Process (MDP)}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \rmap{ms}{ms}{ms}{ms}
+  \rmapedges{1}
+  \node[font=\scriptsize,text=primary!70,anchor=north] at (2.5,-1.5) {every move: reward $-1$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{\rtag{Formula}: an MDP has five parts}
+\small
+\begin{cardlist}
+\item<1-> \textbf{States} $S$: Door, Hall, C1, C2, Person, Fire.
+\item<2-> \textbf{Actions} $A(s)$: Short, Long, Go.
+\item<3-> \textbf{Transitions} $P(s' \cond s, a)$: Hall: 0.7, 0.1, 0.2.
+\item<4-> \textbf{Rewards} $R(s, a, s')$: $-1$ a move; $+10$, $-10$ at the ends.
+\item<5-> \textbf{Discount} $\gamma$: later rewards count less.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<6->{Markov}
+\small The next state depends only on the current state and action.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the model. A Markov decision process has five parts. The first
+part: the states, the situations the robot can be in. Door, hall, the two
+corridor cells, and two end states: the person, and the fire.}%
+\only<2>{The second part: the actions available in each state. At the door:
+short or long. Everywhere else: go.}%
+\only<3>{The third part, the new one: transitions. P of s prime given s and a is
+the chance of landing in state s prime after action a in state s. In the
+corridor, go always works. In the smoky hall, go reaches the person with
+zero point seven, the fire with zero point one, and slips back to the hall
+with zero point two. In other words: the robot chooses the action Go, and
+these probabilities decide where it lands.}%
+\only<4>{The fourth part: rewards. Every move costs one. Reaching the person adds
+plus ten, reaching the fire adds minus ten.}%
+\only<5>{The fifth part: the discount, gamma. It says how much a reward later is
+worth compared with a reward now. We come back to it in two slides.}%
+\only<6>{Why the name Markov? Because the next state depends only on the current
+state and the action, not on how the robot got there. A robot in the hall
+slips with the same chance, whether it is its first try or its third.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Policy}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={transform shape}]
+  \only<-2>{\rmap{msq}{ms}{ms}{ms}}%
+  \only<3| handout:0>{\rmap{msq}{msh}{msd}{msd}}%
+  \only<4->{\rmap{msq}{msd}{msh}{msh}}%
+  \rmapedges{1}
+\end{tikzpicture}
+
+\vspace{2pt}
+{\scriptsize
+\begin{tabular}{l|c|c|c|c}
+policy & Door & Hall & C1 & C2\\\hline
+$\pi_{\text{short}}$ & Short & Go & Go & Go\\
+$\pi_{\text{long}}$ & Long & Go & Go & Go
+\end{tabular}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{\rtag{Problem}: a fixed plan fails after a slip}
+\small
+\begin{cardlist}
+\item Plan: ``Short, then Go''.
+\item<2-> After a slip, the plan has no action left.
+\end{cardlist}
+\end{alertblock}
+\begin{block}<3->{\rtag{Formula}: a policy $\pi(s) = a$}
+\small
+\begin{cardlist}
+\item One action for \textbf{every} state.
+\item<5-> 100 states, 4 actions: $4^{100}$ policies.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{In Lecture 9 our robot made a plan: a fixed list of actions. Here the
+plan would be: short, then go. What can go wrong?}%
+\only<2>{The robot slips. It is still in the hall, and the plan has no action
+left for the hall. A fixed plan cannot handle an outcome it did not
+expect.}%
+\only<3>{So in an MDP we do not want a plan. We want a policy: a rule that gives
+one action for every state. Pi of s equals a. Wherever the robot lands, the
+policy says what to do. Here is the short policy: short at the door, go in
+the hall, and go in the corridor, even if the robot never visits it.}%
+\only<4>{And here is the long policy: long at the door. On this map there are only
+two policies, because only the door has a real choice.}%
+\only<5>{But in a real building with a hundred cells and four actions each, there
+are four to the power one hundred policies. We cannot test them one by one.
+In other words: a policy lists one action for each of the hundred cells, and
+there are too many such lists to test. Part 3 finds the best policy without
+testing every one.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% 10 after 3 steps with gamma 0.9: 10 x 0.9^3 = 7.29.
+\begin{frame}{Definition: Discount Factor}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.2,2.5) {$+10$ received after $k$ steps, $\gamma = 0.9$};
+  \foreach \k/\v/\o in {0/10/1,1/9/2,2/8.1/3,3/7.29/4}{
+    \begin{scope}[visible on=<\o->]
+    \node[font=\footnotesize\bfseries,anchor=east] at (0.55,1.8-0.62*\k) {$k = \k$};
+    \fill[success!55!black] (0.7,1.62-0.62*\k) rectangle ({0.7+0.38*\v},1.98-0.62*\k);
+    \node[font=\footnotesize,anchor=west] at ({0.78+0.38*\v},1.8-0.62*\k) {\v};
+    \end{scope}}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Problem.} Rewards come at different times. Is $+10$ now the same as $+10$ later?}
+\xstep{2}{2}{\textbf{Formula.} Each step multiplies by $\gamma$, with $0 \le \gamma \le 1$:
+\fml{$U = r_0 + \gamma\, r_1 + \gamma^2 r_2 + \cdots$}}
+\xstep{3}{3}{\textbf{Run it.} $+10$ after 3 steps: \ $10 \times 0.9^3 = 7.29$.}
+\xstep{4}{4}{\textbf{Meaning.} $\gamma < 1$ prefers sooner rewards and keeps endless sums finite.
+\why{today $\gamma = 1$: every route ends at the person or the fire.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{One last part of the model: time. Plus ten received now, or plus ten
+received after three steps. Are they the same? For a rescue, clearly not:
+sooner is better.}%
+\only<2>{The discount factor, gamma, is a number between zero and one. The utility
+of a sequence of rewards is the first reward, plus gamma times the second,
+plus gamma squared times the third, and so on. Each step into the future
+multiplies by gamma once.}%
+\only<3>{Run it with gamma zero point nine. Plus ten now is ten. After one step,
+nine. After two, eight point one. After three steps, ten times zero point
+nine cubed: seven point two nine. The bars show that the same reward of ten
+counts less with each step of delay.}%
+\only<4>{So a gamma below one does two things. It makes the agent prefer sooner
+rewards. And it keeps the sum finite, even if the robot could keep moving
+forever. On our map every route ends, at the person or at the fire, so we
+can use gamma equal to one. That keeps the numbers simple today.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Which policy gives the robot the largest expected reward, without testing every policy?}
+\section{Value Iteration}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% V(H) = 0.7 x 9 + 0.1 x (-11) + 0.2 x (-1 + V(H)) = 5 + 0.2 V(H) = 6.25.
+\begin{frame}{Definition: The Bellman Equation}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\begin{block}{\rtag{Formula}: the Bellman equation}
+\small
+\fml{$\displaystyle V(s) = \max_{a} \sum_{s'} P(s' \cond s, a)\,\big[R(s, a, s') + \gamma\, V(s')\big]$}
+\begin{cardlist}
+\item $V(s)$: best expected total reward from $s$.
+\item Choose the best action now, and the best actions later.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{\rtag{Meaning}: the door picks Long}
+\small Short $= 5.25$, Long $= 7$. The fire risk costs more than one extra move.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Run it} on the hall (one action, Go):
+\fml{$V(H) = 0.7 \times 9 + 0.1 \times (-11) + 0.2\,(-1 + V(H))$}}
+\xstep{2}{2}{Collect the numbers:
+\fml{$V(H) = 5 + 0.2\, V(H)$}
+\why{$6.3 - 1.1 - 0.2 = 5$.}}
+\xstep{3}{3}{Solve: \ $0.8\, V(H) = 5$, \ so \ $V(H) = 6.25$.}
+\xstep{4}{4}{At the door, compare the two actions:
+\fml{Short: $-1 + 6.25 = 5.25$ \qquad Long: $-1 + 8 = 7$}
+\why{C1 is worth $-1 + 9 = 8$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The Bellman equation gives the missing value of the hall. Richard Bellman
+wrote it in the nineteen fifties. The value of a state is the best expected total reward
+from that state on. To compute it: for each action, weigh each outcome by
+its chance; for each outcome, take the reward of the move plus the value of
+where you land. Then keep the best action. In other words: choose the best
+action now, assuming the robot also chooses the best action in every later
+state. Now run it on the hall.
+There is only one action, go. Zero point seven times nine, plus zero point
+one times minus eleven, plus zero point two times minus one plus the value
+of the hall.}%
+\only<2>{Collect the numbers that we know: six point three, minus one point one,
+minus zero point two. That is five. So the value of the hall is five plus
+zero point two times the value of the hall.}%
+\only<3>{The unknown is on both sides, so solve it like a small equation. Zero
+point eight times V of hall equals five. V of hall is six point two five.
+This is the value that was missing in Part 1.}%
+\only<4>{Now the door has a real choice. Short: minus one to enter the hall, plus
+six point two five, gives five point two five. Long: minus one to enter
+C1, and C1 is worth eight, gives seven.}%
+\only<5>{So the robot takes the long way. One extra move costs one point, but the
+ten percent risk of fire costs more. Here we solved the equation by hand,
+because the map is tiny. With a hundred states we need an algorithm. That
+is value iteration.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Value Iteration: Flowchart and Pseudocode}
+\vspace{-0.3cm}
+\begin{columns}[c]
+\begin{column}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.86,every node/.style={transform shape}]
+  \node[fproc,minimum width=3.4cm,hlon=1] (s) at (0,3.3) {$V(s) = 0$ for all states};
+  \node[fproc,minimum width=3.4cm,hlon=2] (q) at (0,2.05) {for each state, each action:\\$Q = \sum P\,[R + \gamma V]$};
+  \node[fproc,minimum width=3.4cm,hlon=3] (m) at (0,0.8) {$V_{\text{new}}(s) = \max_a Q$\\then $V \leftarrow V_{\text{new}}$};
+  \node[fdec,hlon=4] (c) at (0,-0.55) {change\\$\ge \epsilon$?};
+  \node[fret,hlon=5] (p) at (0,-1.95) {policy: $\arg\max_a Q$};
+  \draw[farr] (s) -- (q); \draw[farr] (q) -- (m); \draw[farr] (m) -- (c);
+  \draw[farr] (c) -- node[right,font=\scriptsize] {no} (p);
+  \draw[farr] (c.east) -- ++(0.55,0) |- node[pos=0.25,right,font=\scriptsize] {yes} (q.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.58\textwidth}
+\begin{pseudobox}{Pseudocode: Value-Iteration}
+\pln{0}{\kw{function} \textsc{Value-Iteration}(MDP, $\gamma$)}
+\pl{1}{1}{$V(s) \leftarrow 0$ \kw{for each} state $s$}
+\pl{2}{1}{\kw{repeat} \quad $\Delta \leftarrow 0$}
+\pl{2}{2}{\kw{for each} state $s$:}
+\pl{2}{3}{\kw{for each} $a$: \ $Q(s,a) \leftarrow \sum_{s'} P\,[R + \gamma V(s')]$}
+\pl{3}{3}{$V_{\text{new}}(s) \leftarrow \max_a Q(s,a)$}
+\pl{4}{3}{$\Delta \leftarrow \max(\Delta,\ |V_{\text{new}}(s) - V(s)|)$}
+\pl{4}{2}{$V \leftarrow V_{\text{new}}$ \quad (after the full sweep)}
+\pl{4}{1}{\kw{until} $\Delta < \epsilon$ \quad (a tiny number)}
+\pl{5}{1}{\kw{return} $\pi(s) = \arg\max_a Q(s,a)$}
+\end{pseudobox}
+
+\exline{%
+\only<1| handout:0>{Round 0: Door, Hall, C1, C2 all start at 0.}%
+\only<2| handout:0>{Round 1, C2: Go reaches the person, $Q = -1 + 10 = 9$.}%
+\only<3| handout:0>{Each state takes the largest $Q$: $V_1(\text{C2}) = 9$, $V_1(\text{Hall}) = 5$.}%
+\only<4| handout:0>{Largest change $9 \ge \epsilon$: copy $V \leftarrow V_{\text{new}}$, repeat.}%
+\only<5| handout:1>{No value changes: Door picks Long, $7 > 5.25$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is value iteration as an algorithm. Step one: no values are known
+yet, so every value starts at zero. On our map: door, hall, C1 and C2 are all zero.}%
+\only<2>{Step two: for each state and each action, compute Q, the expected reward
+of that action: weigh each outcome by its chance, and add the reward of the
+move and the current value of where it lands. For C2: go reaches the person,
+minus one plus ten, nine.}%
+\only<3>{Step three: each state takes the largest Q as its new value, and that Q
+belongs to its best action. After round one, C2 is worth nine and the hall is worth five.}%
+\only<4>{Step four: did any value change? Yes, so we repeat the whole round with
+the new values. Each round, the reward of ten at the person reaches one
+more state back: first C2 and the hall, then C1, then the door.}%
+\only<5>{Step five: when the values stop changing, the policy is the action with
+the largest Q in each state. At the door, long, because seven is more than
+five point two five. The next slide runs every round.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% V1: D -1, H 5, C1 -1, C2 9. V2: D 4 (Short), H 6, C1 8. V3: D 7 (Long),
+% H 6.2. V4: H 6.24. Limit: H 6.25, D 7.
+\begin{frame}{Value Iteration on the Rescue Map, Round by Round}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+{\small
+\renewcommand{\arraystretch}{1.25}\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{c|cccc|c}
+round & Door & Hall & C1 & C2 & Door\\[-3pt]
+ & & & & & picks\\\hline
+0 & 0 & 0 & 0 & 0 & \\
+\uncover<2->{1} & \uncover<2->{$-1$} & \uncover<2->{5} & \uncover<2->{$-1$} & \uncover<2->{9} & \uncover<2->{tie}\\
+\uncover<3->{2} & \uncover<3->{4} & \uncover<3->{6} & \uncover<3->{8} & \uncover<3->{9} & \uncover<3->{\textcolor{danger}{Short}}\\
+\uncover<4->{3} & \uncover<4->{7} & \uncover<4->{6.2} & \uncover<4->{8} & \uncover<4->{9} & \uncover<4->{\textcolor{success!50!black}{Long}}\\
+\uncover<5->{4} & \uncover<5->{7} & \uncover<5->{6.24} & \uncover<5->{8} & \uncover<5->{9} & \uncover<5->{\textcolor{success!50!black}{Long}}\\
+\uncover<5->{$\vdots$} & & & & & \\
+\uncover<6->{end} & \uncover<6->{\textbf{7}} & \uncover<6->{\textbf{6.25}} & \uncover<6->{\textbf{8}} & \uncover<6->{\textbf{9}} & \uncover<6->{\textbf{Long}}
+\end{tabular}}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{2}{1}{Only C2 and the hall can reach an end. Every other move costs $-1$.}
+\xstep{3}{2}{C1 learns $-1 + 9 = 8$. The door sees Short $= -1 + 5 = 4$, Long $= -1 - 1 = -2$.
+\why{Long still uses the round-1 value $V(\text{C1}) = -1$.}}
+\xstep{4}{3}{Now Long $= -1 + 8 = 7$ beats Short $= -1 + 6 = 5$.}
+\xstep{5}{4}{The hall rises from 6.2 to $5 + 0.2 \times 6.2 = 6.24$.}
+\xstep{6}{5}{\textbf{Meaning.} Same answer as the Bellman equation: Long, worth 7.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now we run every round on the rescue map. Round zero: all values are
+zero.}%
+\only<2>{Round one. C2 reaches the person: nine. The hall: zero point seven times
+nine, plus zero point one times minus eleven, plus zero point two times
+minus one: five. The door and C1 only see moves that cost one, so minus
+one. At the door, short and long are both minus one: a tie.}%
+\only<3>{Round two. C1 now sees that C2 is worth nine, so C1 is worth eight. The
+hall becomes six. And look at the door: short gives minus one plus five,
+four. Long gives minus one plus minus one, minus two. So in round two, the
+door prefers short! Is that the final answer? No. The door still uses the
+value of C1 from round one, minus one. The new value of C1, eight, reaches
+the door only in round three.}%
+\only<4>{Round three. Long now gives minus one plus eight: seven. Short gives
+minus one plus six: five. The door switches to long.}%
+\only<5>{Round four. The hall goes up again, by a smaller amount: five plus zero
+point two times six point two, six point two four. The door stays at long.}%
+\only<6>{In the end the hall reaches six point two five, the same number the
+Bellman equation gave us, and the door picks long, worth seven. In other
+words: each round, the reward at the person reaches one more state back, and
+we stop when every change is smaller than epsilon. A common mistake is to stop too
+early, like in round two, and pick the wrong action.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Smoke clears: Hall: 0.9 -> Person, 0.1 stay. V(H) = 8 + 0.1 V(H) = 8.89;
+% Short = 7.89 > Long = 7.
+\begin{frame}{Practice: The Best Route After the Smoke Clears}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.9,every node/.style={transform shape}]
+  \rmap{msq}{ms}{ms}{ms}
+  \draw[marr] (D) -- node[above left=-2pt,font=\scriptsize] {Short} (H);
+  \draw[marr] (D) -- node[below left=-2pt,font=\scriptsize] {Long} (C1);
+  \draw[marr] (C1) -- (C2); \draw[marr] (C2) -- (P);
+  \draw[marr] (H) -- (P);
+  \draw[marr,primary!25] (H) -- (F);
+  \draw[marr] (H.south east) to[out=-60,in=-120,looseness=6] (H.south);
+  \node[plab] at (3.85,0.62) {0.9};
+  \node[plab] at (2.72,1.68) {0};
+  \node[plab] at (2.95,0.10) {0.1};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Question}
+\small Firefighters clear the smoke. In the hall, Go now reaches the person with 0.9, the fire with 0, and slips with 0.1. Which route is best now?
+\end{block}
+\xstep{2}{a}{Bellman on the hall: \ $V(H) = 0.9 \times 9 + 0.1\,(-1 + V(H))$}
+\xstep{3}{b}{$V(H) = 8 + 0.1\,V(H)$, \ so \ $V(H) = 8 / 0.9 = 8.89$}
+\xstep{4}{c}{Short $= -1 + 8.89 = 7.89$ \ $>$ \ Long $= 7$: \ \textbf{Short}.}
+\xstep{5}{d}{Only the hall's probabilities changed. The door now picks Short.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Your turn. The firefighters clear the smoke. In the hall, go now reaches
+the person with zero point nine, never reaches the fire, and slips with
+zero point one. Does the robot still take the long way? Write the Bellman
+equation for the hall, solve it, and compare at the door. Try it before the
+next click.}%
+\only<2>{Step a: the Bellman equation for the hall. Zero point nine times nine,
+plus zero point one times minus one plus the value of the hall. The fire
+term is gone, because its chance is zero.}%
+\only<3>{Step b: collect the numbers. Eight point one minus zero point one is
+eight. So V of hall is eight plus zero point one V of hall. Zero point nine
+V of hall equals eight, so V of hall is about eight point eight nine.}%
+\only<4>{Step c: at the door. Short is minus one plus eight point eight nine,
+seven point eight nine. Long is still seven. Now short has the larger
+value, so the door picks short.}%
+\only<5>{Step d, the meaning. The states, the actions and the rewards did not
+change. Only the chances changed, and the best policy changed with them.
+This is why an MDP needs good probabilities, and where Lectures 10 and 11
+come back: the probabilities that the robot computes decide which action it
+takes.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{MDPs and Value Iteration in Four Rules}
+\vspace{0.12cm}
+\begin{block}{Four things}
+\small
+\begin{cardlist}
+\item \textbf{Expected utility}: weigh each outcome by its probability; choose the largest.
+\item \textbf{An MDP}: states, actions, $P(s' \cond s, a)$, rewards, discount $\gamma$. The next state depends only on the current one.
+\item \textbf{A policy} gives an action for every state, because outcomes are random.
+\item \textbf{Value iteration} repeats the Bellman update until values stop changing: $V(s) = \max_a \sum_{s'} P\,[R + \gamma V(s')]$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 12b, game theory}
+\small In an MDP, fixed probabilities decide each outcome. In a game, a second agent also chooses.
+\end{exampleblock}
+
+\note{%
+Four things should stay with you. First, expected utility: weigh each outcome
+by its chance, add, and choose the action with the largest value. Second, a
+Markov decision process has states, actions, transition probabilities,
+rewards and a discount, and the next state depends only on the current state
+and action. Third, the answer to an MDP is a policy, an action for every
+state, not a fixed plan, because the outcomes are random. Fourth, value
+iteration repeats the Bellman update until the values stop changing, and the
+best policy is read from the values. In the second part of today, the robot
+is no longer alone: another agent also chooses. That is game theory.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Answers to the Three Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions I};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Choosing one action}{\yes\ Expected utility\\\yes\ Long route: 7}
+  \mapbranch{0,2.55}{success}{b2}{2. MDPs}{\yes\ Five parts\\\yes\ A policy, not a plan}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Value iteration}{\yes\ Bellman: Hall = 6.25\\\yes\ Long; no smoke: Short}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next, Lecture 12b: a second agent also chooses actions};
+\end{tikzpicture}
+
+\note{%
+Back at the map. One action: expected utility weighs each outcome by its
+chance, and the long route is worth seven. Repeated actions: a Markov
+decision process with five parts, and a policy instead of a plan. The best
+policy: the Bellman equation gives the hall six point two five, value
+iteration reaches the same values round by round, and the robot takes the
+long way. After the smoke clears, the door picks short. Next: what changes
+when a second agent also chooses actions?%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 12b} --- From beliefs to decisions 2: game theory.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~17.1--17.2 (Global ed.: 16.1--16.2)\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

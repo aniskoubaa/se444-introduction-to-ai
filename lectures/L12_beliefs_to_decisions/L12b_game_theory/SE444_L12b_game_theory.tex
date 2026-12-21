@@ -1,0 +1,714 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 12b: From Beliefs to Decisions 2 -- Game Theory
+%
+% The last lecture of the course. Taught in one session with L12a (MDP).
+% Easy essentials only, in the L11a recipe:
+%   Problem -> Idea -> Formula -> Run it (one step per click) -> Meaning.
+%
+% Teaching story: three parts, each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 From one agent to two: in an MDP one agent chooses and chance sets the
+%     next state; here a second agent also chooses. Two coffee shops on one Riyadh street pick High or Low.
+%     Minimax (L05) was zero-sum; here both can win or both can lose.
+%     Definition: normal-form game (players, strategies, payoffs).
+%   2 Best responses and Nash equilibrium: best response (Low is dominant),
+%     Nash equilibrium (no one gains by changing alone; only (Low, Low)),
+%     the pure-equilibrium search as flowchart + pseudocode.
+%   3 Bad, multiple and mixed equilibria: the prisoner's dilemma (5, 5 against
+%     10, 10); two equilibria (rescue robots at two doors); none in pure
+%     strategies (a penalty kick: mix 50/50, Nash's theorem); practice on
+%     two ride-hailing drivers (Airport / Downtown).
+% Every payoff, best response and equilibrium on a slide is checked by
+% ../verify_l12b.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 18.1--18.2.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l12_shared}
+% student handout: SE444_L12b_game_theory_handout.tex inputs this file
+% with the beamer option handout (one page per frame, no animation steps).
+
+\title[Beliefs to Decisions II]{From Beliefs to Decisions 2: Game Theory}
+\subtitle{Decisions with Two Players}
+
+% ---- Payoff matrix (2 x 2) ------------------------------------------------
+% \gmat{row player}{column player}{row 1}{row 2}{column 1}{column 2}
+% draws the empty grid; cells are named c11, c12, c21, c22.
+% \gpay{cell}{row payoff}{column payoff}: row payoff in blue, column in amber.
+\tikzset{
+  gcell/.style={draw=primary!45,thick,minimum width=2.1cm,minimum height=1.25cm,
+    inner sep=0pt,fill=white},
+  gpr/.style={font=\normalsize\bfseries,text=secondary!85!black,inner sep=1.5pt},
+  gpc/.style={font=\normalsize\bfseries,text=warning!65!black,inner sep=1.5pt},
+  gsr/.style={font=\footnotesize\bfseries,text=secondary!85!black},
+  gsc/.style={font=\footnotesize\bfseries,text=warning!65!black},
+  gbrr/.style={draw=secondary!85!black,line width=1.3pt,circle,inner sep=0pt,
+    minimum size=0.62cm},
+  gbrc/.style={draw=warning!75!black,line width=1.3pt,circle,inner sep=0pt,
+    minimum size=0.62cm},
+  gno/.style={font=\scriptsize\bfseries,text=danger!75!black,fill=white,
+    inner sep=1pt,rounded corners=1pt},
+  shop/.style={draw=#1!65,fill=#1!10,thick,rounded corners=4pt,
+    minimum width=2.2cm,minimum height=1.5cm,align=center,font=\footnotesize\bfseries},
+  gyes/.style={font=\scriptsize\bfseries,text=success!40!black,fill=white,
+    inner sep=1pt,rounded corners=1pt},
+}
+\newcommand{\gmat}[6]{%
+  \foreach \i/\y in {1/0,2/-1.25} \foreach \j/\x in {1/0,2/2.1}
+    \node[gcell] (c\i\j) at (\x,\y) {};
+  \node[gsr,anchor=east] at (-1.12,0) {#3};
+  \node[gsr,anchor=east] at (-1.12,-1.25) {#4};
+  \node[gsc,anchor=south] at (0,0.63) {#5};
+  \node[gsc,anchor=south] at (2.1,0.63) {#6};
+  \node[gsc,font=\small\bfseries,anchor=south] at (1.05,1.02) {#2 $\rightarrow$};
+  \node[gsr,font=\small\bfseries,anchor=south east] at (-1.12,0.63) {#1 $\downarrow$};}
+\newcommand{\gpay}[3]{%
+  \node[gpr] (#1a) at ([xshift=-0.40cm]#1.center) {#2};
+  \node[font=\normalsize,text=primary!45] at ([yshift=-0.06cm]#1.center) {,};
+  \node[gpc] (#1b) at ([xshift=0.40cm]#1.center) {#3};}
+% \gtint{cell}{colour}{overlay}: shade a cell behind its payoffs
+\newcommand{\gtint}[3]{\begin{scope}[on background layer]
+  \fill[#2,visible on=<#3>] ([shift={(0.04,-0.04)}]#1.north west)
+    rectangle ([shift={(-0.04,0.04)}]#1.south east);\end{scope}}
+% best-response circles: \gbr{payoff node}{style}{overlay}
+\newcommand{\gbr}[3]{\node[#2,visible on=<#3>] at (#1) {};}
+% the coffee-shop game, used on several frames
+\newcommand{\coffeegame}{%
+  \gmat{Shop A}{Shop B}{High}{Low}{High}{Low}
+  \gpay{c11}{10}{10}\gpay{c12}{2}{14}\gpay{c21}{14}{2}\gpay{c22}{5}{5}}
+\newcommand{\gkey}[1]{\node[font=\scriptsize,text=primary!70,anchor=north] at (1.05,-1.95)
+  {#1};}
+% an example line with its own title (the shared \exline says "rescue room")
+\newcommand{\exg}[2]{%
+  \begin{exampleblock}{#1}
+  \begin{minipage}[t][0.82cm]{\linewidth}\small\raggedright #2\end{minipage}
+  \end{exampleblock}}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 12b --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~18.1--18.2 (Global ed.: 17.1--17.2)}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     1.425/secondary/\faTable/Model/{a situation as a payoff matrix},
+     4.275/success/\faReply/Find/{each player's best response},
+     7.125/warning/\faBalanceScale/Check/{if a pair of choices is a Nash equilibrium},
+     9.975/danger/\faUserFriends/Explain/{the prisoner's dilemma}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ evidence: the practice slide, two drivers at the airport};
+\end{tikzpicture}
+
+\note{%
+Here is what you will be able to do at the end of this last lecture. First,
+model a situation with two decision makers as a payoff matrix. Second, find
+the best response of each player to the choice of the other. Third, check
+whether a pair of choices is a Nash equilibrium, a pair where nobody wants
+to change. And fourth, explain the prisoner's dilemma: why two shops that each
+pick their best price both earn less than they could earn together. The evidence is the practice
+slide at the end, with two drivers choosing where to wait for customers.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline: Three Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions II};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. From one agent to two}{Two shops each pick a price.\\How do we write the profits?}
+  \mapbranch{0,2.55}{success}{b2}{2. Best responses}{What is each shop's best price?\\Which pair does no shop leave?}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Special cases}{Why do both shops earn 5\\when 10 each is possible?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx] at (0,-2.05) {running example: two coffee shops on the same street in Riyadh};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {goal: predict the prices the two shops will choose};
+\end{tikzpicture}
+
+\note{%
+In Lecture 12a, one robot made all the decisions, and chance decided the
+result of each action. Today there are two decision makers, two coffee
+shops, and each shop's profit depends on both prices. We have three
+questions. First: how do we write down the profit of each shop for each
+pair of prices? Second: which price is best for each shop, and which pair
+of prices will no shop want to leave? Third: why do both shops earn five
+when ten each is possible? Our running example is two
+coffee shops on the same street in Riyadh. Our goal: predict which prices
+they will choose.%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{How do we model two coffee shops whose profits depend on both prices?}
+\section{From One Agent to Two}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Coffee Shops Choose a High or Low Price}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \fill[primary!12] (-0.6,-1.55) rectangle (5.6,-0.95);
+  \foreach \x in {-0.3,0.6,...,5.4} \draw[white,line width=1.4pt] (\x,-1.25) -- (\x+0.45,-1.25);
+  \node[font=\scriptsize\bfseries,text=primary!60] at (2.5,-1.85) {the same street in Riyadh};
+  \node[shop=secondary] (A) at (0.5,0.05) {{\Large\faCoffee}\\[2pt]Shop A};
+  \node[shop=warning] (B) at (4.5,0.05) {{\Large\faCoffee}\\[2pt]Shop B};
+  \foreach \x in {1.9,2.5,3.1} \node[font=\large,text=primary!55] at (\x,-0.45) {\faUser};
+  \node[font=\scriptsize,text=primary!65,visible on=<-2| handout:0>] at (2.5,-0.05) {customers};
+  \begin{scope}[visible on=<2->]
+  \node[chipb,font=\scriptsize] at (0.5,1.25) {High or Low?};
+  \node[chipy,font=\scriptsize] at (4.5,1.25) {High or Low?};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[<->,>=Stealth,thick,dashed,primary!50] ([yshift=-0.1cm]A.north east) -- node[above,font=\scriptsize,text=primary!65] {both prices} node[below,font=\scriptsize,text=primary!65] {set profits} ([yshift=-0.1cm]B.north west);
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{\rtag{Problem}: two prices, two profits}
+\small
+\begin{cardlist}
+\item Two shops sell the same coffee.
+\item<2-> Each shop picks a price: High or Low.
+\item<3-> Shop A's profit depends on both prices.
+\end{cardlist}
+\end{alertblock}
+\begin{block}<4->{\rtag{Idea}: not zero-sum like minimax}
+\small
+\begin{cardlist}
+\item Minimax (Lecture 05): one player's gain is the other's loss.
+\item Here both shops can earn more, or both can earn less.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{In Lecture 12a, the robot was the only decision maker. The result of
+each action was random, with known probabilities, and no other player chose
+it. Now imagine two coffee shops on
+the same street in Riyadh. They sell the same coffee to the same customers.}%
+\only<2>{Each week, each shop picks one of two prices: high or low. But its profit also depends on the price the other shop picks.}%
+\only<3>{Here is the problem. Shop A's profit depends on its own price and on
+Shop B's price. If B is cheaper, customers walk to B. So, to choose its
+price, A must predict B's price, and B must predict A's price.}%
+\only<4>{Can we use the minimax of Lecture 05? No. In chess or tic-tac-toe,
+one player wins exactly what the other loses: a zero-sum game. Here both
+shops can earn more together, or both can earn less. Game theory gives a
+model for this more general case.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Payoffs (thousand SAR per week): HH 10,10; HL 2,14; LH 14,2; LL 5,5.
+\begin{frame}{Definition: Normal-Form Game}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \gmat{Shop A}{Shop B}{High}{Low}{High}{Low}
+  \begin{scope}[visible on=<3->]
+  \gpay{c11}{10}{10}\gpay{c12}{2}{14}\gpay{c21}{14}{2}\gpay{c22}{5}{5}
+  \end{scope}
+  \gtint{c21}{warning!22}{4-}
+  \begin{scope}[visible on=<3->]
+  \gkey{(A's profit, B's profit), thousand SAR per week}
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{\rtag{Formula}: a game has three parts}
+\small
+\begin{cardlist}
+\item \textbf{Players}: $N = \{A, B\}$.
+\item<2-> \textbf{Strategies}: $S_A = S_B = \{\mathrm{High}, \mathrm{Low}\}$.
+\item<3-> \textbf{Payoffs}: $u_i(s_A, s_B)$, one number per player.
+\end{cardlist}
+\end{block}
+\xstep{4}{1}{Read one cell: A Low, B High.
+\fml{$u_A(\mathrm{Low}, \mathrm{High}) = 14, \quad u_B(\mathrm{Low}, \mathrm{High}) = 2$}
+\why{A is cheaper, so A takes most customers.}}
+\xstep{5}{2}{\textbf{Meaning.} One cell: a price for A, a price for B, and a profit for each.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{We write the situation as a table called a normal-form game. It has
+three parts. First, the players: here, Shop A and Shop B. Shop A chooses a
+row. Shop B chooses a column.}%
+\only<2>{Second, the strategies: the choices of each player. Each shop has two:
+high or low.}%
+\only<3>{Third, the payoffs. For every pair of choices, each player gets a
+number: here, its profit in thousand riyals per week. In each cell, the
+first number, in blue, is A's profit. The second, in orange, is B's. Both
+high: ten each. Both low: five each, because each cup sells for less.}%
+\only<4>{Read one cell. A plays low and B plays high. A is cheaper, so A takes
+most customers and earns fourteen. B earns only two.}%
+\only<5>{So one cell is one pair of choices, and it gives two payoffs, one per
+player. The other cell, A high and B low, is the reverse: two for A,
+fourteen for B. These four cells describe the whole game.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Which price should each shop pick, and which pair of prices will neither shop leave?}
+\section{Best Responses and Nash Equilibrium}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% If B High: A gets 10 (High) or 14 (Low) -> Low. If B Low: 2 or 5 -> Low.
+\begin{frame}{Definition: Best Response}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \coffeegame
+  \gtint{c11}{secondary!12}{2}\gtint{c21}{secondary!12}{2}
+  \gtint{c12}{secondary!12}{3}\gtint{c22}{secondary!12}{3}
+  \gbr{c21a}{gbrr}{2-}
+  \gbr{c22a}{gbrr}{3-}
+  \gbr{c12b}{gbrc}{4-}
+  \gbr{c22b}{gbrc}{4-}
+  \gkey{circled = best-response payoff}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Formula.} Fix the other's choice $s_B$. A's best response:
+\fml{$\mathrm{BR}_A(s_B) = \arg\max_{s_A} \; u_A(s_A, s_B)$}
+\why{B's price is fixed, so A reads one column.}}
+\xstep{2}{2}{B plays High: A compares $10$ and $14$. \ $\mathrm{BR}_A = \mathrm{Low}$.}
+\xstep{3}{3}{B plays Low: A compares $2$ and $5$. \ $\mathrm{BR}_A = \mathrm{Low}$.}
+\xstep{4}{4}{B reads each row: $14 > 10$ and $5 > 2$, so Low both times.}
+\xstep{5}{5}{\textbf{Meaning.} Low is best \textbf{whatever} the other does: a \textbf{dominant strategy}.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Each shop asks one simple question: if I knew the other's price, what
+would be my best price? That answer is called a best response. In symbols:
+fix the other player's choice, and pick the strategy with the highest
+payoff for me. Arg max means: the choice that gives the maximum.}%
+\only<2>{Run it. Suppose B plays high. Look only at the first column. A compares
+its blue numbers: ten if it plays high, fourteen if it plays low. Fourteen
+is bigger, so A's best response to high is low. We circle the fourteen.}%
+\only<3>{Now suppose B plays low. Second column. A compares two and five. Five
+is bigger: again, low.}%
+\only<4>{B does the same, but reads rows, with the orange numbers. If A plays
+high, B compares ten and fourteen: low. If A plays low, B compares two and
+five: low.}%
+\only<5>{Here is the meaning. For each shop, low is the best response whatever
+the other does. A strategy that is best against every choice of the other
+player is called a dominant strategy. We will use this fact again for the
+prisoner's dilemma.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Nash Equilibrium}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \coffeegame
+  \gbr{c21a}{gbrr}{1-}\gbr{c22a}{gbrr}{1-}
+  \gbr{c12b}{gbrc}{1-}\gbr{c22b}{gbrc}{1-}
+  \gtint{c11}{danger!14}{2-}\node[gno,visible on=<2->] at ([yshift=0.42cm]c11.center) {A: $10 \to 14$};
+  \gtint{c12}{danger!14}{3-}\node[gno,visible on=<3->] at ([yshift=0.42cm]c12.center) {A: $2 \to 5$};
+  \gtint{c21}{danger!14}{4-}\node[gno,visible on=<4->] at ([yshift=0.42cm]c21.center) {B: $2 \to 5$};
+  \gtint{c22}{success!25}{5-}\node[gyes,visible on=<5->] at ([yshift=0.42cm]c22.center) {no shop gains};
+  \gkey{both payoffs circled = Nash equilibrium}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{\rtag{Formula}: a pair $(s_A^*, s_B^*)$ where}
+\small
+\begin{cardlist}
+\item each choice is a best response to the other.
+\item Nobody gains by changing \textbf{alone}.
+\end{cardlist}
+\end{block}
+\xstep{2}{1}{(High, High): A moves to Low, $10 \to 14$. \no}
+\xstep{3}{2}{(High, Low): A moves to Low, $2 \to 5$. \no}
+\xstep{4}{3}{(Low, High): B moves to Low, $2 \to 5$. \no}
+\xstep{5}{4}{(Low, Low): a shop that moves alone drops $5 \to 2$. \yes}
+\xstep{6}{5}{\textbf{Meaning.} The shops settle at (Low, Low), 5 each.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now the central idea of game theory. A Nash equilibrium is a pair of
+choices where each player's choice is a best response to the other's. In
+plain words: nobody can gain by changing alone. The circles show the best
+responses from the last slide.}%
+\only<2>{Check each cell, one by one. Both high: ten each. But A can switch to
+low alone and earn fourteen. So A wants to move. Not an equilibrium.}%
+\only<3>{A high, B low: A earns only two. A switches to low and earns five. Not
+an equilibrium.}%
+\only<4>{A low, B high: now B wants to change. B switches to low, and its
+profit goes from two to five. Not an equilibrium.}%
+\only<5>{Both low: five each. If A moves to high alone, it drops to two. Same
+for B. Nobody wants to move. This is a Nash equilibrium. It is the only
+cell where both payoffs are circled: A's five in blue and B's five in
+orange.}%
+\only<6>{So the prediction is: both shops charge low and earn five each. The
+idea is named after John Nash, who defined it in 1950 and later received
+the Nobel prize in economics.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Finding Pure Nash Equilibria: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.97,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.4cm,hlon={1,2,3,4}] (n) at (0,3.3) {take the next cell\\$(r, c)$};
+  \node[fdec,hlon={1,2,3,4}] (d1) at (0,1.95) {$r$ best\\vs $c$?};
+  \node[fdec,hlon={3,4}] (d2) at (0,0.5) {$c$ best\\vs $r$?};
+  \node[fret,hlon=4] (add) at (0,-0.85) {add $(r, c)$};
+  \node[fdec] (m) at (2.75,-0.85) {more\\cells?};
+  \node[fend,hlon=5] (ret) at (2.75,-2.2) {return the list};
+  \draw[farr] (n) -- (d1);
+  \draw[farr] (d1) -- node[right,font=\scriptsize] {yes} (d2);
+  \draw[farr] (d2) -- node[right,font=\scriptsize] {yes} (add);
+  \draw[farr] (add) -- (m);
+  \draw[farr] (d1.east) -| node[pos=0.2,above,font=\scriptsize] {no} (m.north);
+  \draw[thick,primary!80] (d2.east) -- node[above,font=\scriptsize] {no} (2.75,0.5);
+  \draw[farr] (m) -- node[right,font=\scriptsize] {no} (ret);
+  \draw[farr] (m.east) -- ++(0.4,0) |- node[pos=0.25,right,font=\scriptsize] {yes} (n.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\begin{pseudobox}{Pseudocode: Pure-Nash}
+\pln{0}{\kw{function} \textsc{Pure-Nash}(game)}
+\pln{1}{$\mathit{list} \leftarrow \{\}$}
+\pl{1,2,3,4}{1}{\kw{for each} cell $(r, c)$ of the matrix \kw{do}}
+\pl{1,2,3,4}{2}{\kw{if} $r$ is a best response to $c$ \kw{then}}
+\pl{3,4}{3}{\kw{if} $c$ is a best response to $r$ \kw{then}}
+\pl{4}{4}{add $(r, c)$ to $\mathit{list}$}
+\pl{5}{1}{\kw{return} $\mathit{list}$}
+\end{pseudobox}
+
+\exg{On the coffee shops}{%
+\only<1| handout:0>{(High, High): is High best for A against High? $10 < 14$: no.}%
+\only<2| handout:0>{(High, Low): is High best for A against Low? $2 < 5$: no.}%
+\only<3| handout:0>{(Low, High): A yes ($14 > 10$). Is High best for B? $2 < 5$: no.}%
+\only<4| handout:0>{(Low, Low): A yes ($5 > 2$), B yes ($5 > 2$): \textbf{added}.}%
+\only<5| handout:0>{Four cells checked. Return \{(Low, Low)\}.}%
+\mode<handout>{Four cells checked. Return \{(Low, Low)\}.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the check we just did by hand, written as an algorithm. Go
+through every cell of the matrix. For each cell, ask two questions. First:
+is the row player's choice a best response to the column? For both high:
+is high best for A when B plays high? Ten against fourteen: no. So we skip
+to the next cell.}%
+\only<2>{Second cell: A high, B low. Is high best for A against low? Two
+against five: no. Skip.}%
+\only<3>{Third cell: A low, B high. First question: yes, fourteen beats ten.
+Second question: is high best for B when A plays low? Two against five: no.
+Skip.}%
+\only<4>{Fourth cell: both low. A: five beats two, yes. B: five beats two, yes.
+Both answers are yes, so we add this cell to the list.}%
+\only<5>{No more cells. The algorithm returns one equilibrium: both low. Pure
+means each player picks one strategy for sure, not a random mix. For two
+players with m and n strategies, this check costs m times n cells.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Both shops would earn more at High. Why do they end at Low?}
+\section{Bad, Multiple and Mixed Equilibria}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Prisoner's Dilemma: Both Shops Earn 5, Not 10}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \coffeegame
+  \gtint{c22}{success!25}{1-}
+  \gtint{c11}{secondary!14}{2-}
+  \node[gyes,visible on=<1->] at ([yshift=0.42cm]c22.center) {equilibrium};
+  \node[gyes,text=secondary!85!black,visible on=<2->] at ([yshift=0.42cm]c11.center) {both prefer};
+  \gbr{c21a}{gbrr}{3-}\gbr{c12b}{gbrc}{3-}
+  \gkey{circled: 14 if one shop alone picks Low}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{The equilibrium (Low, Low) pays $5$ each.}
+\xstep{2}{2}{(High, High) pays $10$ each: \textbf{both} prefer it.}
+\xstep{3}{3}{From (High, High), a shop that moves alone to Low gains:
+\fml{$14 - 10 = 4$}
+\why{so (High, High) is not an equilibrium.}}
+\xstep{4}{4}{Each shop plays its best response, and both earn $5$, not $10$.}
+\begin{exampleblock}<5->{\rtag{Meaning}: the same game in other places}
+\small
+\begin{cardlist}
+\item Price wars between shops or airlines.
+\item Overfishing: each boat catches more fish.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Look again at the equilibrium: both shops charge low and earn five thousand riyals each.}%
+\only<2>{But look at both high: ten each. Both shops prefer it. Together the
+street earns twenty instead of ten. So why do they not stay at high?}%
+\only<3>{Because both high is not an equilibrium. If both are at high, each
+shop can switch to low alone and earn fourteen instead of ten: four more.
+Low is better for each shop whatever the other does, so both shops choose
+low.}%
+\only<4>{This is the famous prisoner's dilemma. The name comes from a story about
+two suspects who are questioned separately. Each shop chooses its best
+response, yet both earn five instead of ten. In short: the best choice for
+each shop alone gives both shops less than they could earn together.}%
+\only<5>{You see the same shape in many places: price wars between shops or
+airlines, and overfishing, where each boat takes a little more and the
+fish disappear for everyone. For AI, the lesson is important: if we build
+agents that each maximise their own payoff, the group can still earn less
+than if the agents cooperated.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Robots: AA 8,8; AB 0,0; BA 0,0; BB 5,5 -> two equilibria (A,A), (B,B).
+\begin{frame}{Two Pure Equilibria: Two Rescue Robots Lifting a Beam}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \gmat{Robot 1}{Robot 2}{Door A}{Door B}{Door A}{Door B}
+  \gpay{c11}{8}{8}\gpay{c12}{0}{0}\gpay{c21}{0}{0}\gpay{c22}{5}{5}
+  \gbr{c11a}{gbrr}{2-}\gbr{c22a}{gbrr}{2-}
+  \gbr{c11b}{gbrc}{3-}\gbr{c22b}{gbrc}{3-}
+  \gtint{c11}{success!25}{4-}\gtint{c22}{success!25}{4-}
+  \gkey{payoff = how fast the person is freed}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{alertblock}{\rtag{Problem}: lift the beam together}
+\small
+\begin{cardlist}
+\item A beam traps a person. Lifting needs both robots.
+\item Same door: the person is freed (8 or 5). Different doors: 0.
+\end{cardlist}
+\end{alertblock}
+\xstep{2}{1}{Robot 1: if Robot 2 picks A, pick A ($8 > 0$); if B, pick B ($5 > 0$).}
+\xstep{3}{2}{Robot 2: the same, because the payoffs are symmetric.}
+\xstep{4}{3}{Two cells with both payoffs circled: two \textbf{pure} equilibria, (A, A) and (B, B).}
+\xstep{5}{4}{\textbf{Meaning.} In both, a robot that moves alone gets 0. A message or a rule picks one.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Back to our rescue robots. A beam has fallen on a person. Lifting it
+needs both robots, at the same door. At door A the person is freed
+fastest: eight for each robot. At door B: five each. If they go to
+different doors, the beam does not move: zero.}%
+\only<2>{Best responses for robot 1. If robot 2 goes to door A, robot 1 should
+go to A: eight beats zero. If robot 2 goes to B, robot 1 should go to B:
+five beats zero.}%
+\only<3>{Robot 2 reasons the same way.}%
+\only<4>{Now there are two cells where both payoffs are circled: both at A, and both at B.
+So this game has two pure Nash equilibria. Pure means each robot picks one door for sure.}%
+\only<5>{In both cells, a robot that moves alone drops to zero, so neither robot
+wants to move. But the payoff matrix does not say which of the two cells
+the robots will choose. The robots need a message, or a
+fixed rule such as "always go to door A". This is why teams of robots
+communicate, and why people agree on conventions, like driving on the right
+side of the road.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Penalty: goal if sides differ. Kicker +1 / -1. Keeper dives Left with q:
+% kick Left -> 1 - 2q, kick Right -> 2q - 1; equal at q = 1/2, value 0.
+\begin{frame}{No Pure Equilibrium: A Penalty Kick}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \gmat{Kicker}{Keeper}{Left}{Right}{Left}{Right}
+  \gpay{c11}{$-1$}{$+1$}\gpay{c12}{$+1$}{$-1$}\gpay{c21}{$+1$}{$-1$}\gpay{c22}{$-1$}{$+1$}
+  \begin{scope}[visible on=<2->]
+  \draw[farr,danger!70,line width=1.3pt] ([xshift=0.3cm,yshift=-0.32cm]c11.center) -- ([xshift=-0.3cm,yshift=-0.32cm]c12.center);
+  \draw[farr,danger!70,line width=1.3pt] ([yshift=-0.38cm]c12.center) -- ([yshift=0.38cm]c22.center);
+  \draw[farr,danger!70,line width=1.3pt] ([xshift=-0.3cm,yshift=0.32cm]c22.center) -- ([xshift=0.3cm,yshift=0.32cm]c21.center);
+  \draw[farr,danger!70,line width=1.3pt] ([yshift=0.38cm]c21.center) -- ([yshift=-0.38cm]c11.center);
+  \end{scope}
+  \gkey{goal if the sides differ}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{Goal (kicker $+1$, keeper $-1$) if they pick different sides.}
+\xstep{2}{2}{In every cell, one player wants to move: no pure equilibrium.}
+\xstep{3}{3}{\textbf{Idea.} Pick the side at random. Keeper dives Left with probability $q$; kicker's expected payoff:
+\fml{kick Left: $1 - 2q$, \quad kick Right: $2q - 1$}}
+\xstep{4}{4}{Equal when $q = \tfrac{1}{2}$: no side is better for the kicker. The kicker also mixes $\tfrac{1}{2}$.}
+\xstep{5}{5}{\textbf{Nash (1950).} Every finite game has an equilibrium, maybe a \textbf{mixed} one.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{A third case: a penalty kick in a Saudi Pro League match. The kicker
+picks left or right. The goalkeeper dives left or right. If they pick
+different sides, it is a goal: plus one for the kicker, minus one for the
+keeper. If they pick the same side, the keeper saves it. This one is
+zero-sum, like the minimax games of Lecture 05.}%
+\only<2>{Look for a cell where nobody wants to move. Both left: the kicker wants
+to switch to right. Kicker left, keeper right: now the keeper wants to
+switch. Each red arrow points from a cell to the cell where one player
+gains by moving. The arrows form a loop through all four cells. No cell is
+stable, so there is no pure equilibrium.}%
+\only<3>{The idea: pick the side at random, so the other player cannot predict
+it. Suppose the keeper dives left with
+probability q. If the kicker kicks left, it is saved with probability q and
+scores otherwise: one minus two q on average. If the kicker kicks right: two
+q minus one.}%
+\only<4>{When q is one half, both numbers are zero: the kicker has no better
+side: kicking left and kicking right both give an expected payoff of zero.
+The same reasoning gives the kicker one half too. Both mixing fifty-fifty is the equilibrium. This
+is a mixed strategy: a choice made with probabilities.}%
+\only<5>{John Nash proved in 1950 that every game with a finite number of
+players and strategies has at least one equilibrium, if we allow mixed
+strategies. So an equilibrium always exists. It may be one, many, or a
+mixed one.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Drivers: AA 3,3; AD 6,4; DA 4,6; DD 2,2. Equilibria (A, D) and (D, A).
+\begin{frame}{Practice: Two Drivers at the Airport}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \gmat{Driver 1}{Driver 2}{Airport}{Downtown}{Airport}{Downtown}
+  \gpay{c11}{3}{3}\gpay{c12}{6}{4}\gpay{c21}{4}{6}\gpay{c22}{2}{2}
+  \gbr{c21a}{gbrr}{2-}\gbr{c12a}{gbrr}{2-}
+  \gbr{c12b}{gbrc}{3-}\gbr{c21b}{gbrc}{3-}
+  \gtint{c12}{success!25}{4-}\gtint{c21}{success!25}{4-}
+  \gkey{trips per evening}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{Question}
+\small Two ride-hailing drivers each wait at the airport or downtown. Find every pure Nash equilibrium.
+\end{block}
+\xstep{2}{1}{Driver 1: against Airport, Downtown ($4 > 3$); against Downtown, Airport ($6 > 2$).}
+\xstep{3}{2}{Driver 2: the same, by symmetry.}
+\xstep{4}{3}{Both payoffs circled: (Airport, Downtown) and (Downtown, Airport).}
+\xstep{5}{4}{\textbf{Meaning.} Two pure equilibria: the drivers wait at different places.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Your turn. Two ride-hailing drivers in Riyadh choose where to wait in
+the evening: at the airport, or downtown. If both wait at the same place,
+they share the customers. The numbers are trips per evening. Find every
+pure Nash equilibrium. Pause, and circle each driver's best payoff against
+each choice of the other driver.}%
+\only<2>{Driver 1, blue numbers. If driver 2 is at the airport, driver 1
+compares three and four: downtown is better. If driver 2 is downtown,
+driver 1 compares six and two: the airport is better.}%
+\only<3>{Driver 2 reasons the same way with the orange numbers.}%
+\only<4>{The cells where both payoffs are circled: driver 1 at the airport and driver 2
+downtown, and the opposite. Two pure equilibria.}%
+\only<5>{The meaning: in equilibrium, the two drivers wait at different places.
+The robots at the beam had to choose the same door. The method is the same;
+different payoffs give different equilibria.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+\vspace{0.12cm}
+\begin{block}{Four things}
+\small
+\begin{cardlist}
+\item A \textbf{normal-form game}: players, strategies, and a payoff for each player in each cell.
+\item A \textbf{best response}: my best choice when the other's choice is fixed.
+\item A \textbf{Nash equilibrium}: nobody gains by changing alone. One, many, or mixed.
+\item The \textbf{prisoner's dilemma}: best responses give 5 each, although 10 each is possible.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{End of the course lectures}
+\small From search, to logic, to beliefs, to decisions. Next: the final exam review.
+\end{exampleblock}
+
+\note{%
+Four things should stay with you. First, a normal-form game: the players,
+their strategies, and a payoff for each player in each cell of the matrix.
+Second, a best response: my best choice when the other's choice is fixed.
+Third, a Nash equilibrium: a pair of choices where nobody gains by changing
+alone. A game can have one, several, or only a mixed one, but by Nash's
+theorem it always has at least one. Fourth, the prisoner's dilemma: each
+shop plays its best response, yet both earn five when ten each is possible. This is the end of the
+course lectures. We started with agents that search, then agents that
+reason with logic, then agents that hold beliefs, and today agents that
+decide, alone and with others. Next time, the final exam review.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: What We Answered}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions II};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. From one agent to two}{\yes\ Players, strategies, payoffs\\\yes\ Both can win or lose}
+  \mapbranch{0,2.55}{success}{b2}{2. Best responses}{\yes\ Low is dominant\\\yes\ (Low, Low): nobody moves}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Special cases}{\yes\ 5, 5 although 10, 10 exists\\\yes\ Robots: two; kick: mixed}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next: the final exam review};
+\end{tikzpicture}
+
+\note{%
+Back at the map, and every question has an answer. When two shops each
+choose a price, we write the situation as a payoff matrix: players, strategies and
+payoffs, where both can win or both can lose. Each player's best choice
+depends on the other's; for the coffee shops, low is dominant, and both low
+is the only Nash equilibrium. In the third part, the shops
+earn five each although ten each was possible; the rescue robots have two
+equilibria; the penalty kick has only a mixed one. Next time: the final
+exam review.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small End of the course lectures. Next: \textbf{final exam review}.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~18.1--18.2 (Global ed.: 17.1--17.2)\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

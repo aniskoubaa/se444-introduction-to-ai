@@ -1,0 +1,2216 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 07c: Proof in Propositional Logic -- Inference Rules, CNF,
+%              Resolution
+%
+% Teaching story:
+%   L07b decided KB |= alpha with a truth table: always correct, but the
+%   table doubles with every symbol.
+%   -> a proof is a second road; soundness + completeness make it agree
+%   -> modus ponens / tollens, and the two invalid patterns
+%   -> the five-line proof of the delay; proof as a search problem
+%   -> why MP was enough: the KB is Horn; on a general KB (the forecast
+%      S v R, S => D, R => D) MP is stuck -> we need resolution, on CNF
+%   -> one fixed shape (CNF), converted on the cave rule
+%   -> one rule (resolution), why it is sound, used by refutation;
+%      it solves the forecast that MP could not
+%   -> the resolution algorithm stops: empty clause or nothing new
+%   -> the monster-cave agent proves a square safe
+%   -> one symbol per fact cannot say "every square" -> L08 First-Order Logic
+%
+% Spine example (from L07b): the Riyadh sandstorm.
+%   KB = { S => V,  V => D,  S },  query alpha = D.
+% Contrast example, once: the monster-cave rule W11 <=> (H12 v H21).
+%
+% Split from L07b Part 5 on 2026-10-19 (instructor: "part 5 ... should be
+% a new lecture"). Frames moved verbatim except notes that pointed to
+% "Part 3"; see docs/ for the split record.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 7.5
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Proof in Propositional Logic]{Proof in Propositional Logic}
+\subtitle{Inference Rules, CNF and Resolution}
+
+% ---------------------------------------------------------------------
+% Local helpers.
+% Truth values. Always coloured the same way: true is green, false is red.
+\newcommand{\tT}{{\color{success!75!black}\textbf{T}}}
+\newcommand{\tF}{{\color{danger}\textbf{F}}}
+% The three spine symbols, so a rename stays consistent.
+\newcommand{\sS}{\ensuremath{S}}
+\newcommand{\sV}{\ensuremath{V}}
+\newcommand{\sD}{\ensuremath{D}}
+% Valid / invalid marks.
+\newcommand{\yes}{{\color{success!75!black}\faCheck}}
+\newcommand{\no}{{\color{danger}\faTimes}}
+% A bullet list inside a card: bold lead-in, then a short description.
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+
+% Flowchart styles (same visual grammar as L05 and L06).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fstart/.style={fbase,rounded rectangle,fill=primary,text=white,
+    font=\scriptsize\bfseries},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  fdec/.style={fbase,diamond,aspect=2.4,fill=warning!22,inner sep=1pt},
+  fret/.style={fbase,rounded rectangle,fill=success!22},
+  ffail/.style={fbase,rounded rectangle,fill=danger!12},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+% ---- Shared shape vocabulary (se444-slide-visual-grammar sec. 4) --------
+% The same parts in every figure of the deck, so the student learns the
+% visual language once. Colour means what the block colours mean: indigo
+% concept, green proved, amber uncertain or added, red refuted.
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  chipd/.style={chip,draw=primary!25,fill=primary!6,text=primary!45},
+  flabi/.style={font=\tiny\bfseries,text=primary!65},
+}
+% \drumat{(x,y)}{label} -- a store, used wherever the KB is a container.
+\newcommand{\drumat}[2]{%
+  \begin{scope}[shift={#1}]
+    \fill[secondary!16] (-0.92,-0.72) rectangle (0.92,0.52);
+    \draw[secondary!65,thick] (-0.92,-0.72) -- (-0.92,0.52);
+    \draw[secondary!65,thick] (0.92,-0.72) -- (0.92,0.52);
+    \fill[secondary!30] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (-0.92,-0.72) arc (180:360:0.92 and 0.24);
+    \node[font=\scriptsize\bfseries,text=primary] at (0,-0.12) {#2};
+  \end{scope}}
+% \world{x}{y}{S}{V}{D}{style} -- one possible world as three small cells.
+% Used wherever the eight worlds are shown as objects rather than rows.
+\newcommand{\worldbox}[5]{%
+  \node[#5,minimum width=0.92cm,minimum height=0.40cm,inner sep=1pt,
+    font=\tiny\bfseries] at (#1,#2) {#3#4};}
+
+% \frow{y}{overlay}{label}{count}{a,k,d,w states}: one filter row of the
+% eight worlds (a alive, k removed now, d removed earlier, w the survivor).
+\def\worldlabs{{"FFF","FFT","FTF","FTT","TFF","TFT","TTF","TTT"}}
+\newcommand{\frow}[5]{%
+  \node[rl,visible on=#2] at (-0.15,#1) {#3};
+  \foreach \st [count=\i from 0] in {#5}{%
+    \pgfmathsetmacro{\xx}{0.70*\i+0.29}%
+    \pgfmathparse{\worldlabs[\i]}\let\lab\pgfmathresult
+    \node[w\st,visible on=#2] (b\i) at (\xx,#1) {\lab};
+    \if k\st
+      \draw[danger!75,thick,visible on=#2]
+        (b\i.south west) -- (b\i.north east);
+    \fi}%
+  \node[cl,visible on=#2] at (5.75,#1) {#4};}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 07c --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~7.5}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.068,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.60cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+
+  \def\rowa{5.00}\def\rowb{3.75}\def\rowc{2.50}\def\rowd{1.25}\def\rowe{0.00}
+  \draw[secondary!45,line width=2pt] (0,\rowa) -- (0,\rowe);
+
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.50,\rowa) {Why we need a proof};
+  \node[bdy] at (0.50,{\rowa-0.46}) {The truth table is correct, but it
+    grows as $2^n$.};
+
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.50,\rowb) {Inference rules};
+  \node[bdy] at (0.50,{\rowb-0.46}) {Modus ponens, Horn clauses, and a KB
+    where modus ponens fails.};
+
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.50,\rowc) {Conjunctive normal form};
+  \node[bdy] at (0.50,{\rowc-0.46}) {One fixed shape for every
+    sentence.};
+
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.50,\rowd) {Resolution};
+  \node[bdy] at (0.50,{\rowd-0.46}) {One rule, used by
+    \textbf{refutation}, until the empty clause.};
+
+  \node[badge] at (0,\rowe) {5};
+  \node[ttl] at (0.50,\rowe) {What propositional logic cannot say};
+  \node[bdy] at (0.50,{\rowe-0.46}) {No objects, no relations: why Lecture 08
+    uses first-order logic.};
+\end{tikzpicture}
+
+\note{%
+In Lecture 07b we learned to decide entailment with a truth table. The answer
+was always correct, but the table doubles with every new symbol. This lecture
+finds a shorter way to the same answer: a proof. Part 1 explains why we need
+it. Part 2 gives the first inference rules and writes a real proof. It also
+shows the shape of knowledge base where these rules are enough, Horn clauses,
+and a case where they cannot reach the answer. Part 3 puts every sentence in one fixed
+shape, called conjunctive normal form. Part 4
+uses that shape for one powerful rule, resolution, and proves by
+contradiction. Part 5 shows what this language still cannot say, which is why
+week eight moves to first-order logic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Apply} modus ponens; \textbf{reject} two invalid patterns.
+\item \textbf{Recognise} a Horn clause.
+\item \textbf{Explain} why modus ponens is not enough.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Convert} a sentence to CNF.
+\item \textbf{Resolve} two clauses on one pair.
+\item \textbf{Prove} $\kb \entails \alpha$ by refutation.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a new knowledge base and a question.
+\begin{cardlist}
+\item \textbf{Convert} the knowledge base to clauses.
+\item \textbf{Add} the negated question.
+\item \textbf{Derive} the empty clause, and name every step.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+These are the six skills of this lecture. The three on the top left are about
+inference rules: apply modus ponens and refuse the two patterns that look like
+rules but are not, recognise a Horn clause, and explain why modus ponens alone
+is not enough for a general knowledge base. The
+three below are about resolution: convert to conjunctive normal form, resolve
+two clauses, and prove by refutation. The green card is the examination
+question. You get a knowledge base and a question. You write the clauses, you
+add the opposite of the question, and you reach a contradiction, naming the
+rule you used at every step.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Why We Need a Proof}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Review: Model Checking on the Airport KB}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape},
+  wb/.style={chip,minimum width=0.58cm,minimum height=0.50cm,
+    font=\tiny\bfseries,inner sep=1pt},
+  wa/.style={wb},
+  wk/.style={wb,draw=danger!70,fill=danger!10,text=danger!80!black},
+  wd/.style={wb,draw=black!18,fill=black!4,text=black!28},
+  ww/.style={wb,draw=success!65!black,fill=success!22,very thick},
+  rl/.style={font=\scriptsize\bfseries,text=primary,anchor=east},
+  cl/.style={font=\scriptsize\bfseries,anchor=west}]
+  \frow{3.6}{<1->}{start}{8}{a,a,a,a,a,a,a,a}
+  \frow{2.4}{<1->}{$+\ \sS \limplies \sV$}{6}{a,a,a,a,k,k,a,a}
+  \frow{1.2}{<1->}{$+\ \sV \limplies \sD$}{4}{a,a,k,a,d,d,k,a}
+  \frow{0.0}{<1->}{$+\ \sS$}{\textcolor{success!60!black}{1}}{k,k,d,k,d,d,d,w}
+  \node[flabi,anchor=south] at (2.74,3.95) {worlds, read as $\sS\,\sV\,\sD$};
+  \node[flabi,anchor=south] at (5.92,3.95) {left};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{The airport agent}
+\small $\kb = \{\sS \limplies \sV,\ \sV \limplies \sD,\ \sS\}$.
+Is $\sD$ entailed?
+\end{block}
+\begin{exampleblock}{The table's answer}
+\small Yes. Only TTT is left, and $\sD$ is true in it.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Let us start from where we stopped. The operations agent at King Khalid
+International Airport knows two rules and one observation: a sandstorm makes
+visibility low, low visibility delays departures, and a sandstorm is blowing.
+In Lecture 07b we answered the question, are departures delayed, with a truth
+table. Look at the figure. We started with eight possible worlds. Each sentence
+removed the worlds where it is false, and only one world was left, T T T. In
+that world D is true, so the knowledge base entails D. The answer is correct.
+But notice how we got it: we wrote down every possible world. Keep that in
+mind, because the next slide shows what it costs.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Cost of Model Checking}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.62\textwidth}
+\centering
+% Log scale: y = log10(2^n) = 0.301 n. Time lines assume one model per
+% nanosecond. Every number: tmp/verify_l07c_additions.py.
+\begin{tikzpicture}[x=0.074cm,y=0.168cm,
+  pt/.style={circle,fill=secondary,inner sep=1.7pt},
+  pl/.style={font=\tiny\bfseries,text=primary,fill=white,inner sep=1pt}]
+  \fill[danger!8] (54.8,16.5) rectangle (100,32);
+  \foreach \y/\l in {0/1,10/10^{10},20/10^{20},30/10^{30}}{
+    \draw[primary!15] (0,\y) -- (100,\y);
+    \node[font=\tiny,text=primary!70,anchor=east] at (0,\y) {$\l$};}
+  \draw[primary!50] (0,0) -- (100,0);
+  \draw[primary!50] (0,0) -- (0,32);
+  \foreach \x in {0,20,40,60,80,100}{
+    \node[font=\tiny,text=primary!70,anchor=north] at (\x,0) {\x};}
+  \node[flabi,anchor=north] at (50,-2.6) {number of symbols $n$};
+  \node[flabi,anchor=south,rotate=90] at (-12,16) {models $2^n$ (log scale)};
+  % time lines
+  \draw[warning!80!black,dashed] (0,9) -- (100,9);
+  \node[font=\tiny,text=warning!60!black,anchor=south east] at (100,9) {1 second};
+  \draw[danger!75,dashed] (0,16.5) -- (100,16.5);
+  \node[font=\tiny,text=danger!80!black,anchor=south east] at (100,16.5) {1 year};
+  \draw[danger,dashed,thick] (0,26.64) -- (100,26.64);
+  \node[font=\tiny\bfseries,text=danger,anchor=south west] at (2,26.64)
+    {age of the universe};
+  % the doubling line and four problems on it
+  \draw[secondary,very thick] (0,0) -- (100,30.1);
+  \node[pt] at (3,0.90) {};
+  \node[pl,anchor=west] at (6,0.75) {airport, 3: \ 8};
+  \node[pt] at (10,3.01) {};
+  \node[pl,anchor=north west] at (12,2.9) {device, 10: \ $1\,024$};
+  \node[pt] at (32,9.63) {};
+  \node[pl,anchor=west] at (35,7.6) {cave $4{\times}4$, 32: \ $4.3{\times}10^{9}$};
+  \node[pt,fill=danger] at (100,30.1) {};
+  \node[pl,anchor=east] at (97,30.4) {circuit, 100: \ $1.3{\times}10^{30}$};
+  \node[font=\scriptsize\bfseries,text=danger!80!black] at (82,21.5) {unusable};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.34\textwidth}
+\begin{alertblock}{Doubling with every symbol}
+\small Ten more symbols give about $1\,000$ times more models.
+\end{alertblock}
+
+\vspace{0.10cm}
+\begin{block}{At one model per nanosecond}
+\small 30 symbols take one second. 100 symbols take about $3\,000$ times
+the age of the universe.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Our table had eight rows and took a minute. Now let us count with real
+problems. Look at the blue line. On the vertical axis, every grid line is ten
+billion times the one below it, and the line is still straight. This means
+the number of models doubles with every new symbol. Ten more symbols multiply
+the work by about one thousand. The dashed lines show time, if we check one
+model per nanosecond. Around thirty symbols, the table takes one second. A
+four by four monster cave needs thirty-two symbols, so four billion models.
+Around fifty-five symbols, the table takes one year. A circuit check with a
+hundred symbols is far above the red line for the age of the universe. The
+method is correct, and for small problems we can use it by hand. For real
+problems, it is unusable.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Reminder of L07b: entailment as model inclusion, on the eight worlds.
+% Left: the full KB, M(KB) = {TTT} lies inside M(D). Right: the KB without
+% the percept S; its model FFF falls outside M(D).
+\newcommand{\entpanel}[2]{%
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape},
+  w/.style={chip,font=\tiny\bfseries,minimum width=0.72cm,inner sep=2pt},
+  wo/.style={w,draw=danger,fill=danger!15,very thick}]
+  \draw[primary!40,rounded corners=4pt] (-3.0,-1.32) rectangle (3.0,1.30);
+  \node[flabi,anchor=north west] at (-2.95,1.27) {all 8 worlds, read as
+    $\sS\,\sV\,\sD$};
+  \fill[success!14,rounded corners=6pt] (-0.05,-1.17) rectangle (2.85,0.85);
+  \draw[success!65!black,thick,rounded corners=6pt] (-0.05,-1.17) rectangle
+    (2.85,0.85);
+  \node[font=\tiny\bfseries,text=success!45!black,anchor=north east] at
+    (2.83,0.83) {$M(\sD)$};
+  #1
+  \node[w] at (-2.35,0.40) {FTF}; \node[w] at (-1.45,0.40) {TFF};
+  \node[w] at (-0.55,0.40) {TTF}; \node[w] at (0.50,0.40) {TFT};
+  \node[#2] at (-1.45,-0.40) {FFF};
+  \node[w] at (0.50,-0.40) {FFT}; \node[w] at (1.40,-0.40) {FTT};
+  \node[w] at (2.30,-0.40) {TTT};
+\end{tikzpicture}}
+
+\begin{frame}{Reminder: Entailment, Seen with Models}
+
+\vspace{-0.04cm}
+{\small $\kb \entails \alpha$ \ means \ $M(\kb) \subseteq M(\alpha)$: \
+$\alpha$ is true in \textbf{every} world where $\kb$ is true.\par}
+\vspace{0.12cm}
+\begin{columns}[t]
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\bfseries\color{primary}
+$\kb = \{\sS \limplies \sV,\ \sV \limplies \sD,\ \sS\}$\par}
+\vspace{0.06cm}
+\entpanel{%
+  \draw[secondary,very thick,dashed,rounded corners=5pt]
+    (1.85,-0.72) rectangle (2.75,-0.08);
+  \node[font=\tiny\bfseries,text=secondary,anchor=north] at (2.30,-0.72)
+    {$M(\kb)$};}{w}
+\vspace{0.04cm}
+\begin{exampleblock}{Completely inside: entailed}
+\small $M(\kb)$ lies inside $M(\sD)$, so $\kb \entails \sD$.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\centering
+{\scriptsize\bfseries\color{primary}
+Drop the percept: \ $\kb' = \{\sS \limplies \sV,\ \sV \limplies \sD\}$\par}
+\vspace{0.06cm}
+\entpanel{%
+  \draw[secondary,very thick,dashed,rounded corners=5pt]
+    (-1.95,-0.72) rectangle (2.75,-0.08);
+  \node[font=\tiny\bfseries,text=secondary,anchor=north] at (-1.45,-0.72)
+    {$M(\kb')$};}{wo}
+\vspace{0.04cm}
+\begin{alertblock}{Partly outside: not entailed}
+\small FFF is a model of $\kb'$, and $\sD$ is false in it. So
+$\kb' \not\entails \sD$.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before we compare the two methods, let us recall what entailment means, with a
+picture from Lecture 07b. The green region holds the worlds where D is true.
+There are four of them. The dashed blue region holds the models of the
+knowledge base. On the left, we use the full airport knowledge base. Only one
+world remains, T T T, and it lies inside the green region. When the models of
+the knowledge base lie completely inside the models of alpha, the knowledge
+base entails alpha. Now look at the right. We remove the percept, so we no
+longer know that a storm is blowing. Four worlds remain now. Three of them
+are inside the green region, but one is not: F F F, in red. In that world the
+rules are true and there is no delay. One such world is enough, so this
+knowledge base does not entail D. Remember the picture: entailed means
+completely inside.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Entailment and Inference}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.27,every node/.style={transform shape}]
+  \node[chip,minimum width=1.5cm] (kb) at (0,2.2) {$\kb$};
+  \node[chipy,text width=1.45cm] (sem) at (-1.12,0.95)
+    {check every world};
+  \node[chipy,text width=1.45cm] (syn) at (1.12,0.95)
+    {apply the rules};
+  \node[chipg,minimum width=1.6cm] (al) at (0,-0.5) {$\alpha$};
+  \draw[farr] (kb.south) -- (sem.north);
+  \draw[farr] (kb.south) -- (syn.north);
+  \draw[farr] (sem.south) -- (al.north);
+  \draw[farr] (syn.south) -- (al.north);
+  \node[font=\small\bfseries,text=primary,anchor=east] at (-1.98,0.95) {$\entails$};
+  \node[font=\small\bfseries,text=primary,anchor=west] at (1.98,0.95) {$\derives$};
+  \node[flabi,anchor=north,align=center] at (0,-0.95)
+    {two methods, and we want\\them to give the same $\alpha$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Entailment \ $\kb \entails \alpha$ \ --- semantics}
+\small
+\begin{cardlist}
+\item \textbf{Says}: $\alpha$ is true in every model of $\kb$.
+\item \textbf{About}: worlds. It mentions no algorithm.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{block}{Inference \ $\kb \derives \alpha$ \ --- syntax}
+\small
+\begin{cardlist}
+\item \textbf{Says}: $\alpha$ can be derived by a procedure.
+\item \textbf{About}: proofs. It rewrites symbols, and it takes time.
+\end{cardlist}
+\end{block}
+
+\vspace{0.08cm}
+\begin{exampleblock}{The difference}
+\small Entailment is what is \textbf{true}. Inference is what we can
+\textbf{produce}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Two symbols that look similar and mean different things. The double turnstile
+is entailment: alpha is true in every model of the knowledge base. It is a
+statement about worlds, and it mentions no algorithm and no time. The single
+turnstile is inference: some procedure can derive alpha by rewriting symbols.
+It is a statement about proofs, and a proof takes time. The green card holds
+the one-line version. Entailment is what is true; inference is what we can
+produce. The next slide connects the two.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Soundness and Completeness}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.371,every node/.style={transform shape}]
+  \draw[success!65!black,thick,fill=success!12] (0,1.15) ellipse (1.6 and 0.70);
+  \draw[secondary!65,thick,fill=secondary!18] (0,1.15) ellipse (0.92 and 0.40);
+  \node[font=\tiny,text=success!40!black,anchor=south] at (0,1.88) {entailed};
+  \node[font=\tiny,text=primary] at (0,1.15) {derived};
+  \node[flabi,anchor=north,align=center] at (0,0.38)
+    {\textbf{sound}: nothing derived is false};
+
+  \draw[secondary!65,thick,fill=secondary!18] (0,-1.25) ellipse (1.6 and 0.70);
+  \draw[success!65!black,thick,fill=success!12] (0,-1.25) ellipse (0.92 and 0.40);
+  \node[font=\tiny,text=primary,anchor=south] at (0,-0.52) {derived};
+  \node[font=\tiny,text=success!40!black] at (0,-1.25) {entailed};
+  \node[flabi,anchor=north,align=center] at (0,-2.02)
+    {\textbf{complete}: nothing true is missed};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{exampleblock}{Sound: everything derived is entailed}
+\small $\kb \derives \alpha \ \Rightarrow\ \kb \entails \alpha$.
+An unsound agent proves a square is safe, and dies there.
+\end{exampleblock}
+
+\vspace{0.10cm}
+\begin{block}{Complete: everything entailed is derived}
+\small $\kb \entails \alpha \ \Rightarrow\ \kb \derives \alpha$.
+An incomplete agent cannot prove the square is safe, although it is.
+\end{block}
+
+\vspace{0.08cm}
+\begin{block}{Why both properties matter}
+\small Both together let a \textbf{short proof} replace the $2^n$
+\textbf{table}, with the same answers.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Two properties connect the two turnstiles. Both compare what is derived with
+what is entailed. Soundness
+says everything the procedure derives is really entailed. The procedure never
+lies. Picture an unsound agent in the monster cave: it proves a square is safe,
+walks in, and falls into a hole. Completeness says everything entailed can be
+derived. The procedure never gets stuck. An incomplete agent cannot prove that
+a safe square is safe, so it does not move. Now the
+bottom card, which is why this slide exists at all. Because our methods are
+both sound and complete, we may use the cheap one and trust the answer the
+expensive one would have given.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Inference Rules}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Modus Ponens and Modus Tollens}
+
+\vspace{-0.06cm}
+\centering
+% How to read a rule: premises above the line, conclusion below.
+\begin{tikzpicture}[every node/.style={font=\scriptsize}]
+  \node[font=\small] (top) at (0,0.30) {$\alpha \limplies \beta, \quad \alpha$};
+  \draw[primary,thick] (-0.95,0) -- (0.95,0);
+  \node[font=\small] (bot) at (0,-0.30) {$\beta$};
+  \node[anchor=east,text=primary!75] (pl) at (-1.7,0.30)
+    {\textbf{above the line}: what the KB already has};
+  \node[anchor=east,text=success!50!black] (cl) at (-1.7,-0.30)
+    {\textbf{below the line}: what we may add};
+  \draw[farr,primary!50] (pl.east) -- (top.west);
+  \draw[farr,success!50!black] (cl.east) -- (bot.west);
+  \node[chipy,anchor=west,text width=4.1cm] at (1.55,0)
+    {\textbf{Why}: a new sentence, and not a single world listed.};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\begin{columns}[t]
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}{Modus ponens: ``the way that affirms''}
+\[ \dfrac{\alpha \limplies \beta, \quad \alpha}{\beta} \]
+\small
+\begin{cardlist}
+\item \textbf{Meaning}: we \textbf{affirm} $\alpha$, so we get $\beta$.
+\item \textbf{On our KB}: $\sS \limplies \sV$ and $\sS$ give $\sV$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{block}{Modus tollens: ``the way that denies''}
+\[ \dfrac{\alpha \limplies \beta, \quad \neg\beta}{\neg\alpha} \]
+\small
+\begin{cardlist}
+\item \textbf{Meaning}: we \textbf{deny} $\beta$, so we deny $\alpha$.
+\item \textbf{On our KB}: $\sV \limplies \sD$ and $\neg\sD$ give $\neg\sV$.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+{\small\color{primary} \textbf{Sound}: no row of the truth table makes the
+top true and the bottom false.\par}
+
+\note{%
+A rule of inference is a pattern, and the figure at the top shows how to read
+it. Above the line is what the knowledge base already has. Below the line is
+what we may add. Why do we need this? Because each rule adds a new sentence,
+and we never list a single world. The two names are Latin. Modus ponens means
+the way that affirms: we affirm alpha, so we get beta. A storm is blowing, so
+visibility is low. Modus tollens means the way that denies: we deny beta, so
+we deny alpha. There is no delay, so visibility is not low. Notice that modus
+tollens concludes about the left part of the implication. And we can check
+both rules: no row of the truth table makes the top true and the bottom false,
+so both are sound.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Rules for And and Or, and Two Invalid Patterns}
+
+\vspace{0.12cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{Three more rules}
+\small
+\begin{cardlist}
+\item \textbf{And-elimination}: $\dfrac{\alpha \land \beta}{\alpha}$
+\item \textbf{And-introduction}: $\dfrac{\alpha, \ \beta}{\alpha \land \beta}$
+\item \textbf{Or-introduction}: $\dfrac{\alpha}{\alpha \lor \beta}$
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{alertblock}{Two invalid patterns}
+\small
+\begin{cardlist}
+\item From $\alpha \limplies \beta$ and $\beta$: \textbf{cannot} get
+      $\alpha$.
+\item From $\alpha \limplies \beta$ and $\neg\alpha$: \textbf{cannot} get
+      $\neg\beta$.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.20cm}
+\begin{block}{Why the two patterns are invalid}
+\small Both are \textbf{unsound}. A delay does not prove a storm: delays
+have other causes. Implication runs \textbf{one way only}.
+\end{block}
+
+\note{%
+Three more rules, and they are simple. And-elimination takes one part out
+of a conjunction. And-introduction puts two known facts together.
+Or-introduction weakens a fact into a disjunction, which looks useless now and
+is needed for resolution later. Now read the red card aloud, because these two
+mistakes appear in examinations every year. From if-storm-then-delay and a
+delay, you cannot conclude a storm. From if-storm-then-delay and no storm, you
+cannot conclude there is no delay. Both patterns are unsound, and they fail for the same reason, at the
+bottom: an implication runs one way only. A delay can have a hundred other
+causes, and the sentence never said otherwise.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the proof grows one line per step. On each step the two
+% premises light up (amber), arrows run into the new line (green), and the
+% right-hand card shows how the pattern alpha => beta, alpha matched.
+\begin{frame}{A Five-Line Proof of the Delay}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.17,every node/.style={transform shape},
+  ln/.style={chip,minimum width=1.80cm,minimum height=0.56cm,font=\small,
+    anchor=west},
+  lnn/.style={font=\scriptsize\bfseries,text=primary!70,anchor=east},
+  why/.style={font=\scriptsize,text=primary!65,anchor=west},
+  hot/.style={draw=warning!85!black,line width=1.6pt,rounded corners=3pt,
+    inner sep=1.5pt}]
+  \node[lnn] at (0.62,3.0)  {1};
+  \node[lnn] at (0.62,2.25) {2};
+  \node[lnn] at (0.62,1.5)  {3};
+  \node[lnn,visible on=<2->] at (0.62,0.75) {4};
+  \node[lnn,visible on=<3->] at (0.62,0.0)  {5};
+  \node[ln] (l1) at (0.7,3.0)  {$\sS \limplies \sV$};
+  \node[ln] (l2) at (0.7,2.25) {$\sV \limplies \sD$};
+  \node[ln] (l3) at (0.7,1.5)  {$\sS$};
+  \node[ln,chipg,visible on=<2->] (l4) at (0.7,0.75) {$\sV$};
+  \node[ln,chipg,visible on=<3->] (l5) at (0.7,0.0)  {$\sD$ \ \faCheck};
+  \node[why] at (2.72,3.0)  {given};
+  \node[why] at (2.72,2.25) {given};
+  \node[why] at (2.72,1.5)  {percept};
+  \node[why,visible on=<2->,align=left] at (2.72,0.75) {MP on 1, 3\ \ {\tiny\color{primary!60}$\dfrac{\sS \limplies \sV,\ \sS}{\sV}$}};
+  \node[why,visible on=<3->,align=left] at (2.72,0.0)  {MP on 2, 4\ \ {\tiny\color{primary!60}$\dfrac{\sV \limplies \sD,\ \sV}{\sD}$}};
+  % the KB as a container that grows as the proof adds sentences
+  \begin{scope}[on background layer]
+    \draw[secondary,thick,dashed,rounded corners=5pt,fill=secondary!5,
+      visible on=<1>] (-0.45,1.08) rectangle (2.58,3.50);
+    \draw[secondary,thick,dashed,rounded corners=5pt,fill=secondary!5,
+      visible on=<2>] (-0.45,0.33) rectangle (2.58,3.50);
+    \draw[secondary,thick,dashed,rounded corners=5pt,fill=secondary!5,
+      visible on=<3->] (-0.45,-0.42) rectangle (2.58,3.50);
+  \end{scope}
+  \node[font=\scriptsize\bfseries,text=secondary,anchor=south west,
+    visible on=<1>] at (-0.45,3.50) {KB: 3 sentences};
+  \node[font=\scriptsize\bfseries,text=secondary,anchor=south west,
+    visible on=<2>] at (-0.45,3.50) {KB: 4 sentences \ (+1 added)};
+  \node[font=\scriptsize\bfseries,text=secondary,anchor=south west,
+    visible on=<3->] at (-0.45,3.50) {KB: 5 sentences \ (+2 added)};
+  \node[font=\tiny,text=primary!65,anchor=north west] at (-0.45,-0.50)
+    {white: told \quad \textcolor{success!50!black}{green: added by the proof}};
+  % step 2: lines 1 and 3 fire
+  \node[hot,fit=(l1),visible on=<2>] {};
+  \node[hot,fit=(l3),visible on=<2>] {};
+  \draw[farr,warning!85!black,visible on=<2>] (l1.west) to[bend right=55] (l4.west);
+  \draw[farr,warning!85!black,visible on=<2>] (l3.west) to[bend right=45] (l4.west);
+  % step 3: lines 2 and 4 fire
+  \node[hot,fit=(l2),visible on=<3>] {};
+  \node[hot,fit=(l4),visible on=<3>] {};
+  \draw[farr,warning!85!black,visible on=<3>] (l2.west) to[bend right=55] (l5.west);
+  \draw[farr,warning!85!black,visible on=<3>] (l4.west) to[bend right=45] (l5.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\only<1>{\begin{block}{Step 0: what the agent was told}
+\small Two rules and one percept. No line says $\sD$.
+\end{block}
+\begin{block}{The pattern we look for}
+\small $\alpha \limplies \beta$ \ and \ $\alpha$ \ give \ $\beta$.
+\end{block}}
+\only<2>{\begin{block}{Step 1: match the pattern}
+\small Line 1 is $\alpha \limplies \beta$ with $\alpha = \sS$, $\beta = \sV$.
+Line 3 is $\alpha$. So we may write $\beta$: line 4, $\sV$.
+\end{block}}
+\only<3>{\begin{block}{Step 2: match it again}
+\small Line 2 with $\alpha = \sV$, $\beta = \sD$. Line 4, the line we just
+made, is $\alpha$. So line 5 is $\sD$.
+\end{block}}
+\only<4->{\begin{exampleblock}{Same answer, no table}
+\small The table inspected \textbf{8 worlds}. This proof applies
+\textbf{2 rules} and inspects \textbf{none}.
+\end{exampleblock}
+\begin{block}{The five lines explain the answer}
+\small Why a delay? Show the five lines.
+\end{block}}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the same conclusion, with no table, built one line at a time. Lines
+one to three are what the agent was told. Line four applies modus ponens to
+lines one and three, and adds low visibility. Line five applies modus ponens
+again, to lines two and four, and adds the delay. Five lines, two rule
+applications, and we never wrote down a single possible world. Both methods
+said yes, and that is not luck: it follows from soundness and completeness. The proof is also readable. If a manager asks the agent why it expects a
+delay, it can show these five lines.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Proof as a Search Problem}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+% Animated search: two legal but useless branches are tried first (red,
+% back up), then modus ponens twice reaches the goal D.
+\begin{tikzpicture}[scale=1.21,every node/.style={transform shape},
+  nd/.style={chip,font=\scriptsize,inner sep=3pt,minimum height=0.55cm},
+  ord/.style={circle,fill=primary,text=white,font=\tiny\bfseries,
+    inner sep=0pt,minimum size=0.36cm},
+  rule/.style={font=\tiny\bfseries,text=primary!70,fill=white,inner sep=1pt},
+  bad/.style={font=\tiny\bfseries,text=danger!80!black}]
+  \node[nd,font=\small] (r) at (0,3.3)
+    {$\{\sS \limplies \sV,\ \sV \limplies \sD,\ \sS\}$};
+  \node[flabi,anchor=south] at (0,3.68) {start state: the KB};
+  % try 1
+  \node[nd,chipr,visible on=<2->] (a) at (-2.55,1.15) {$+\ \sS \lor R$};
+  \draw[farr,visible on=<2->] (r.south) -- (a.north);
+  \node[rule,align=center,visible on=<2->] at (-2.55,2.05) {or-intro\\{\tiny $\dfrac{\sS}{\sS \lor R}$}};
+  \node[ord,visible on=<2->] at ($(a.north west)+(-0.1,0.05)$) {1};
+  % deeper on branch 1: or-intro can be applied for ever
+  \node[nd,chipd,visible on=<2->] (a2) at (-2.55,-0.25) {$+\ (\sS \lor R) \lor R$};
+  \draw[farr,dashed,visible on=<2->] (a.south) -- (a2.north);
+  \node[rule,visible on=<2->] at (-2.55,0.45) {or-intro again};
+  \node[font=\scriptsize,text=primary!45,visible on=<2->] at (-2.55,-0.72) {$\vdots$};
+  \node[bad,visible on=<2->,align=center] at (-2.55,-1.20) {\no\ never ends:\\back up};
+  % try 2
+  \node[nd,chipr,visible on=<3->] (b) at (0,1.15) {$+\ (\sS \limplies \sV) \land \sS$};
+  \draw[farr,visible on=<3->] (r.south) -- (b.north);
+  \node[rule,align=center,visible on=<3->] at (0,2.05) {and-intro\\{\tiny $\dfrac{\sS \limplies \sV,\ \sS}{(\sS \limplies \sV) \land \sS}$}};
+  \node[ord,visible on=<3->] at ($(b.north west)+(-0.1,0.05)$) {2};
+  % deeper on branch 2: and-elim only gives back known sentences
+  \node[nd,chipd,visible on=<3->] (b2) at (0,-0.25) {$+\ \sS \limplies \sV$ \ (known)};
+  \draw[farr,dashed,visible on=<3->] (b.south) -- (b2.north);
+  \node[rule,align=center,visible on=<3->] at (0,0.45) {and-elim\ \ {\tiny $\dfrac{(\sS \limplies \sV) \land \sS}{\sS \limplies \sV}$}};
+  \node[bad,visible on=<3->,align=center] at (0,-0.85) {\no\ nothing new, a loop:\\back up};
+  % try 3
+  \node[nd,chipy,visible on=<4->] (c) at (2.55,1.15) {$+\ \sV$};
+  \draw[farr,visible on=<4->] (r.south) -- (c.north);
+  \node[rule,align=center,visible on=<4->] at (2.55,2.05) {MP\\{\tiny $\dfrac{\sS \limplies \sV,\ \sS}{\sV}$}};
+  \node[ord,visible on=<4->] at ($(c.north west)+(-0.1,0.05)$) {3};
+  % goal
+  \node[nd,chipg,font=\small,visible on=<5->] (g) at (2.55,-0.75) {$+\ \sD$ \ \faCheck};
+  \draw[farr,visible on=<5->] (c.south) -- (g.north);
+  \node[rule,align=center,visible on=<5->] at (2.55,0.22) {MP\\{\tiny $\dfrac{\sV \limplies \sD,\ \sV}{\sD}$}};
+  \node[ord,visible on=<5->] at ($(g.north west)+(-0.1,0.05)$) {4};
+  \node[font=\tiny\bfseries,text=success!50!black,anchor=north,visible on=<5->]
+    at (g.south) {goal test: $\sD$ appears};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\only<1-4>{\begin{block}{Search, as in Lecture 03}
+\small
+\begin{cardlist}
+\item \textbf{State}: the known sentences.
+\item \textbf{Action}: apply one rule.
+\item \textbf{Goal test}: has $\alpha$ appeared?
+\end{cardlist}
+\end{block}}
+\only<1>{\begin{block}{Start}
+\small The root state is the KB. $\sD$ is not in it yet.
+\end{block}}
+\only<2>{\begin{alertblock}{Try 1: or-introduction}
+\small $\sS$ is known, so ``$\sS$ or anything'' is true: $\sS \lor R$,
+with $R$ for rain. Deeper, the same rule applies \textbf{for ever}, and
+$\sD$ never comes. Back up.
+\end{alertblock}}
+\only<3>{\begin{alertblock}{Try 2: and-introduction}
+\small Both parts are known, so their $\land$ is true. Deeper,
+and-elimination only gives back what we \textbf{already know}: a loop.
+Back up.
+\end{alertblock}}
+\only<4>{\begin{block}{Try 3: modus ponens}
+\small Adds $\sV$. Not the goal yet, so we expand this state.
+\end{block}}
+\only<5->{\begin{exampleblock}{Advantage of a proof}
+\small Add fifty facts about catering. The proof is \textbf{unchanged};
+the table grows $2^{50}$ times.
+\end{exampleblock}
+\begin{alertblock}{Cost of a proof}
+\small The proof must be \textbf{found}: here, two wrong branches came
+before the right one.
+\end{alertblock}}
+\end{column}
+\end{columns}
+
+\note{%
+Finding a proof is a search problem, as in Lecture 03. The state is the set
+of sentences known so far, the action is one rule, and the goal test asks
+whether D has appeared. Watch the order. The first try, or-introduction, adds
+S or R. It is legal, but it does not give D, so the search backs up. The
+second try, and-introduction, is also legal and also useless. The third try
+is modus ponens. It adds V, which is not the goal, so we expand it. Modus
+ponens again adds D, and the goal test succeeds. Add fifty irrelevant facts
+and the proof is unchanged, while the table grows two to the fifty times. The
+price is the search: the proof must be found, and wrong branches cost time.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Why did modus ponens work so well? Because every sentence of the airport
+% KB has a special shape. Image 1 of the instructor's 2025 lecture 7.4.
+% The figure: Horn clauses are a smaller region inside general logic.
+\begin{frame}{Two Kinds of Knowledge Base}
+\vspace{0.02cm}
+{\small New symbols: $R$ means \textbf{rain}, and $C$ means a flight is
+\textbf{cancelled}.\par}
+\vspace{0.10cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape},
+  s/.style={chip,font=\scriptsize},
+  sg/.style={chipg,font=\scriptsize}]
+  \draw[secondary!70,thick,rounded corners=8pt,fill=secondary!8]
+    (-3.3,-1.75) rectangle (3.3,2.05);
+  \node[font=\scriptsize\bfseries,text=secondary!70!black,anchor=north west]
+    at (-3.22,1.98) {General propositional logic: any sentence};
+  \draw[success!65!black,thick,rounded corners=8pt,fill=success!10]
+    (-3.0,-1.5) rectangle (0.55,1.25);
+  \node[font=\scriptsize\bfseries,text=success!40!black,anchor=north west]
+    at (-2.92,1.18) {Horn clauses};
+  \node[sg] at (-1.25,0.55) {$\sS \limplies \sV$};
+  \node[sg] at (-1.25,-0.05) {$\sV \limplies \sD$};
+  \node[sg] at (-1.25,-0.65) {$\sS$};
+  \node[font=\tiny\bfseries,text=success!40!black] at (-1.25,-1.18)
+    {our airport KB};
+  \node[s] at (1.9,0.55) {$\sS \lor R$};
+  \node[s] at (1.9,-0.25) {$\sV \limplies (\sD \lor C)$};
+  \node[font=\tiny\bfseries,text=secondary!70!black,align=center] at (1.9,-1.0)
+    {outside Horn};
+\end{tikzpicture}
+
+\vspace{0.06cm}
+{\scriptsize\color{primary!70} Every Horn clause is a sentence, but not every
+sentence is a Horn clause.\par}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{exampleblock}{Inside: Horn clauses}
+\small \textbf{Less expressive}, but inference is \textbf{fast}: modus
+ponens is enough.
+\end{exampleblock}
+
+\vspace{0.06cm}
+\begin{block}{Outside: general sentences}
+\small \textbf{More expressive}, but they need a \textbf{more powerful}
+rule, and more computation.
+\end{block}
+
+\vspace{0.06cm}
+\begin{block}{Our airport KB}
+\small All three sentences are inside. This is why modus ponens was
+enough.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+The five-line proof was easy. Why did modus ponens work so well? Because
+every sentence in our knowledge base has a special shape. The figure shows
+two regions. The large region holds every sentence of propositional logic.
+Inside it is a smaller region, the Horn clauses. Our three airport sentences
+sit inside the small region. A storm or rain, and if visibility is low then a
+delay or a cancellation, sit outside it. Inside, we can say less, but
+modus ponens is enough and it is fast. Outside, we can say more, but we need
+a stronger rule. The next slide shows how to recognise the small region.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Anatomy of a definite clause: the body literals become negative, the head
+% stays positive. Image 2 of the instructor's 2025 lecture 7.4.
+\begin{frame}{Horn Clauses: At Most One Positive Literal}
+\vspace{0.02cm}
+\begin{block}{Definition: Horn clause}
+\small A clause (literals joined by $\lor$) with \textbf{at most one}
+positive literal.
+\end{block}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape},
+  t/.style={font=\normalsize,inner sep=2pt},
+  lneg/.style={t,text=danger!80!black},
+  lpos/.style={t,text=secondary,font=\normalsize\bfseries}]
+  % implication form
+  \node[t] (body) at (-1.1,1.6) {$(\sS \land \sV)$};
+  \node[t] (arr) at (0.25,1.6) {$\limplies$};
+  \node[t] (head) at (1.2,1.6) {$\sD$};
+  \draw[decorate,decoration={brace,amplitude=4pt},primary!60]
+    ($(body.north west)+(0,0.05)$) -- ($(body.north east)+(0,0.05)$)
+    node[midway,above=4pt,font=\tiny\bfseries,text=primary!70] {body: if \ldots};
+  \draw[decorate,decoration={brace,amplitude=4pt},primary!60]
+    ($(head.north west)+(-0.1,0.05)$) -- ($(head.north east)+(0.1,0.05)$)
+    node[midway,above=4pt,font=\tiny\bfseries,text=primary!70] {head: then \ldots};
+  % clause form
+  \node[lneg] (n1) at (-1.75,0.1) {$\neg\sS$};
+  \node[t] at (-1.15,0.1) {$\lor$};
+  \node[lneg] (n2) at (-0.55,0.1) {$\neg\sV$};
+  \node[t] at (0.05,0.1) {$\lor$};
+  \node[lpos] (p1) at (1.2,0.1) {$\sD$};
+  \draw[farr,danger!70] (body.south) -- (n1.north);
+  \draw[farr,danger!70] (body.south) -- (n2.north);
+  \draw[farr,secondary] (head.south) -- (p1.north);
+  \node[font=\tiny,text=danger!80!black,anchor=north] at (-1.15,-0.2)
+    {body: becomes negative};
+  \node[font=\tiny,text=secondary,anchor=north] at (1.2,-0.2)
+    {head: stays positive};
+  \node[chipg,font=\scriptsize] at (0,-0.95)
+    {one positive literal: a \textbf{definite clause}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{exampleblock}{Definite clause: exactly one}
+\small $(p_1 \land \dots \land p_k) \limplies q$. A \textbf{fact}, such as
+$\sS$, has an empty body.
+\end{exampleblock}
+
+\vspace{0.06cm}
+\begin{block}{Goal clause: none}
+\small $(\sD \land C) \limplies \mathit{false}$, that is, $\neg\sD \lor
+\neg C$: not both.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the exact definition. A Horn clause is a clause with at most one
+positive literal. The figure shows why the definition talks about positive
+literals. Take the rule: if a storm and low visibility, then a delay. The
+part after if is the body, and the part after then is the head. Write it as
+a clause. Every literal of the body becomes negative: not S, not V. The head
+stays positive: D. So a rule of this shape has exactly one positive literal.
+This is a definite clause. A fact like S is a definite clause with an empty
+body. A goal clause has no positive literal at all: a delay and a
+cancellation cannot both happen.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% The mechanical test on six sentences. Checked in tmp/verify_l07c_additions.py.
+\begin{frame}{Which Sentences Are Horn Clauses?}
+\vspace{0.06cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}l l c l@{}}
+\toprule
+\textbf{Sentence} & \textbf{As a clause} & \textbf{Positive literals} &
+  \textbf{Kind} \\
+\midrule
+$\sS \limplies \sV$ & $\neg\sS \lor \textcolor{secondary}{\sV}$ & 1 &
+  \yes\ definite \\
+$(\sS \land \sV) \limplies \sD$ &
+  $\neg\sS \lor \neg\sV \lor \textcolor{secondary}{\sD}$ & 1 &
+  \yes\ definite \\
+$\sS$ & $\textcolor{secondary}{\sS}$ & 1 & \yes\ fact \\
+$(\sD \land C) \limplies \mathit{false}$ & $\neg\sD \lor \neg C$ & 0 &
+  \yes\ goal \\
+\rowcolor{danger!10}
+$\sS \lor R$ & $\textcolor{secondary}{\sS} \lor \textcolor{secondary}{R}$ &
+  2 & \no\ not Horn \\
+\rowcolor{danger!10}
+$\sV \limplies (\sD \lor C)$ &
+  $\neg\sV \lor \textcolor{secondary}{\sD} \lor \textcolor{secondary}{C}$ &
+  2 & \no\ not Horn \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{block}{The test, in two steps}
+\small Write the sentence as a clause. Count the positive literals, in blue:
+0 or 1 means Horn, 2 or more means not Horn.
+\end{block}
+
+\note{%
+Now the test is mechanical. Write the sentence as a clause, and count the
+positive literals, shown in blue. If a storm, then low visibility: one
+positive literal, a definite clause. The fact S: one, a fact. A delay and a
+cancellation cannot both happen: zero, a goal clause. A storm or rain: two
+positive literals, so it is not a Horn clause. If visibility is low, then a
+delay or a cancellation: again two, not Horn.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% The bridge to Parts 3 and 4: on a general KB modus ponens is incomplete.
+% Forecast KB = {S v R, S => D, R => D} entails D (reasoning by cases), yet
+% modus ponens has no known fact to start from. Resolution solves it in
+% the frame "Back to the Forecast".
+\begin{frame}{Can Modus Ponens Prove $D$ from the Forecast?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.47\textwidth}
+\begin{block}{A forecast for tomorrow}
+\small $\kb = \{\sS \lor R,\ \ \sS \limplies \sD,\ \ R \limplies \sD\}$.
+\ Is $\sD$ entailed?
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{The truth table says yes}
+\small A storm or rain is coming. Each one causes a delay. So in every
+model, $\sD$ is true.
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{Modus ponens derives nothing}
+\small It needs $\sS$ or $R$ as a known fact. The $\kb$ only knows
+$\sS \lor R$, which is not a Horn clause.
+\end{alertblock}
+\end{column}
+\begin{column}{0.49\textwidth}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l l c@{}}
+\toprule
+\textbf{Knowledge base} & \textbf{Rule} & \textbf{Complete?} \\
+\midrule
+\rowcolor{success!14}
+Horn clauses & modus ponens & \yes\ fast \\
+\rowcolor{danger!10}
+general & modus ponens & \no \\
+\rowcolor{success!14}
+general & resolution & \yes \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.20cm}
+\begin{block}{So we need one stronger rule}
+\small That rule is \textbf{resolution} (Part 4). It works on one shape of
+sentence, the \textbf{clause} (Part 3).
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now we can ask the question for the rest of the lecture. Is modus ponens
+enough? Look at a forecast for tomorrow. A storm or rain is coming. A
+storm causes a delay, and rain also causes a delay. Is a delay entailed?
+[pause] Yes. Either way, there is a delay, and the truth table confirms it:
+D is true in every model. But try modus ponens. It needs a known fact, S or
+R, to start. The knowledge base only knows S or R, and that is not a Horn
+clause. So modus ponens derives nothing. It is sound, but here it is
+incomplete. The table on the right gives the complete picture. On Horn
+clauses, modus ponens is complete, and it is fast. On general sentences, it is
+incomplete. To be complete on general sentences, we need one stronger rule,
+called resolution. Resolution works on one shape of sentence, the clause. So
+Part 3 builds that shape, and Part 4 gives the rule.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Conjunctive Normal Form}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Conjunctive Normal Form}
+\vspace{-0.02cm}
+% The WHY chain: MP stuck -> resolution -> needs clauses -> so CNF first.
+\centering
+\begin{tikzpicture}[node distance=0.42cm,
+  st/.style={chip,font=\scriptsize,text width=2.85cm,minimum height=0.95cm}]
+  \node[st,chipr] (w1) {\textbf{Modus ponens fails}\\on $\sS \lor R$ (Part 2)};
+  \node[st,right=of w1] (w2) {\textbf{We need resolution}\\(Part 4): complete};
+  \node[st,chipy,right=of w2] (w3) {\textbf{Resolution cancels}\\a literal \textbf{between clauses}};
+  \node[st,chipg,right=of w3] (w4) {\textbf{So first: CNF}\\every sentence as clauses};
+  \draw[farr] (w1) -- (w2); \draw[farr] (w2) -- (w3); \draw[farr] (w3) -- (w4);
+  \node[font=\scriptsize\bfseries,text=danger!80!black,anchor=south west] at (w1.north west) {Why CNF?};
+\end{tikzpicture}\par
+\raggedright
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.30,every node/.style={transform shape}]
+  \draw[primary!55,thick,rounded corners=4pt,fill=primary!5]
+    (-2.15,-0.95) rectangle (2.15,1.15);
+  \node[flabi,anchor=north] at (0,1.10) {CNF: clauses joined by $\land$};
+  \draw[secondary!60,thick,rounded corners=3pt,fill=secondary!12]
+    (-1.95,-0.75) rectangle (-0.20,0.62);
+  \draw[secondary!60,thick,rounded corners=3pt,fill=secondary!12]
+    (0.20,-0.75) rectangle (1.95,0.62);
+  \node[font=\tiny\bfseries,text=secondary!60!black,anchor=north] at (-1.075,0.58)
+    {clause};
+  \node[font=\tiny\bfseries,text=secondary!60!black,anchor=north] at (1.075,0.58)
+    {clause};
+  \node[chipy,font=\scriptsize,inner sep=2pt] at (-1.075,-0.18) {$\neg\sS \lor \sV$};
+  \node[chipy,font=\scriptsize,inner sep=2pt] at (1.075,-0.18) {$\neg\sV \lor \sD$};
+  \node[font=\small\bfseries,text=primary] at (0,-0.18) {$\land$};
+  \node[flabi,anchor=north,align=center] at (0,-1.08)
+    {$\lor$ inside a clause, $\land$ between clauses};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{Definition: conjunctive normal form}
+\small
+\begin{cardlist}
+\item \textbf{Literal}: a symbol or its negation: $\sS$, \ $\neg\sS$.
+\item \textbf{Clause}: literals joined by $\lor$: \ $\neg\sS \lor \sV$.
+\item \textbf{CNF}: clauses joined by $\land$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Our knowledge base: three clauses}
+\small $(\neg\sS \lor \sV)$, \ $(\neg\sV \lor \sD)$, \ $(\sS)$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Read the chain at the top from left to right. Modus ponens could not derive D
+from S or R. So we need resolution, which is complete. Resolution cancels a literal
+in one clause against its negation in another clause. So, before resolution,
+every sentence must be written as clauses. This is why we need one fixed
+shape. Here are the definitions. A literal is a
+symbol or its negation. A clause is literals joined by or. A sentence in
+conjunctive normal form is clauses joined by and. The figure shows it: or
+inside each clause, and between the clauses. Our airport knowledge base is
+already three clauses.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% The rewrite rules (De Morgan and the others). Each keeps the models;
+% checked by truth table in tmp/verify_l07c_additions.py.
+\begin{frame}{The Rewrite Rules for CNF}
+\vspace{0.02cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.38}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+\textbf{Step} & \textbf{Rule} & \textbf{Equivalence} & \textbf{On our symbols} \\
+\midrule
+1 & remove $\liff$ & $\alpha \liff \beta \equiv (\alpha \limplies \beta) \land
+  (\beta \limplies \alpha)$ & $\sS \liff \sV$: both directions \\
+2 & remove $\limplies$ & $\alpha \limplies \beta \equiv \neg\alpha \lor \beta$ &
+  $\sS \limplies \sV \equiv \neg\sS \lor \sV$ \\
+\rowcolor{warning!14}
+3 & De Morgan, $\land$ & $\neg(\alpha \land \beta) \equiv \neg\alpha \lor
+  \neg\beta$ & $\neg(\sD \land C) \equiv \neg\sD \lor \neg C$ \\
+\rowcolor{warning!14}
+3 & De Morgan, $\lor$ & $\neg(\alpha \lor \beta) \equiv \neg\alpha \land
+  \neg\beta$ & $\neg(\sS \lor R) \equiv \neg\sS \land \neg R$ \\
+3 & double negation & $\neg\neg\alpha \equiv \alpha$ & $\neg\neg\sS \equiv \sS$ \\
+4 & distribute $\lor$ & $\alpha \lor (\beta \land \gamma) \equiv
+  (\alpha \lor \beta) \land (\alpha \lor \gamma)$ & $\sD \lor (\sS \land R)$:
+  two clauses \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.16cm}
+\begin{exampleblock}{Same models, same meaning}
+\small Each rule keeps exactly the same models: $M(f) = M(f')$. So every
+sentence has a CNF that says the same thing.
+\end{exampleblock}
+
+\note{%
+To reach this shape we need six rewrite rules, used in four steps. Step one
+removes if and only if: it becomes two implications, one in each direction.
+Step two removes implication: if alpha then beta becomes not alpha or beta.
+Step three pushes every negation inwards, and here we meet De Morgan, in the
+amber rows. Not both a delay and a cancellation means: no delay, or no
+cancellation. And not, a storm or rain, means: no storm, and no rain. Notice
+that the negation flips and into or, and or into and. Double negation simply
+removes two nots. Step four distributes or over and, so that every part
+becomes a clause. Why can we trust these rules? Look at the green card. Each
+one keeps exactly the same models, which we can check with a truth table. So
+the CNF says the same thing as the original sentence.%
+}
+
+\end{frame}
+
+% \cavefig{code at (1,1)}: the 2x2 cave around (1,1), possible holes A, B.
+\newcommand{\cavefig}[1]{%
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape},
+  cell/.style={draw=primary!60,minimum size=1.3cm,inner sep=0pt},
+  co/.style={font=\tiny,text=primary!55,anchor=north east}]
+  \node[cell] at (0,1.3) {};
+  \node[cell] at (1.3,1.3) {};
+  \node[cell,fill=accent!20] at (0,0) {};
+  \node[cell] at (1.3,0) {};
+  \node[co] at (0.63,1.93) {(1,2)};
+  \node[co] at (1.93,0.63) {(2,1)};
+  \node[co] at (0.63,0.63) {(1,1)};
+  % possible holes
+  \draw[danger!75,dashed,thick,fill=black!65] (0,1.25) ellipse (0.32 and 0.16);
+  \node[font=\scriptsize\bfseries,text=danger!80!black] at (-0.32,1.68) {$A$?};
+  \draw[danger!75,dashed,thick,fill=black!65] (1.3,-0.05) ellipse (0.32 and 0.16);
+  \node[font=\scriptsize\bfseries,text=danger!80!black] at (0.98,0.38) {$B$?};
+  #1
+\end{tikzpicture}}
+
+%---------------------------------------------------------------------
+\begin{frame}{Converting the Cave Rule, Step by Step}
+
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.30\textwidth}
+\centering
+\cavefig{%
+  % wind at (1,1)
+  \node[text=secondary,font=\normalsize] at (-0.12,0.08) {\faWind};
+  \node[font=\scriptsize\bfseries,text=secondary] at (-0.12,-0.32) {$W$};
+  \draw[farr,secondary!70] (-0.14,1.08) -- (-0.14,0.36);
+  \draw[farr,secondary!70] (0.96,-0.05) -- (0.22,0.02);
+}
+
+\vspace{0.08cm}
+{\scriptsize $W$: wind at $(1,1)$\\ $A$, $B$: a hole at $(1,2)$, $(2,1)$\par}
+\vspace{0.04cm}
+{\small $W \liff (A \lor B)$\par}
+\end{column}
+\begin{column}{0.66\textwidth}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Step} & \textbf{Result} \quad {\scriptsize\color{secondary}(new part in colour)} \\
+\midrule
+\uncover<2->{1: remove $\liff$} & \uncover<2->{$\textcolor{secondary}{(W \limplies (A \lor B)) \land ((A \lor B) \limplies W)}$} \\
+\uncover<3->{2: remove $\limplies$} & \uncover<3->{$(\textcolor{secondary}{\neg W \lor A \lor B}) \land (\textcolor{secondary}{\neg(A \lor B) \lor W})$} \\
+\uncover<4->{3: push $\neg$ in} & \uncover<4->{$(\neg W \lor A \lor B) \land (\textcolor{secondary}{(\neg A \land \neg B)} \lor W)$} \\
+\uncover<5->{\textbf{4: distribute}} & \uncover<5->{$(\neg W \lor A \lor B) \land \textcolor{success!60!black}{(\neg A \lor W) \land (\neg B \lor W)}$} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+
+\vspace{0.20cm}
+\only<1>{\begin{block}{Read the rule first}
+\small Wind at $(1,1)$ \textbf{if and only if} a hole at $(1,2)$ or at
+$(2,1)$. Four steps turn it into clauses.
+\end{block}}
+\only<2-4>{\begin{block}{One step at a time}
+\small Each step changes only the coloured part. The meaning never
+changes.
+\end{block}}
+\only<5->{\begin{exampleblock}{Result: three clauses}
+\small One rule of the cave becomes three clauses. Each clause is a
+disjunction of literals.
+\end{exampleblock}}
+
+\note{%
+The four steps are easier to remember after we use them once, so let us
+convert the rule of the monster cave. W means wind at square one one. A and B
+mean a hole at one two and at two one. The rule says: wind here if and only if
+a hole is next door. Step one removes the if and only if. It becomes two
+implications, one in each direction. Step two replaces each implication: if P
+then Q becomes not P or Q. Step three pushes the negation inside, with De
+Morgan: not, A or B, becomes not A and not B. Step four distributes the or
+over the and, so the second part splits into two clauses: not A or W, and not
+B or W. Read the green row. One rule became three clauses, and every one of
+them is a simple list of literals joined by or. This is the only shape that
+resolution accepts.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Resolution}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% Why resolution: modus ponens rewritten as clauses is already a
+% cancellation; resolution allows any clauses, so no known fact is needed.
+\begin{frame}{Definition: Resolution}
+\vspace{-0.10cm}
+% The WHY chain: MP is incomplete -> resolution has no such need -> complete.
+\centering
+\begin{tikzpicture}[node distance=0.42cm,
+  st/.style={chip,font=\scriptsize,text width=2.85cm,minimum height=0.85cm}]
+  \node[st,chipr] (w1) {\textbf{Modus ponens fails}\\on $\sS \lor R$: incomplete};
+  \node[st,right=of w1] (w2) {it needs a \textbf{known fact}\\such as $\sS$ to start};
+  \node[st,chipy,right=of w2] (w3) {\textbf{resolution} combines\\two clauses directly};
+  \node[st,chipg,right=of w3] (w4) {\textbf{complete}\\for propositional logic};
+  \draw[farr] (w1) -- (w2); \draw[farr] (w2) -- (w3); \draw[farr] (w3) -- (w4);
+  \node[font=\scriptsize\bfseries,text=danger!80!black,anchor=south west]
+    at (w1.north west) {Why resolution?};
+\end{tikzpicture}\par
+\raggedright
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape},
+  lab/.style={font=\scriptsize\bfseries,text=primary,anchor=east},
+  fr/.style={chip,font=\small,inner sep=4pt},
+  nt/.style={font=\tiny,text=primary!65,anchor=west}]
+  \node[lab] at (-0.95,2.2) {modus ponens};
+  \node[fr] (a) at (0.35,2.2)
+    {$\dfrac{\sS \limplies \sV, \quad \sS}{\sV}$};
+  \node[lab] at (-0.95,0.75) {as clauses};
+  \node[fr,chipy] (b) at (0.35,0.75)
+    {$\dfrac{\neg\sS \lor \sV, \quad \sS}{\sV}$};
+  \node[nt] at (1.55,0.75) {$\sS$ and $\neg\sS$ cancel};
+  \node[lab] at (-0.95,-0.7) {resolution};
+  \node[fr,chipg] (c) at (0.35,-0.7)
+    {$\dfrac{\sS \lor R, \quad \neg\sS \lor \sD}{R \lor \sD}$};
+  \node[nt,align=left] at (1.75,-0.7) {any clauses:\\no known fact needed};
+  \draw[farr] (a) -- node[flab,right] {rewrite $\limplies$} (b);
+  \draw[farr] (b) -- node[flab,right] {allow any clauses} (c);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Definition}
+\small Take two clauses where one symbol is \textbf{positive} in one and
+\textbf{negative} in the other. Cancel that pair. The new clause keeps
+all the other literals.
+\end{block}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Key properties}
+\small
+\begin{cardlist}
+\item \textbf{Sound}: derives only entailed clauses.
+\item \textbf{Complete} with refutation.
+\item \textbf{Works on clauses}: CNF.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Why do we need resolution? Read the chain at the top. Modus ponens derived
+nothing from S or R, so it is incomplete, because it needs a known fact to
+start. Resolution combines two clauses directly, so it is complete. The figure
+shows where the rule comes from. Start with modus ponens: S implies V, and S, give V.
+Rewrite the implication as a clause: not S or V. Now the rule reads: not S
+or V, and S, give V. In other words, S and not S cancel, and V remains.
+Resolution keeps this idea and allows any two clauses. S or R, and not S or
+D, give R or D. No known fact is needed, so resolution can work where modus
+ponens derived nothing. The definition is on the right. Find one symbol that is
+positive in one clause and negative in the other. Cancel that pair, and keep
+everything else. Resolution is sound, it is complete when we use it by
+refutation, and it works on clauses. This is why we built conjunctive normal
+form.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Resolution Rule}
+\vspace{-0.08cm}
+% HOW: a three-step recipe; the active step is highlighted on each page.
+\centering
+\begin{tikzpicture}[node distance=0.55cm,
+  st/.style={chip,font=\scriptsize,text width=3.3cm,minimum height=0.62cm,align=center},
+  hi/.style={draw=warning!85!black,line width=1.6pt,rounded corners=3pt,
+    inner sep=1.5pt}]
+  \node[st] (h1) {\textbf{1. Find the pair} $P$, $\neg P$};
+  \node[st,right=of h1] (h2) {\textbf{2. Cancel} $P$ and $\neg P$};
+  \node[st,right=of h2] (h3) {\textbf{3. Join the rest} with $\lor$};
+  \draw[farr] (h1) -- (h2); \draw[farr] (h2) -- (h3);
+  \node[hi,fit=(h1),visible on=<1>] {};
+  \node[hi,fit=(h2),visible on=<2>] {};
+  \node[hi,fit=(h3),visible on=<3->] {};
+  \node[font=\scriptsize\bfseries,text=primary,anchor=south west]
+    at (h1.north west) {How: three steps};
+\end{tikzpicture}\par
+\raggedright
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.15,every node/.style={transform shape},
+  lit/.style={font=\small,inner sep=1pt},
+  rd/.style={font=\tiny,text=primary!65}]
+  \node[lit] (a1) at (-2.05,1.5) {$\neg\sS \lor$};
+  \node[lit] (a2) at (-1.25,1.5) {$\sV$};
+  \node[lit] (b1) at (1.15,1.5)  {$\neg\sV$};
+  \node[lit] (b2) at (1.95,1.5)  {$\lor\ \sD$};
+  \begin{scope}[on background layer]
+    \node[chip,fit=(a1)(a2),inner sep=4pt] {};
+    \node[chip,fit=(b1)(b2),inner sep=4pt] {};
+  \end{scope}
+  \node[rd] at (-1.62,1.02) {storm $\Rightarrow$ low visibility};
+  \node[rd] at (1.55,1.02) {low visibility $\Rightarrow$ delay};
+  % step 1: the pair
+  \node[draw=warning!85!black,line width=1.4pt,rounded corners=2pt,
+    inner sep=1pt,fit=(a2),visible on=<1>] {};
+  \node[draw=warning!85!black,line width=1.4pt,rounded corners=2pt,
+    inner sep=1pt,fit=(b1),visible on=<1>] {};
+  \node[font=\tiny\bfseries,text=warning!60!black,anchor=south,visible on=<1>]
+    at (0,1.95) {the pair: $\sV$ and $\neg\sV$};
+  % step 2: struck out
+  \draw[danger,very thick,visible on=<2->] (a2.west) -- (a2.east);
+  \draw[danger,very thick,visible on=<2->] (b1.west) -- (b1.east);
+  \node[font=\tiny\bfseries,text=danger,anchor=south,visible on=<2->]
+    at (0,1.95) {$\sV$ and $\neg\sV$ cancel};
+  % step 3: what is left joins up
+  \node[chipg,font=\small,visible on=<3->] (r) at (0,-0.35) {$\neg\sS \lor \sD$};
+  \draw[farr,visible on=<3->] (-1.62,0.88) -- (r.north west);
+  \draw[farr,visible on=<3->] (1.55,0.88) -- (r.north east);
+  \node[rd,anchor=north,visible on=<3->] at (0,-0.68)
+    {storm $\Rightarrow$ delay: a \textbf{new} sentence};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\only<1>{\begin{block}{Step 1: find the pair}
+\small Look for one symbol that is \textbf{plain} in one clause and has
+$\neg$ in the other. Here: $\sV$ and $\neg\sV$.
+\end{block}}
+\only<2>{\begin{alertblock}{Step 2: why may we cancel?}
+\small $\sV$ is true or false. If $\sV$ is true, the second clause needs
+$\sD$. If $\sV$ is false, the first needs $\neg\sS$. \textbf{Either way},
+$\neg\sS$ or $\sD$ is true.
+\end{alertblock}}
+\only<3->{\begin{exampleblock}{Step 3: join the rest}
+\small $\neg\sS \lor \sD$: \emph{if a storm, then a delay}. The agent was
+never told this. One step joined two rules.
+\end{exampleblock}}
+
+\vspace{0.08cm}
+\begin{block}{In general}
+\small $X \lor \textcolor{danger}{P}$ \ and \ $\textcolor{danger}{\neg P}
+\lor Y$ \ give \ $X \lor Y$.
+{\scriptsize $X$, $Y$: everything else in each clause.\par}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Now we learn the rule itself, in three steps. Read each clause in words: if
+a storm, then low visibility; if low visibility, then a delay. Step one finds
+a symbol that is plain in one clause and negated in the other: V. Step two
+cancels the pair. Why is this allowed? V is either true or false. If V is
+true, the second clause needs D. If V is false, the first clause needs not S.
+Either way, not S or D is true. Step three joins what is left: not S or D,
+if a storm then a delay. In general, X or P and not P or Y give X or Y.
+Cancel exactly one pair per step.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% The full rule, as in AIMA and the 2025 lecture, with every part named.
+\begin{frame}{The General Resolution Rule}
+\vspace{0.04cm}
+\centering
+\begin{tikzpicture}[every node/.style={inner sep=1pt}]
+  \node[font=\large] (c1) at (-2.9,0.75)
+    {$\ell_1 \lor \dots \lor \ell_k \lor \textcolor{danger}{P}$};
+  \node[font=\large] at (0,0.75) {,};
+  \node[font=\large] (c2) at (2.9,0.75)
+    {$\textcolor{danger}{\neg P} \lor m_1 \lor \dots \lor m_j$};
+  \draw[primary,thick] (-4.9,0.35) -- (4.9,0.35);
+  \node[font=\large] (rs) at (0,-0.08)
+    {$\ell_1 \lor \dots \lor \ell_k \lor m_1 \lor \dots \lor m_j$};
+  \draw[decorate,decoration={brace,amplitude=5pt},primary!60]
+    ($(c1.north west)+(0,0.08)$) -- ($(c1.north east)+(0,0.08)$)
+    node[midway,above=6pt,font=\scriptsize\bfseries,text=primary!75]
+    {clause 1: $k$ other literals, and $P$};
+  \draw[decorate,decoration={brace,amplitude=5pt},primary!60]
+    ($(c2.north west)+(0,0.08)$) -- ($(c2.north east)+(0,0.08)$)
+    node[midway,above=6pt,font=\scriptsize\bfseries,text=primary!75]
+    {clause 2: $\neg P$, and $j$ other literals};
+  \draw[decorate,decoration={brace,amplitude=5pt,mirror},success!60!black]
+    ($(rs.south west)+(0,-0.08)$) -- ($(rs.south east)+(0,-0.08)$)
+    node[midway,below=6pt,font=\scriptsize\bfseries,text=success!50!black]
+    {the resolvent: everything except $P$ and $\neg P$};
+\end{tikzpicture}\par
+\vspace{0.12cm}
+\raggedright
+\begin{columns}[t]
+\begin{column}{0.47\textwidth}
+\begin{block}{Read it on our example}
+\small $\ell_1 = \neg\sS$, \ $P = \sV$, \ $m_1 = \sD$, with $k = j = 1$.
+\\ So $\neg\sS \lor \sV$ and $\neg\sV \lor \sD$ give $\neg\sS \lor \sD$.
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}{Two special cases}
+\small
+\begin{cardlist}
+\item $k = 0$: \ $P$ and $\neg P \lor m$ give $m$: \textbf{modus ponens}.
+\item $k = j = 0$: \ $P$ and $\neg P$ give $\bot$, the \textbf{empty
+      clause}.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the general rule, as it appears in the textbook. Above the line are
+two clauses. The first has some literals l one to l k, and the literal P. The
+second has not P, and some literals m one to m j. The numbers k and j can be
+anything, even zero. Below the line, P and not P are gone and every other
+literal is kept. On our example, l one is not S, P is V, and m one is D. Two
+special cases matter. With k equal to zero, the rule is modus ponens. With k
+and j both zero, P and not P give the empty clause, the contradiction we use
+in refutation.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Soundness of Resolution: Two Cases for $V$}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.36,every node/.style={transform shape},
+  nd/.style={chip,font=\tiny,inner sep=3pt,align=center}]
+  \node[nd] (top) at (0,2.3) {a world where\\$(\neg\sS \lor \sV)$ and
+    $(\neg\sV \lor \sD)$ are true};
+  \node[nd,chipy] (l) at (-1.35,1.05) {$\sV = \tT$\\so $\neg\sV$ is false\\so
+    $\sD$ must be true};
+  \node[nd,chipy] (r) at (1.35,1.05) {$\sV = \tF$\\so $\sV$ is false\\so
+    $\neg\sS$ must be true};
+  \node[nd,chipg] (g) at (0,-0.2) {$(\neg\sS \lor \sD)$ is true};
+  \draw[farr] (top) -- (l); \draw[farr] (top) -- (r);
+  \draw[farr] (l) -- (g); \draw[farr] (r) -- (g);
+  \node[flabi,anchor=north] at (0,-0.55) {every world falls in one of the
+    two cases};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{The argument}
+\small $\sV$ is true or false. In both cases, the resolvent is true. So
+every world where both clauses hold makes the resolvent true.
+\end{block}
+
+\begin{alertblock}{Why only one pair}
+\small $(\neg P \lor Q)$ and $(P \lor \neg Q)$ are both true when
+$P = Q = \tT$. Cancelling both pairs gives the empty clause, which is
+false. Unsound.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Why may we cancel V and not V? Let us check it with worlds, as in Lecture 07b.
+Take any world where both clauses are true. In that world, V is either true or
+false. Case one, on the left: V is true. Then not V is false, so the second
+clause can only be true because of D. So D is true, and the resolvent, not S
+or D, is true. Case two, on the right: V is false. Then the first clause can
+only be true because of not S. So not S is true, and again the resolvent is
+true. There is no third case. So in every world where the two clauses hold,
+the resolvent holds too. That is exactly what sound means. Now the red card.
+Take not P or Q, and P or not Q. Both are true when P and Q are both true. If
+you cancel two pairs at once, nothing is left: the empty clause, which is
+false. A true pair of clauses gave a false result, so that step is not sound.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Why refutation works, with the picture of the entailment reminder:
+% M(KB) inside M(D) means no model of KB lies outside, so KB & ~D has none.
+\begin{frame}{Why Assume the Opposite?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+{\scriptsize\bfseries\color{primary}
+$\kb = \{\sS \limplies \sV,\ \sV \limplies \sD,\ \sS\}$, \ question $\sD$\par}
+\vspace{0.06cm}
+\entpanel{%
+  \draw[secondary,very thick,dashed,rounded corners=5pt]
+    (1.85,-0.72) rectangle (2.75,-0.08);
+  \node[font=\tiny\bfseries,text=secondary,anchor=north] at (2.30,-0.72)
+    {$M(\kb)$};
+  \node[font=\tiny\bfseries,text=danger!80!black]
+    at (-1.55,-0.98) {$M(\neg\sD)$: outside green};}{w}
+\vspace{0.06cm}
+\begin{alertblock}{No world has $\kb$ true and $\sD$ false}
+\small No model of $\kb$ lies outside the green box: $\kb \land \neg\sD$
+has \textbf{no model}.
+\end{alertblock}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{From entailment to a contradiction}
+\small
+\begin{cardlist}
+\item $\kb \entails \sD$: $M(\kb)$ is inside $M(\sD)$.
+\item So no model of $\kb$ makes $\sD$ false.
+\item So $\kb \land \neg\sD$ is \textbf{impossible}: a contradiction.
+\end{cardlist}
+\end{block}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Refutation}
+\small To \textbf{refute} is to show something is false. We refute
+$\neg\sD$ by reaching $\bot$, the \textbf{empty clause}, false in every
+world. Every question gets the \textbf{same goal}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Before the first refutation, let us see why assuming the opposite works,
+with the picture from the entailment reminder. The knowledge base entails D
+when its models lie inside the models of D. Then no model of the knowledge
+base makes D false. So the knowledge base together with not D has no model at
+all: it is impossible. To refute means to show that something is false. We
+refute not D by reaching the empty clause, which is false in every world. And
+this helps, because every question gets the same mechanical goal.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Proof by Refutation}
+
+\vspace{-0.02cm}
+{\small To prove $\kb \entails \alpha$: add $\neg\alpha$ to $\kb$, then
+derive a contradiction.\par}
+\vspace{0.14cm}
+
+\centering
+\begin{tikzpicture}[scale=1.186,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick}]
+
+  \node[giv] (c1) at (-4.3,2.0) {$\neg \sS \lor \sV$};
+  \node[giv] (c2) at (-1.4,2.0) {$\sS$};
+  \node[giv] (c3) at (1.7,2.0)  {$\neg \sV \lor \sD$};
+  \node[neg] (c4) at (4.7,2.0)  {$\neg \sD$};
+  \node[font=\scriptsize,text=warning!55!black,anchor=west] at (5.5,2.0)
+    {assumed};
+
+  \node[der,visible on=<2->] (r1) at (-2.9,0.85) {$\sV$};
+  \node[der,visible on=<3->] (r2) at (0.1,-0.30)  {$\sD$};
+  \node[emp,visible on=<4->] (r3) at (2.9,-1.45) {$\bot$};
+
+  \draw[farr,visible on=<2->] (c1) --
+    node[flab,left,font=\scriptsize] {on $\sS$} (r1);
+  \draw[farr,visible on=<2->] (c2) -- (r1);
+  \draw[farr,visible on=<3->] (r1) --
+    node[flab,left,font=\scriptsize] {on $\sV$} (r2);
+  \draw[farr,visible on=<3->] (c3) -- (r2);
+  \draw[farr,visible on=<4->] (r2) --
+    node[flab,left,font=\scriptsize] {on $\sD$} (r3);
+  \draw[farr,danger,visible on=<4->] (c4) -- (r3);
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\only<1>{\begin{block}{Start: assume the opposite}
+\small Three clauses from $\kb$, and the amber one is the \textbf{negation}
+of what we want to prove.
+\end{block}}
+\only<2>{\begin{block}{Resolve on $\sS$}
+\small $(\neg \sS \lor \sV)$ with $(\sS)$ gives $\sV$. Visibility is low.
+\end{block}}
+\only<3>{\begin{block}{Resolve on $\sV$}
+\small $(\sV)$ with $(\neg \sV \lor \sD)$ gives $\sD$. Departures are
+delayed.
+\end{block}}
+\only<4->{\begin{exampleblock}{The empty clause $\bot$: the contradiction}
+\small $\sD$ and $\neg \sD$ cannot both hold. So $\kb \land \neg \sD$ has
+no model, and therefore $\kb \entails \sD$.
+\end{exampleblock}}
+
+\note{%
+Resolution is used in a way that looks backwards at first. To prove that the
+delay follows, we assume the opposite. The yellow box is that assumption: not
+D. Now follow the arrows. Not S or V resolves with S on the symbol S, leaving
+V. V resolves with not V or D on the symbol V, leaving D. And now D meets not
+D. They cancel, and nothing remains at all: the empty clause, in red. An empty
+disjunction is false in every world, so the set we started with has no model.
+In other words, there is no world where the knowledge base holds and the delay
+fails, which is exactly the definition of entailment. Why go through the
+negation? Because proving now means searching for one contradiction, and that
+search is mechanical.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the forecast KB from Part 2, where modus ponens was stuck.
+% Resolution reasons by cases: S v R with ~S v D gives R v D; with ~R v D
+% that gives D; D meets the assumed ~D.
+\begin{frame}{Back to the Forecast: Resolution Proves $D$}
+
+\vspace{-0.02cm}
+{\small The forecast from Part 2: \ $\sS \lor R$, \ $\sS \limplies \sD$, \
+$R \limplies \sD$. \ To prove $\sD$, assume $\neg\sD$.\par}
+\vspace{0.14cm}
+
+\centering
+\begin{tikzpicture}[scale=1.186,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick}]
+
+  \node[giv] (c1) at (-4.3,2.0) {$\sS \lor R$};
+  \node[giv] (c2) at (-1.4,2.0) {$\neg \sS \lor \sD$};
+  \node[giv] (c3) at (1.7,2.0)  {$\neg R \lor \sD$};
+  \node[neg] (c4) at (4.7,2.0)  {$\neg \sD$};
+  \node[font=\scriptsize,text=warning!55!black,anchor=west] at (5.5,2.0)
+    {assumed};
+
+  \node[der,visible on=<2->] (r1) at (-2.9,0.85) {$R \lor \sD$};
+  \node[der,visible on=<3->] (r2) at (0.1,-0.30)  {$\sD$};
+  \node[emp,visible on=<4->] (r3) at (2.9,-1.45) {$\bot$};
+
+  \draw[farr,visible on=<2->] (c1) --
+    node[flab,left,font=\scriptsize] {on $\sS$} (r1);
+  \draw[farr,visible on=<2->] (c2) -- (r1);
+  \draw[farr,visible on=<3->] (r1) --
+    node[flab,left,font=\scriptsize] {on $R$} (r2);
+  \draw[farr,visible on=<3->] (c3) -- (r2);
+  \draw[farr,visible on=<4->] (r2) --
+    node[flab,left,font=\scriptsize] {on $\sD$} (r3);
+  \draw[farr,danger,visible on=<4->] (c4) -- (r3);
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\only<1>{\begin{block}{Start: the clauses and the opposite}
+\small The two rules become clauses. The amber clause assumes there is
+\textbf{no delay}.
+\end{block}}
+\only<2>{\begin{block}{Resolve on $\sS$}
+\small $(\sS \lor R)$ with $(\neg\sS \lor \sD)$ gives $(R \lor \sD)$: rain,
+or a delay.
+\end{block}}
+\only<3>{\begin{block}{Resolve on $R$}
+\small $(R \lor \sD)$ with $(\neg R \lor \sD)$ gives $\sD \lor \sD$, which
+is simply $\sD$.
+\end{block}}
+\only<4->{\begin{exampleblock}{The empty clause: $\kb \entails \sD$}
+\small Modus ponens derived nothing here. Resolution finds the delay in
+three steps.
+\end{exampleblock}}
+
+\note{%
+Now we can return to the forecast from Part 2, where modus ponens derived
+nothing.
+A storm or rain is coming, and each one causes a delay. First we write the
+two rules as clauses: not S or D, and not R or D. To prove the delay, we
+assume the opposite, no delay, in amber. Step one resolves on S. S or R meets
+not S or D. S cancels, and R or D remains: rain, or a delay. Step two resolves
+on R. R or D meets not R or D. R cancels, and D or D remains, which is simply
+D. Step three: D meets the assumption not D, and nothing remains. The empty
+clause. So the knowledge base entails D. Look at what happened in step one.
+Resolution did not need a known fact to start. It combined two clauses that
+both talk about the storm. This is exactly what modus ponens could not do.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Resolution Algorithm}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.16,every node/.style={transform shape},
+  node distance=0.40cm]
+  \node[fstart] (in) {Input: $\kb$, $\alpha$};
+  \node[fproc,below=of in] (cnf) {clauses of $\kb \land \neg\alpha$};
+  \node[fproc,below=of cnf] (res) {resolve every pair;\\add the new
+    clauses};
+  \node[fdec,below=of res] (emp) {empty\\clause?};
+  \node[fret,below=0.45cm of emp] (yes) {return $\kb \entails \alpha$};
+  \node[fdec,right=0.45cm of emp] (new) {anything\\new?};
+  \node[ffail,below=0.45cm of new] (no) {return $\kb \not\entails \alpha$};
+  \draw[farr] (in) -- (cnf); \draw[farr] (cnf) -- (res);
+  \draw[farr] (res) -- (emp);
+  \draw[farr] (emp) -- node[flab,left] {yes} (yes);
+  \draw[farr] (emp) -- node[flab,above] {no} (new);
+  \draw[farr] (new) -- node[flab,right] {no} (no);
+  \draw[farr] (new.north) |- node[flab,pos=0.25,right] {yes} (res.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{block}{Two ways to stop}
+\small
+\begin{cardlist}
+\item \textbf{Empty clause}: a contradiction, so $\alpha$ is entailed.
+\item \textbf{Nothing new}: no contradiction exists, so it is not.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}{It always stops}
+\small $n$ symbols allow only a finite number of clauses. Resolution
+refutation is sound and complete.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Now we can write the whole method as an algorithm, and the flowchart is all of
+it. Start with the clauses of the knowledge base together with the negated
+question. Resolve every pair of clauses that has a complementary pair, and add
+the new clauses to the set. Then ask: did the empty clause appear? If yes, we
+found a contradiction, so the question is entailed. If no, ask a second
+question: did this round add anything new? If it did, go round again. If
+nothing new appeared, then no contradiction can ever be found, and the answer
+is no. Why must the loop stop? Because with n symbols there is only a finite
+number of different clauses, so the set cannot grow for ever. The textbook
+proves the last point: resolution refutation is sound and complete for
+propositional logic. It answers exactly what the truth table answers.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the algorithm's SECOND way to stop. Round by round the clause
+% pool grows, then a round adds nothing new and the answer is "no".
+\begin{frame}{When Resolution Answers No}
+
+\vspace{-0.02cm}
+{\small Question: is it \textbf{raining}? \ Assume the opposite, $\neg R$,
+and resolve round by round.\par}
+\vspace{0.12cm}
+
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  rl/.style={font=\scriptsize\bfseries,text=primary,anchor=east},
+  nt/.style={font=\scriptsize,text=primary!65,anchor=west}]
+  \node[rl] at (-3.3,2.1) {start};
+  \node[giv] at (-2.2,2.1) {$\neg\sS \lor \sV$};
+  \node[giv] at (-0.35,2.1) {$\neg\sV \lor \sD$};
+  \node[giv] at (1.1,2.1) {$\sS$};
+  \node[neg] at (2.3,2.1) {$\neg R$};
+  \node[nt] at (3.0,2.1) {assumed};
+
+  \node[rl,visible on=<2->] at (-3.3,1.0) {round 1};
+  \node[der,visible on=<2->] at (-2.2,1.0) {$\sV$};
+  \node[der,visible on=<2->] at (-0.35,1.0) {$\neg\sS \lor \sD$};
+  \node[nt,visible on=<2->] at (0.75,1.0) {two new clauses};
+
+  \node[rl,visible on=<3->] at (-3.3,-0.1) {round 2};
+  \node[der,visible on=<3->] at (-2.2,-0.1) {$\sD$};
+  \node[nt,visible on=<3->] at (-1.65,-0.1) {one new clause};
+
+  \node[rl,visible on=<4->] at (-3.3,-1.2) {round 3};
+  \node[cl,draw=danger,fill=danger!8,text=danger!80!black,visible on=<4->]
+    at (-1.2,-1.2) {nothing new};
+  \node[nt,visible on=<4->] at (-0.05,-1.2)
+    {and no clause holds $R$ to cancel $\neg R$};
+\end{tikzpicture}
+
+\vspace{0.12cm}
+\only<1>{\begin{block}{Start: the same knowledge base}
+\small Three clauses about the storm, and the amber one assumes there is no
+rain.
+\end{block}}
+\only<2>{\begin{block}{Round 1: resolve every pair}
+\small $(\neg\sS \lor \sV)$ with $\sS$ gives $\sV$. \ $(\neg\sS \lor \sV)$
+with $(\neg\sV \lor \sD)$ gives $(\neg\sS \lor \sD)$.
+\end{block}}
+\only<3>{\begin{block}{Round 2: resolve again}
+\small $\sV$ with $(\neg\sV \lor \sD)$ gives $\sD$. Every other pair
+gives a clause we already have.
+\end{block}}
+\only<4->{\begin{alertblock}{Stop: no empty clause, nothing new}
+\small So $\kb \not\entails R$. Check: with $\sS, \sV, \sD$ true and $R$
+false, the $\kb$ is true and $R$ is false. The $\kb$ says nothing about rain.
+\end{alertblock}}
+
+\note{%
+The algorithm has a second way to stop, and we should see it once. Ask the
+airport agent: is it raining? Resolution starts, as always, by assuming the
+opposite: no rain. Round one resolves every pair it can and finds two new
+clauses. Round two finds one more, the delay. Round three finds nothing new.
+Look at the amber clause. Not R never meets an R, so it can never cancel, and
+the empty clause never appears. The answer is no: the knowledge base does not
+entail rain. Be careful with the meaning of this no. It does not prove that
+there is no rain. It says the knowledge base does not know.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Monster-Cave Agent Proves a Square Safe}
+
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.35\textwidth}
+\centering
+\cavefig{%
+  % no wind at (1,1): the percept
+  \node[text=secondary!45,font=\normalsize] at (-0.12,0.08) {\faWind};
+  \draw[danger,very thick] (-0.42,-0.18) -- (0.18,0.34);
+  \node[font=\scriptsize\bfseries,text=danger!80!black] at (-0.12,-0.32) {$\neg W$};
+  \draw[farr,secondary!70] (-0.14,1.08) -- (-0.14,0.36);
+  \draw[farr,secondary!70] (0.96,-0.05) -- (0.22,0.02);
+}
+
+\vspace{0.08cm}
+{\scriptsize percept: \textbf{no wind} at $(1,1)$\\ $A$, $B$: a hole at $(1,2)$, $(2,1)$\par}
+\end{column}
+\begin{column}{0.60\textwidth}
+\begin{block}{The derivation}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.3cm}@{}}
+\toprule
+1 & $W \liff (A \lor B)$ & cave rule \\
+2 & $\neg W$ & percept \\
+3 & $(A \lor B) \limplies W$ & one direction of 1 \\
+\rowcolor{success!14}
+4 & $\neg(A \lor B)$ & modus tollens, 2+3 \\
+\rowcolor{success!18}
+5 & $\neg A \land \neg B$ & De Morgan, 4 \\
+\bottomrule
+\end{tabular}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+\begin{exampleblock}{No hole at $(1,2)$ or $(2,1)$}
+\small Both neighbours are free of holes. Not likely --- \textbf{proved}.
+\end{exampleblock}
+
+\note{%
+Let us return to the monster cave from Lecture 07a. The agent stands
+at one-one and feels no wind. Line one is the rule of the cave: wind here
+if and only if a hole is next door. Note the biconditional; it is stronger than
+an implication, and we need the direction it gives us. Line two is the percept.
+Line three takes one direction out of the biconditional: a hole next door would
+cause wind. Line four is modus tollens: there is no wind, so there is no
+hole next door. Line five splits that into two facts with De Morgan. So what
+does the agent know now? [pause] That one-two and two-one hold no hole. Not
+probably: proved. It can walk there, and it can show you why.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+% Animated: the cave proof again, now by refutation on the three clauses
+% from Part 3. Same answer as the previous slide, one mechanical rule.
+\begin{frame}{The Same Square, Proved by Resolution}
+
+\vspace{-0.02cm}
+{\small Clauses from Part 3, and the percept. \ To prove: no hole at
+$(1,2)$, that is $\neg A$. \ So assume $A$.\par}
+\vspace{0.14cm}
+
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape},
+  cl/.style={draw=primary,fill=white,rounded corners=2pt,
+    font=\small\bfseries,inner sep=4pt},
+  giv/.style={cl,fill=secondary!12},
+  neg/.style={cl,fill=warning!28,draw=warning!70!black},
+  der/.style={cl,fill=success!18,draw=success!65!black},
+  emp/.style={cl,fill=danger!22,draw=danger,very thick}]
+  \node[giv] (c1) at (-4.6,2.0) {$\neg W \lor A \lor B$};
+  \node[giv] (c2) at (-1.9,2.0) {$\neg A \lor W$};
+  \node[giv] (c3) at (0.3,2.0)  {$\neg B \lor W$};
+  \node[giv] (c4) at (2.2,2.0)  {$\neg W$};
+  \node[neg] (c5) at (4.0,2.0)  {$A$};
+  \node[font=\scriptsize,text=warning!55!black,anchor=west] at (4.45,2.0)
+    {assumed};
+
+  \node[der,visible on=<2->] (r1) at (1.0,0.75) {$W$};
+  \node[emp,visible on=<3->] (r2) at (1.6,-0.5) {$\bot$};
+
+  \draw[farr,visible on=<2->] (c2) --
+    node[flab,left,font=\scriptsize,pos=0.55] {on $A$} (r1);
+  \draw[farr,visible on=<2->] (c5) -- (r1);
+  \draw[farr,visible on=<3->] (r1) --
+    node[flab,left,font=\scriptsize] {on $W$} (r2);
+  \draw[farr,danger,visible on=<3->] (c4) -- (r2);
+  \node[font=\scriptsize,text=primary!60,anchor=north] at (-4.6,1.55)
+    {not needed here};
+\end{tikzpicture}
+
+\vspace{0.10cm}
+\only<1>{\begin{block}{Start: the clauses and the opposite}
+\small $W$: wind at $(1,1)$. \ $A$, $B$: a hole at $(1,2)$, $(2,1)$. \ The
+agent feels \textbf{no wind}, so $\neg W$.
+\end{block}}
+\only<2>{\begin{block}{Resolve on $A$}
+\small $(\neg A \lor W)$ with $A$ gives $W$: if there were a hole at
+$(1,2)$, there would be wind.
+\end{block}}
+\only<3>{\begin{alertblock}{Resolve on $W$: the empty clause}
+\small $W$ with $\neg W$ leaves nothing. The assumption $A$ is impossible.
+\end{alertblock}}
+\only<4->{\begin{exampleblock}{So $\kb \entails \neg A$}
+\small No hole at $(1,2)$. The same two steps with $(\neg B \lor W)$ prove
+no hole at $(2,1)$.
+\end{exampleblock}}
+
+\note{%
+The previous slide proved the square safe with modus tollens and De Morgan.
+Now we do the same proof with one rule only, resolution. We use the three
+clauses we built from the cave rule in Part 3, plus the percept, no wind. We
+want to prove that there is no hole at one two, not A. So we assume the
+opposite, A, in amber. A meets not A in the second clause. They cancel, and W
+remains: if there were a hole, there would be wind. Now W meets the percept,
+not W. They cancel, and nothing remains. The empty clause. So the assumption
+was impossible, and the agent knows there is no hole at one two. Notice that
+the first clause was not needed. Resolution does not have to use everything.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{What Propositional Logic Cannot Say}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Limits of Propositional Logic}
+
+\vspace{0.16cm}
+\begin{alertblock}{One symbol per fact: the KB grows with the cave}
+\small
+\begin{cardlist}
+\item \textbf{A $4 \times 4$ cave}: 32 symbols, and 16 copies of the same
+      cave rule.
+\item \textbf{A $10 \times 10$ cave}: 200 symbols, 100 copies.
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.14cm}
+\begin{alertblock}{No objects, no relations}
+\small We cannot write ``\emph{every} square next to wind may hold a
+hole'' in one sentence. To the logic, $A$ and $B$ are unrelated
+symbols.
+\end{alertblock}
+
+\note{%
+Two limits, and they are different in kind. The first is size. Our cave rule
+had to be written once per square, with its own symbols. A four by four cave
+already needs thirty-two symbols and sixteen copies of one idea. The second
+limit is deeper, and it is not about efficiency. In this language we cannot
+say: every square next to wind may hold a hole. We can only say it one
+square at a time. The logic does not know that A and B are both
+about squares, or that one square is next to another. There are no objects and
+no relations here, so there is no way to generalise.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Where Propositional Logic Still Applies}
+
+\vspace{0.20cm}
+\begin{exampleblock}{In daily engineering practice}
+\small
+\begin{cardlist}
+\item \textbf{SAT solvers}: millions of clauses, solved routinely.
+\item \textbf{Verification}: proving a circuit or a protocol is correct.
+\item \textbf{Expert systems}: rules, with an explanation for each
+      answer.
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.16cm}
+\begin{block}{The next step: First-Order Logic}
+\small Add \textbf{objects}, \textbf{relations} and \textbf{quantifiers}
+($\forall, \exists$). Then one sentence covers every square of every cave.
+\end{block}
+
+\note{%
+The limits are real, and so is the usefulness. Propositional logic is not a
+historical curiosity. SAT solvers handle millions of clauses and are used every
+day to verify circuits and communication protocols; the worst case is
+exponential, and real problems are usually far from the worst case. Expert
+systems use the same machinery, with the advantage that every answer comes with
+the rules that produced it. To remove the second limit, the one about objects
+and relations, we need a richer language with quantifiers. That is First-Order
+Logic, and it is where this part of the course is heading.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Lecture 07c}
+
+\vspace{0.16cm}
+\begin{block}{Three key points}
+\small
+\begin{cardlist}
+\item \textbf{A proof replaces the table}: sound and complete rules give
+      the same answer without listing worlds.
+\item \textbf{Resolution needs CNF}: cancel exactly one opposite pair per
+      step.
+\item \textbf{Refutation}: add $\neg\alpha$; reach the empty clause, and
+      $\kb \entails \alpha$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.14cm}
+\begin{alertblock}{The problem we have not solved}
+\small One symbol per fact cannot say ``every square''. \
+\textbf{Lecture 08}: first-order logic, with objects and relations.
+\end{alertblock}
+
+\note{%
+Three things should stay with you. First: a proof replaces the truth table.
+Because our rules are sound and complete, a few lines give the same answer as
+two to the n rows. Second: resolution works on clauses, so we first convert to
+conjunctive normal form, and then we cancel exactly one opposite pair in each
+step. Third, and write this one from memory: to prove that the knowledge base
+entails alpha, add not alpha and derive the empty clause. Then the red card.
+Our language still has one symbol for every fact. It cannot say every square
+next to wind may hold a hole. In week eight, Lecture 08 gives us a richer
+language with objects and relations: first-order logic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 08} --- First-order logic (week 8).\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~8\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,544 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=2.2cm,bottom=2cm]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent}
+
+\definecolor{accent}{HTML}{1F4E79}
+\definecolor{rule}{HTML}{B8C4D0}
+\definecolor{soft}{HTML}{F2F5F8}
+\definecolor{codegreen}{HTML}{176B3A}
+\definecolor{warn}{HTML}{8A4B08}
+\definecolor{hintc}{HTML}{6A4A9C}
+
+% house style: no word may break across lines (matches common/preamble.tex)
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\emergencystretch=3em
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{accent}SE 444 — Search Skeleton Lab}
+\rhead{\small\color{accent}Instructor Solutions}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  language=Python,
+  basicstyle=\small\ttfamily,
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{codegreen},
+  showstringspaces=false,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{rule},
+  backgroundcolor=\color{soft},
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=5pt,
+  belowskip=5pt
+}
+
+% --- task heading -------------------------------------------------
+\newcommand{\thead}[2]{%
+  \par\Needspace{6\baselineskip}\vspace{10pt}%
+  \noindent{\color{accent}\large\bfseries #1}%
+  \hfill{\small\color{black!55}#2}
+  \par\vspace{2pt}\hrule height 0.8pt\vspace{6pt}}
+
+% --- the three bands ----------------------------------------------
+\newcommand{\band}[2]{%
+  \par\Needspace{3\baselineskip}\vspace{7pt}%
+  \noindent{\color{#1}\small\bfseries\MakeUppercase{#2}}%
+  \par\vspace{1pt}{\color{#1}\hrule height 0.4pt}\vspace{4pt}}
+
+\newcommand{\question}{\band{black!55}{Question, as the students see it}}
+\newcommand{\hints}{\band{hintc}{How we approach a problem like this}}
+\newcommand{\solution}{\band{accent}{Solution}}
+
+\newcommand{\point}[1]{\par\vspace{3pt}\noindent\textbf{\color{accent}#1}\quad\ignorespaces}
+
+\newcommand{\teach}[1]{%
+\par\vspace{4pt}\noindent\fcolorbox{rule}{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+  \textbf{\color{warn}Teaching note.} #1}}\par\vspace{5pt}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{accent} Search Skeleton Lab — Instructor Solutions}\\[4pt]
+  {\large Five Algorithms, One Loop, Two Knobs}\\[6pt]
+  {\small SE 444 — Introduction to Artificial Intelligence \quad\textbullet\quad Alfaisal University}
+\end{center}
+
+\vspace{6pt}
+\noindent\fcolorbox{rule}{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+  \textbf{How to read this document.} Every task appears three times: the
+  \textbf{question} exactly as the students have it, the \textbf{method} we
+  would use at the board to get from the question to an answer, and then the
+  \textbf{solution}. The middle band is the part worth saying out loud. A
+  student who copies the solution learns one answer; a student who follows the
+  method can answer the next question too.}}
+
+\vspace{8pt}
+\thead{Running the lab}{}
+
+Reference implementation: \texttt{se444\_search\_lab.py}\\
+Student skeleton: \texttt{se444\_search\_lab\_student.py}\\
+Both are checked by the same harness:
+
+\begin{lstlisting}[language=bash]
+python3 check_lab.py              # check student work (14 checks)
+python3 check_lab.py --solution   # sanity-check the reference
+\end{lstlisting}
+
+The checker reports frontier disciplines, evaluation keys, assembled algorithms
+and the stale-entry guard as four separate groups, so a red line names the knob
+that is wrong rather than just the wrong answer.
+
+\point{Session plan (75 minutes).} Tasks 1--3 in the first 20 minutes, running
+the checker after each. Tasks 4--6 to minute 50 — Task 4 is the one that needs
+you at the board. Part B discussion, whole class, minutes 50--70. Assign Q37 and
+Q39 of the Week 3 review bank as homework.
+
+% =================================================================
+\thead{Task 1. The FIFO frontier}{5 minutes}
+
+\question
+Complete \texttt{FIFOFrontier.push} and \texttt{FIFOFrontier.pop}. Note that
+\texttt{push} accepts a \texttt{key} argument and ignores it. Why does
+breadth-first search ignore the key? What is it ordering by instead?
+
+\hints
+Two questions decide any frontier: \textit{where does a new node enter}, and
+\textit{which node leaves next}. Answer those in English before writing code.
+Here the name says it: first in, first out — a node enters at the back and
+leaves from the front. Then ask which Python container does both in constant
+time. A list gives you \texttt{append} cheaply but \texttt{pop(0)} is linear;
+\texttt{collections.deque} gives you both.
+
+On the unused \texttt{key} argument: when a signature offers you something you
+do not need, that is information, not an oversight. Ask what it means that this
+algorithm needs no key at all.
+
+\solution
+\begin{lstlisting}
+def push(self, key, state, g): self._items.append((state, g))
+def pop(self):                 return self._items.popleft()
+\end{lstlisting}
+
+BFS ignores the key because the queue \textit{already} orders nodes by the order
+in which they were discovered, and for BFS that order is non-decreasing in
+depth. The evaluation function $f(n) = \mathit{depth}(n)$ is realised by the
+container itself and never computed. This is also why BFS is optimal
+\textit{only} when all step costs are equal: that is the one case where
+shallowest and cheapest coincide.
+
+% =================================================================
+\thead{Task 2. The LIFO frontier}{5 minutes}
+
+\question
+Complete \texttt{LIFOFrontier}. Exactly one thing changes from Task 1.
+\textbf{Predict before running:} successors are pushed in alphabetical order, so
+from \texttt{S} we push \texttt{A} then \texttt{B}. Which one does DFS expand
+first, and why?
+
+\hints
+When two algorithms share a skeleton, change the minimum and compare the
+outputs. Resist rewriting \texttt{push} — if the only difference between BFS and
+DFS is which end you take nodes from, then only \texttt{pop} may change.
+
+For the prediction, do not reason about the algorithm's name. Draw the stack on
+paper, push \texttt{A}, push \texttt{B}, and read off what is on top. Three
+symbols on paper beat an intuition about ``depth-first means leftmost''.
+
+\solution
+\begin{lstlisting}
+def push(self, key, state, g): self._items.append((state, g))
+def pop(self):                 return self._items.pop()
+\end{lstlisting}
+
+A stack returns the newest node. We push \texttt{A} then \texttt{B}, so
+\texttt{B} is on top and DFS expands \texttt{B} first. The alphabetically
+\textit{last} successor goes first — a consequence of the LIFO container, not a
+separate design choice. To explore alphabetically first, push the successors in
+reverse.
+
+\teach{Many students predict \texttt{A}, because ``alphabetical order'' was
+stated and they carry it over from the BFS trace. The correction lands much
+harder after they have written the prediction down.}
+
+% =================================================================
+\thead{Task 3. The priority frontier}{8 minutes}
+
+\question
+Complete \texttt{PriorityFrontier} using \texttt{heapq}. The course rule is that
+equal keys are broken alphabetically by state. \textbf{Do not write tie-breaking
+code.} Choose the order of the elements in the tuple you push so that
+\texttt{heapq} gives you the alphabetical tie-break for free. Write the tuple you
+pushed and explain in one sentence why it works.
+
+\hints
+Start from what \texttt{heapq} actually does: it compares whole tuples, element
+by element, and stops at the first position where they differ. So the order of
+the fields in your tuple \textit{is} your order of precedence.
+
+The method generalises: write down your ordering rules in priority order — first
+by key, then by state, and the rest is payload — then put the fields in the
+tuple in exactly that sequence. Only reach for a custom \texttt{\_\_lt\_\_} when
+a rule cannot be expressed as a field at all.
+
+\solution
+\begin{lstlisting}
+def push(self, key, state, g): heapq.heappush(self._heap, (key, state, g))
+def pop(self):
+    key, state, g = heapq.heappop(self._heap)
+    return state, g
+\end{lstlisting}
+
+Push \texttt{(key, state, g)}. When two keys are equal, comparison falls through
+to the state strings, which is alphabetical order — the tie-break costs nothing.
+Order matters: \texttt{(key, g, state)} would break ties by cost first and
+silently violate the course rule while still looking correct.
+
+\teach{Most students reach for a comparator or a counter here. The one-line
+answer is worth dwelling on, because the same trick reappears in every
+priority-queue algorithm in the course.}
+
+% =================================================================
+\thead{Task 4. The admission rule}{12 minutes}
+
+\question
+Two lines inside \texttt{search} decide whether a child goes on the frontier:
+
+\begin{lstlisting}
+if cost_sensitive:
+    admit = ...   # the route to child is cheaper than any we knew
+else:
+    admit = ...   # child has never been seen at all
+\end{lstlisting}
+
+Write both. Then: the goal test in this loop happens when a state is
+\textbf{popped}, not when it is generated. Give a concrete route in the graph
+that would be returned incorrectly if we tested on generation instead.
+
+\hints
+Ask one question: \textit{what does the algorithm need to remember about a state
+it has already met?} There are only two useful answers, and they give you the
+two branches.
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=2pt]
+  \item ``That I have seen it.'' A set is enough. Correct when only
+        reachability matters — BFS, DFS, greedy.
+  \item ``The cheapest route I currently know to it.'' Now you need a
+        dictionary, and a state must be re-admitted whenever that number
+        improves. Required the moment cost decides the answer — UCS, A$^*$.
+\end{itemize}
+
+Write each condition in English first, then translate one clause at a time.
+``Never seen'' is a membership test. ``Cheaper than anything I knew'' is a
+comparison against a default of infinity, so that an unseen state is
+automatically cheaper.
+
+For the goal-test question, do not argue in the abstract. Look for a state that
+is generated \textit{early} along an expensive route and reached \textit{later}
+along a cheap one — then read the two costs off the trace.
+
+\solution
+\begin{lstlisting}
+if cost_sensitive:
+    admit = new_g < best_g.get(child, INF)   # cheaper route found
+else:
+    admit = child not in best_g              # never seen before
+\end{lstlisting}
+
+\point{Goal test on pop, not on generation.} Run UCS on the Part C graph.
+\texttt{C} is expanded at $g = 4$ and generates \texttt{G} with $g = 9$. Testing
+on generation returns \texttt{S-A-C-G} at cost~9 immediately. But \texttt{D} is
+expanded next, at $g = 5$, and generates \texttt{G} with $g = 8$. Deferring the
+goal test until \texttt{G} is popped is exactly what makes the cost-8 route
+reachable.
+
+\teach{This is the same fact the review bank tests in Q22 (BFS, goal on
+generation, returns a non-cheapest path) and Q37 (``explain why terminating when
+G is first generated can return a suboptimal route''). Students who did those
+questions should recognise it; students who did not now have the concrete trace.}
+
+% =================================================================
+\thead{Task 5. The evaluation keys}{5 minutes}
+
+\question
+One line each for \texttt{key\_ucs}, \texttt{key\_greedy}, \texttt{key\_astar}.
+State what each algorithm orders its frontier by, then write the code.
+
+\hints
+For each algorithm, finish this sentence in words before touching the keyboard:
+``it always takes the node with the smallest \underline{\hspace{2.2cm}}.'' Then
+write that quantity. Two quantities exist in this loop and no others: $g$, the
+cost already paid, and $h$, the estimated cost remaining. Every one of the three
+answers is $g$, $h$, or their sum.
+
+\solution
+\begin{lstlisting}
+def key_ucs(state, g):    return g
+def key_greedy(state, g): return H[state]
+def key_astar(state, g):  return g + H[state]
+\end{lstlisting}
+
+Cost already paid; estimated cost remaining; the sum. Three one-line functions
+are the entire difference between three named algorithms.
+
+% =================================================================
+\thead{Task 6. The stale entry}{10 minutes}
+
+\question
+\texttt{heapq} has no decrease-key operation. When a cheaper route to a state is
+found, the older, more expensive entry stays in the heap and will be popped
+later. Write the condition that recognises such an entry. Then run UCS on the
+Part C graph and count how many times your guard fires; run it on
+\texttt{GRAPH2} and count again. \textbf{The guard fires zero times on Part C} —
+explain why, and say what that tells you about testing a search implementation
+on one small graph.
+
+\hints
+Draw the heap contents as you trace. When you improve \texttt{best\_g[child]},
+look carefully at what the code does: it \textit{pushes a new entry}. It does
+not remove the old one — it cannot. So two entries for the same state now sit in
+the heap together.
+
+Then ask what distinguishes them. They carry the same state but different $g$.
+And you already store, somewhere, which value is the current one. The guard
+writes itself once you say that sentence.
+
+For the counting part, the method is the real lesson: when a guard never fires
+on your test case, that is not evidence that the guard is unnecessary. Construct
+a case that forces the situation — a state reached expensively first, improved
+later, with the goal far enough away that the search is still running when the
+old entry surfaces.
+
+\solution
+\begin{lstlisting}
+if cost_sensitive and g != best_g[state]:
+    stale += 1
+    continue
+\end{lstlisting}
+
+\point{Counts.} Part C: the guard fires \textbf{0} times. \texttt{GRAPH2}: it
+fires \textbf{once} — \texttt{B} is popped at $g = 4$ after \texttt{best\_g[B]}
+has already been improved to~2.
+
+\point{Why zero on Part C.} The only superseded entry is \texttt{G} at cost~9,
+pushed when \texttt{C} was expanded. Its replacement, \texttt{G} at cost~8, has a
+smaller key, so it reaches the front of the heap first, the goal test succeeds,
+and the search returns before the stale entry is ever popped.
+
+\point{The lesson.} An implementation with \textit{no} stale guard at all passes
+every test on the Part C graph. One small graph does not exercise reopening.
+That is the honest reason this bug is common in submitted code, and it is the
+reason \texttt{GRAPH2} exists.
+
+\teach{Ask the class to delete the guard and re-run the checker. Thirteen of
+fourteen checks still pass, and the returned cost is still correct — the search
+merely expands a state twice. That single observation does more for their
+testing instincts than a lecture on coverage.}
+
+% =================================================================
+\newpage
+\thead{Part B. Results and analysis}{15 minutes}
+
+The table students fill in from their own runs:
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.35}
+\noindent\begin{tabular}{@{}>{\bfseries}p{2.2cm}|p{2.3cm}|p{1.1cm}|p{4.3cm}|p{4.1cm}@{}}
+\textnormal{\bfseries Algorithm} & \textbf{Path} & \textbf{Cost} & \textbf{Expanded, in order} & \textbf{Note} \\
+\hline
+BFS    & S-A-C-G & 9  & S, A, B, C, D & complete, not cost-optimal \\
+\hline
+DFS    & S-B-D-G & 8  & S, B, D       & cheapest here by luck \\
+\hline
+UCS    & S-B-D-G & 8  & S, B, A, C, D & optimal \\
+\hline
+Greedy & S-A-D-G & 10 & S, A, D       & fewest expansions, worst path \\
+\hline
+A$^*$  & S-B-D-G & 8  & S, A, B, D, C & optimal, no saving at this size \\
+\end{tabular}
+
+\vspace{4pt}
+\point{Method for all four answers.} Require the same four moves every time:
+\textit{claim}, then the \textit{search principle} it rests on, then
+\textit{evidence} from the student's own run, then the \textit{assumption or
+limitation} that bounds it. An answer that stops after the claim is half an
+answer, however correct the claim is.
+
+% ------------------------------------------------ B1
+\thead{B1. BFS returned a cost-9 path}{}
+
+\question
+The cheapest route costs 8. BFS returned a route costing 9. BFS is described as
+\textit{complete and optimal} — explain precisely why there is no contradiction.
+
+\hints
+When a theorem seems to be violated, the first move is always to state the
+theorem exactly, including its precondition. Do not paraphrase ``BFS is
+optimal''. Ask: optimal with respect to \textit{what measure}, and \textit{under
+what assumption} about step costs? The contradiction usually dissolves in the
+precondition.
+
+Then check the specific instance before generalising — here it pays to notice
+how deep the two competing routes are.
+
+\solution
+No contradiction, because BFS's optimality guarantee is not about cost. BFS
+returns a path with the fewest \textit{edges}; it is cost-optimal only when all
+step costs are equal. Here they range from 1 to 5.
+
+The sharper point in this instance: \texttt{S-A-C-G} and \texttt{S-B-D-G} are
+\textit{both} at depth 3. BFS did not choose the worse one for any reason at all
+— it broke the tie by discovery order, because it never looked at cost.
+
+% ------------------------------------------------ B2
+\thead{B2. DFS found the cheapest route}{}
+
+\question
+DFS returned the cost-8 route, which UCS and A$^*$ also found. Is DFS therefore
+optimal on this graph? Is it optimal in general? Distinguish the two questions.
+
+\hints
+This is a question about quantifiers, not about DFS. ``Optimal on this instance''
+is an observation about one run; ``optimal'' is a claim over all instances. One
+favourable run is never evidence for the second, and the habit of noticing that
+gap is the transferable skill here.
+
+To test whether the good result was structural or accidental, ask what
+information the algorithm consulted. If it never read the edge costs, it cannot
+have been choosing on cost.
+
+\solution
+On this graph DFS returned the cheapest route; in general it guarantees nothing.
+It dived \texttt{S} $\rightarrow$ \texttt{B} $\rightarrow$ \texttt{D}
+$\rightarrow$ \texttt{G} because the LIFO container happened to put \texttt{B} on
+top, and that route happened to be cheapest. DFS never consulted a cost, so
+changing one edge weight leaves it returning the same path at a worse cost.
+
+The distinction students must make: \textit{optimal on an instance} is an
+observation about one run; \textit{optimal} is a property quantified over all
+instances.
+
+% ------------------------------------------------ B3
+\thead{B3. Greedy expanded fewest and lost}{}
+
+\question
+Greedy expanded the fewest states of any algorithm here and still returned the
+most expensive route. Name the state whose heuristic value misled it, and state
+what information greedy search discards that A$^*$ keeps.
+
+\hints
+To find where a heuristic misleads, compare $h$ against reality: look for the
+state with the most attractive $h$ and ask what it actually costs to get there.
+The gap between ``looks close to the goal'' and ``is cheap to reach'' is where
+greedy search fails.
+
+Then name the missing term explicitly. Both algorithms use the same frontier,
+the same graph and the same $h$, so the difference must be in the key — and
+there is only one term that greedy's key leaves out.
+
+\solution
+Greedy was misled by $h(D) = 2$, the smallest heuristic value in the graph.
+\texttt{D} looks closest to the goal and greedy chooses on that alone, ignoring
+that the only route it has to \texttt{D} costs 5.
+
+What greedy discards is $g$, the cost already paid. A$^*$ keeps both terms,
+which is why the same frontier, the same graph and the same heuristic produce a
+cost-8 answer instead of cost-10.
+
+% ------------------------------------------------ B4
+\thead{B4. A\texorpdfstring{$^*$}{*} saved nothing}{}
+
+\question
+A$^*$ expanded five states; UCS also expanded five. The heuristic is admissible
+and consistent, so why did it buy nothing here? What would a graph need for
+A$^*$ to expand visibly fewer states than UCS?
+
+\hints
+Separate two claims that students routinely merge: \textit{admissible} is what
+makes A$^*$ correct, and \textit{informed} is what makes it fast. The heuristic
+here is the first and barely the second, and nothing in the course promises the
+second follows from the first.
+
+Then look at the size of the problem. A heuristic earns its keep by ruling
+states out — so count how many states there are to rule out. On a graph this
+small, ask whether any state is far enough off the optimal route to be prunable
+at all.
+
+\solution
+Six states, and an optimal path of three edges: nearly every state lies on some
+near-optimal route, so there is almost nothing for an admissible heuristic to
+prune. A$^*$ expanded $\{S, A, B, D, C\}$ and UCS expanded $\{S, B, A, C, D\}$ —
+the same set, in a different order.
+
+For A$^*$ to expand visibly fewer states you need a large state space in which
+many states carry a high $h$ and can be ruled out, together with a well-informed
+heuristic — one that dominates a weaker admissible heuristic, with $h$ close to
+$h^*$. Heuristic savings are an asymptotic phenomenon; at six nodes the constant
+factors dominate.
+
+\teach{B4 is the question most likely to be answered badly, because students
+expect A$^*$ to ``win''. Accept any answer that separates \textit{correctness}
+(both optimal) from \textit{efficiency} (no measurable difference at this size)
+and identifies informedness, not admissibility, as the property that buys
+pruning. Reject any answer claiming the heuristic is bad — it is admissible and
+consistent, and the worksheet says so.}
+
+% =================================================================
+\thead{Grading guidance}{}
+
+\renewcommand{\arraystretch}{1.3}
+\noindent\begin{tabular}{@{}p{3.4cm}|p{2.0cm}|p{9.2cm}@{}}
+\textbf{Component} & \textbf{Weight} & \textbf{Full credit requires} \\
+\hline
+Tasks 1--3 & 30\% & All 4 frontier checks pass; T3 explains the tuple order rather than writing a comparator. \\
+\hline
+Task 4     & 25\% & Both admission lines correct \textit{and} a concrete generation-vs-pop counterexample naming states and costs. \\
+\hline
+Tasks 5--6 & 20\% & Keys correct; guard correct; both stale counts reported (0 and 1) with the explanation of the zero. \\
+\hline
+Part B     & 25\% & B1--B4 in the form: claim $\rightarrow$ search principle $\rightarrow$ evidence $\rightarrow$ assumption or limitation. \\
+\end{tabular}
+
+\vspace{8pt}
+\point{Common wrong answers worth anticipating.}
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt,topsep=2pt]
+  \item Task 3 written with a custom class and \texttt{\_\_lt\_\_}, or a
+        monotonic counter. Correct, but it means the tuple-ordering idea was
+        missed; award the code and probe the explanation.
+  \item Task 4 with \texttt{new\_g <= best\_g.get(...)}. Passes every check here,
+        but re-admits equal-cost routes forever on a graph with zero-cost cycles.
+  \item Task 6 written as \texttt{state in expanded}. Also passes every check
+        here. It is a closed-list test, not a stale-entry test, and it blocks the
+        reopening that UCS and A$^*$ depend on.
+  \item B2 answered as ``yes, DFS is optimal'' on the strength of one run.
+\end{itemize}
+
+\vspace{6pt}
+\noindent\fcolorbox{rule}{soft}{%
+  \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\small
+  \textbf{Follow-on homework.} Q37 (\textit{Complete A$^*$}) and Q39
+  (\textit{Debug the Reached-Set Logic}) of the Week 3 review bank. Q37 is the
+  same loop presented as a fill-in-the-blanks skeleton; Q39 is the Task 4
+  admission rule with the wrong branch taken. Students who finished this lab
+  should complete both in under 30 minutes.}}
+
+\end{document}

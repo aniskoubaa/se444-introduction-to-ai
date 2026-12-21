@@ -1,0 +1,859 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,mdframed,fancyhdr,lastpage,hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\definecolor{blue}{HTML}{183477}
+\definecolor{resultgreen}{HTML}{176447}
+\definecolor{caution}{HTML}{8A3B12}\definecolor{light}{HTML}{F3F7FC}
+\definecolor{mR}{HTML}{E85D5D}\definecolor{mG}{HTML}{3ABA78}\definecolor{mB}{HTML}{4A90E2}
+\definecolor{mY}{HTML}{F7C948}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}\setlength{\headheight}{14pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small SE444 --- CSP Practice Exercises}\fancyhead[R]{\small Fall 2026}\fancyfoot[C]{\thepage\ of \pageref{LastPage}}
+\newmdenv[backgroundcolor=light,linecolor=blue!40,linewidth=.6pt,innerleftmargin=9pt,innerrightmargin=9pt,innertopmargin=7pt,innerbottommargin=7pt,skipabove=6pt,skipbelow=6pt]{worked}
+\newcommand{\source}[2]{\textit{Lecture connection: }\href{run:../../../lectures/#1}{#2}.}
+\newcommand{\Key}[1]{\textcolor{blue}{\textbf{#1}}}
+\newcommand{\Result}[1]{\textcolor{resultgreen}{\textbf{#1}}}
+\newcommand{\Caution}[1]{\textcolor{caution}{\textbf{#1}}}
+\newcommand{\dm}[1]{$\{$#1$\}$}
+\newcommand{\R}{\textcolor{mR}{\textbf{R}}}
+\newcommand{\G}{\textcolor{mG}{\textbf{G}}}
+\newcommand{\B}{\textcolor{mB}{\textbf{B}}}
+
+% ---------------------------------------------------------------- visual kit
+% A domain is drawn as a row of small boxes ("chips"), one box per value.
+%   ck = still available   cx = removed at THIS step   co = removed earlier
+%   cf = the value that was chosen
+\tikzset{
+  ck/.style={draw=blue!55,fill=white,rounded corners=1pt,minimum height=4.6mm,
+             minimum width=7.6mm,inner sep=0pt,font=\scriptsize\bfseries,text=blue},
+  cx/.style={ck,draw=caution,fill=caution!8,text=caution,
+    path picture={\draw[caution,line width=.55pt]
+      (path picture bounding box.south west)--(path picture bounding box.north east);
+      \draw[caution,line width=.55pt]
+      (path picture bounding box.north west)--(path picture bounding box.south east);}},
+  co/.style={ck,draw=blue!32,text=blue!42,
+    path picture={\draw[blue!38,line width=.5pt]
+      (path picture bounding box.south west)--(path picture bounding box.north east);
+      \draw[blue!38,line width=.5pt]
+      (path picture bounding box.north west)--(path picture bounding box.south east);}},
+  cf/.style={ck,fill=resultgreen!12,draw=resultgreen,text=resultgreen},
+  gnode/.style={circle,draw=blue,fill=light,minimum size=11mm,inner sep=1pt,font=\small},
+  gpick/.style={gnode,draw=resultgreen,line width=1.1pt,fill=resultgreen!10},
+  gdead/.style={gnode,draw=caution,line width=1.1pt,fill=caution!10},
+  tnode/.style={rectangle,rounded corners=2pt,draw=blue!60,fill=white,
+                font=\scriptsize,inner sep=2.6pt},
+  tok/.style={tnode,draw=resultgreen,fill=resultgreen!8},
+  tbad/.style={tnode,draw=caution,fill=caution!8},
+  tedge/.style={blue!55,-{Stealth[length=1.6mm]}},
+  slot/.style={rectangle,draw=blue!35,minimum width=20mm,minimum height=7.5mm,
+               inner sep=1pt,font=\scriptsize},
+}
+% \dpic{R/ck,G/cx} draws one domain as a row of chips.
+\newcommand{\dpic}[1]{\begin{tikzpicture}[baseline=-0.7ex,x=8.1mm]%
+\foreach \t/\s [count=\i] in {#1} {\node[\s] at (\i,0) {\t};}\end{tikzpicture}}
+\newcommand{\chiplegend}{{\scriptsize\dpic{ok/ck}~still available\quad
+\dpic{no/cx}~removed at this step\quad\dpic{no/co}~removed earlier\quad
+\dpic{ok/cf}~the chosen value\par}}
+
+\begin{document}
+\begin{center}{\Large\bfseries Alfaisal University}\\[5pt]{\LARGE\bfseries SE444 Constraint Satisfaction Problems}\\[3pt]{\LARGE\bfseries Practice Exercises}\\[5pt]{\large Modelling, backtracking, forward checking, AC-3, and the ordering heuristics}\end{center}
+
+\textbf{Topics.} Variables, domains and constraints; the constraint graph; how to model a problem; backtracking search; forward checking; arc consistency and AC-3; MRV, the degree heuristic and LCV; min-conflicts; the shape of the constraint graph.
+
+\source{L06_constraint_satisfaction/SE444_L06_constraint_satisfaction.pdf}{L06 --- Constraint Satisfaction Problems}
+
+\textbf{How to use this document.} Read the summary tables first. Then try each question \emph{on paper} before you read the answer. Tracing an algorithm is careful bookkeeping. You will only find your own small mistakes if you write the table yourself. Finish with the independent practice set at the end. These exercises use a new map and new scenarios. They train general skills. They do not predict exam questions. The lecture slides are still the full reference.
+
+\textbf{A note on language.} This document uses short sentences and simple words on purpose. A technical term is in \textbf{bold} the first time it appears. Every important idea is also drawn as a picture, so if a sentence is not clear, look at the figure beside it.
+
+\subsection*{Words used in the questions}
+\begin{tabularx}{\linewidth}{@{}p{26mm}X@{}}\toprule
+Word & What you must do\\\midrule
+\textbf{trace} & Run the algorithm by hand, step by step, and write every step in a table.\\
+\textbf{state} & Write the answer in one short sentence. No long explanation is needed.\\
+\textbf{justify} & Give the reason for your answer.\\
+\textbf{classify} & Put the item in one of the named groups (for example: unary, binary or global).\\
+\textbf{compare} & Say what is the same and what is different. Give numbers if you have them.\\\bottomrule
+\end{tabularx}
+
+\textbf{How to write an exam answer.} Answer each part under its own label: \textbf{Question (a)}, \textbf{Question (b)}, and so on. For a trace, draw the table, one row per step. For a decision, write the answer and then the reason. For a calculation, write the formula, put in the numbers, then write the result. \Key{MSQ marking:} the exact set of correct letters gives 1 point. One mistake (a missing correct letter, or one extra wrong letter) gives 0.5. Two or more mistakes give 0.
+
+\tableofcontents
+\newpage
+
+\section{What you must be able to do}
+
+\subsection{The three parts of every CSP}
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=36mm,minimum height=15mm,align=center] (X) at (0,0) {\textbf{Variables} $X$\\[2pt]{\scriptsize what we must decide}};
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=36mm,minimum height=15mm,align=center] (D) at (5,0) {\textbf{Domains} $D$\\[2pt]\scriptsize the values each one\\ may take, \emph{alone}};
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=36mm,minimum height=15mm,align=center] (C) at (10,0) {\textbf{Constraints} $C$\\[2pt]\scriptsize rules that link\\ \emph{two or more}};
+\node[font=\scriptsize,text=blue,align=center] at (0,-1.5) {``What do we\\ choose?''};
+\node[font=\scriptsize,text=blue,align=center] at (5,-1.5) {``What options\\ do we have?''};
+\node[font=\scriptsize,text=blue,align=center] at (10,-1.5) {``What rules must\\ we follow?''};
+\draw[tedge] (X) -- (D); \draw[tedge] (D) -- (C);
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\linewidth}{@{}p{30mm}X@{}}\toprule
+Term & Meaning\\\midrule
+assignment & We have given values to some variables, or to all of them.\\
+consistent & No rule is broken \emph{by the variables that already have a value}.\\
+complete & Every variable has a value.\\
+partial & Some variables still have no value. This is normal during the search. It is not an error.\\
+solution & Complete \textbf{and} consistent at the same time.\\\bottomrule
+\end{tabularx}
+
+\Caution{The mistake that loses marks every year.} A rule that names \emph{two} variables is a \textbf{constraint}, and it goes in $C$. A rule that names only \emph{one} variable makes that variable's \textbf{domain} smaller, and it goes in $D$. Also remember: ``no rule is broken so far'' does not mean ``we can finish''.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[rectangle,rounded corners=2pt,draw=resultgreen,fill=resultgreen!8,align=center,inner sep=5pt] (a) at (0,0)
+  {``$A$ is never green''\\[2pt]{\scriptsize names \textbf{one} variable}};
+\node[rectangle,rounded corners=2pt,draw=resultgreen,fill=resultgreen!8,align=center,inner sep=5pt] (b) at (4.8,0)
+  {make $D(A)$ smaller\\[2pt]{\scriptsize it belongs to \textbf{$D$}}};
+\node[rectangle,rounded corners=2pt,draw=caution,fill=caution!8,align=center,inner sep=5pt] (c) at (10.2,0)
+  {``$A \neq B$'' names \textbf{two}\\[2pt]{\scriptsize it belongs to \textbf{$C$}}};
+\draw[tedge] (a) -- (b);
+\end{tikzpicture}
+\end{center}
+
+\subsection{How you choose the variables changes the size of the problem}
+With $n$ variables and $d$ values each:
+\begin{itemize}
+\item If we fix one variable per level, the tree has $d^{\,n}$ leaves.
+\item If we may pick any free variable at any level, the tree has $n!\,d^{\,n}$ leaves.
+\end{itemize}
+The second number is much bigger, but it holds no new answers. It counts the same assignments once for every \emph{order} in which we could have filled them in. \Key{Commutativity} means the order of the assignments does not change the result. So we may fix one order, and we lose no solution.
+
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,x=1mm,y=1mm]
+\node[tnode] (r1) at (0,16) {$\{\}$};
+\node[tnode] (a1) at (-15,6) {$A{=}1$}; \node[tnode] (a2) at (0,6) {$A{=}2$}; \node[tnode] (a3) at (15,6) {$A{=}3$};
+\node[tnode] (b1) at (-21,-5) {$B{=}2$}; \node[tnode] (b2) at (-9,-5) {$B{=}3$};
+\draw[tedge] (r1)--(a1); \draw[tedge] (r1)--(a2); \draw[tedge] (r1)--(a3);
+\draw[tedge] (a1)--(b1); \draw[tedge] (a1)--(b2);
+\node[font=\scriptsize,text=resultgreen,align=center] at (0,-16) {\textbf{Fixed order:} level 1 is always $A$,\\ level 2 is always $B$. $d^{\,n}$ leaves.};
+\node[tnode] (r2) at (62,16) {$\{\}$};
+\node[tnode] (c1) at (47,6) {$A{=}1$}; \node[tnode] (c2) at (62,6) {$B{=}1$}; \node[tnode] (c3) at (77,6) {$C{=}1$};
+\node[tnode] (d1) at (41,-5) {$B{=}2$}; \node[tnode] (d2) at (53,-5) {$C{=}2$};
+\node[tnode] (d3) at (62,-5) {$A{=}2$};
+\draw[tedge] (r2)--(c1); \draw[tedge] (r2)--(c2); \draw[tedge] (r2)--(c3);
+\draw[tedge] (c1)--(d1); \draw[tedge] (c1)--(d2); \draw[tedge] (c2)--(d3);
+\node[font=\scriptsize,text=caution,align=center] at (62,-16) {\textbf{Free order:} any variable at any level.\\ $n!\,d^{\,n}$ leaves --- the \emph{same} answers, repeated.};
+\end{tikzpicture}
+\end{center}
+
+\subsection{The four techniques, and the question each one answers}
+\begin{tabularx}{\linewidth}{@{}p{26mm}p{40mm}X@{}}\toprule
+Technique & The question it answers & The rule\\\midrule
+Backtracking & How do we search at all? & Give a value to one variable per level. At a dead end, undo the \emph{last} choice only.\\
+Forward checking & What follows from this choice? & After $X=v$, delete $v$ from the domain of every \textbf{unassigned neighbour}. If a domain becomes empty, go back now.\\
+Arc consistency & Can two variables that both have \emph{no} value already be in conflict? & For the arc $X\to Y$, every value in $D(X)$ needs a \textbf{support} in $D(Y)$. Delete the values that have none.\\
+AC-3 & How do we do this everywhere? & Put all arcs in a queue, both directions. After each deletion, put back the arcs that point \emph{into} the variable that became smaller.\\\bottomrule
+\end{tabularx}
+
+\Key{The weak point of forward checking.} Forward checking only compares the variable it has \emph{just} assigned with its neighbours. It never compares two variables that both have no value yet. So two neighbours can both be cut down to the \emph{same single value}, and forward checking will not notice. Arc consistency finds this.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gpick] (x) at (0,0) {$X$};
+\node[gnode] (p) at (-1.8,-2.0) {$P$};
+\node[gnode] (q) at (1.8,-2.0) {$Q$};
+\draw[resultgreen,line width=1pt,-{Stealth[length=2mm]}] (x)--(p);
+\draw[resultgreen,line width=1pt,-{Stealth[length=2mm]}] (x)--(q);
+\draw[caution,dashed,line width=1pt] (p)--(q);
+\node[font=\scriptsize,text=resultgreen,align=center] at (0,1.4) {$X$ was just assigned};
+\node[font=\scriptsize,text=caution,align=center] at (0,-3.1) {this pair is \textbf{never} checked};
+\node[font=\small\bfseries,text=blue] at (0,-4.0) {Forward checking};
+\begin{scope}[xshift=7.6cm]
+\node[gnode] (x2) at (0,0) {$X$};
+\node[gnode] (p2) at (-1.8,-2.0) {$P$};
+\node[gnode] (q2) at (1.8,-2.0) {$Q$};
+\draw[resultgreen,line width=1pt,{Stealth[length=2mm]}-{Stealth[length=2mm]}] (x2)--(p2);
+\draw[resultgreen,line width=1pt,{Stealth[length=2mm]}-{Stealth[length=2mm]}] (x2)--(q2);
+\draw[resultgreen,line width=1pt,{Stealth[length=2mm]}-{Stealth[length=2mm]}] (p2)--(q2);
+\node[font=\scriptsize,text=resultgreen,align=center] at (0,-3.1) {every pair, \textbf{both} directions};
+\node[font=\small\bfseries,text=blue] at (0,-4.0) {Arc consistency (AC-3)};
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\subsection{The three ordering heuristics}
+\begin{tabularx}{\linewidth}{@{}p{22mm}p{32mm}X@{}}\toprule
+Heuristic & It chooses & The rule, and why\\\midrule
+MRV & which \emph{variable} comes next & The one with the fewest values left. \textbf{Fail first:} we must give a value to every variable anyway, so it is better to meet the hard one early.\\
+Degree & which variable, when MRV gives a tie & The one with the most constraints to variables that \emph{still have no value}.\\
+LCV & which \emph{value} to try first & The one that deletes the fewest values from the neighbours. \textbf{Succeed first:} we need only one solution, so keep as many options open as we can.\\\bottomrule
+\end{tabularx}
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=50mm,minimum height=15mm,align=center] (v) at (0,0)
+ {\textbf{1. Choose the VARIABLE}\\[2pt]MRV, then degree\\[1pt]{\scriptsize\textcolor{caution}{\textbf{fail first}}}};
+\node[rectangle,rounded corners=3pt,draw=blue,fill=light,minimum width=50mm,minimum height=15mm,align=center] (w) at (7,0)
+ {\textbf{2. Order its VALUES}\\[2pt]LCV\\[1pt]{\scriptsize\textcolor{resultgreen}{\textbf{succeed first}}}};
+\draw[tedge] (v)--(w);
+\end{tikzpicture}
+\end{center}
+\Key{This difference is often examined.} For the variable we want to fail \emph{early}. For the value we want to succeed \emph{early}. There is no contradiction, because the two heuristics answer two different questions. MRV and degree say \emph{which} variable. LCV only puts the values of that variable in order.
+
+\newpage
+\section{Scenario 1: colouring five districts}
+A city planning office must give a colour to each of five districts of Riyadh on a zoning map. Two districts that share a boundary must not get the same colour. The districts are \textbf{OLY} (Olaya), \textbf{MAL} (Al-Malaz), \textbf{NAS} (Al-Naseem), \textbf{DIR} (Diriyah) and \textbf{IRQ} (Irqah). There are three colours: red, green and blue.
+
+The boundaries are: OLY--MAL, OLY--NAS, MAL--NAS, MAL--DIR, NAS--DIR, DIR--IRQ.
+
+\Key{Step 0: draw the constraint graph first.} One circle per district. One line per shared boundary. You will read every trace below from this picture.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (OLY) at (0,0) {OLY};
+\node[gnode] (MAL) at (2.6,1.3) {MAL};
+\node[gnode] (NAS) at (2.6,-1.3) {NAS};
+\node[gnode] (DIR) at (5.2,0) {DIR};
+\node[gnode] (IRQ) at (7.8,0) {IRQ};
+\begin{scope}[on background layer]
+\fill[blue!8,rounded corners=5mm] (-0.3,0) -- (2.6,1.8) -- (2.6,-1.8) -- cycle;
+\fill[mY!30,rounded corners=5mm] (2.6,1.8) -- (5.4,0) -- (2.6,-1.8) -- cycle;
+\end{scope}
+\draw (OLY) -- (MAL); \draw (OLY) -- (NAS); \draw[line width=1.2pt] (MAL) -- (NAS);
+\draw (MAL) -- (DIR); \draw (NAS) -- (DIR); \draw (DIR) -- (IRQ);
+\node[font=\scriptsize,text=blue] at (1.35,0) {triangle 1};
+\node[font=\scriptsize,text=caution] at (3.75,0) {triangle 2};
+\node[font=\scriptsize,align=center] at (7.8,-1.3) {only one\\ neighbour};
+\node[font=\scriptsize,text=blue,align=center] at (2.6,2.4) {shared line};
+\end{tikzpicture}
+\end{center}
+\textbf{How to read this picture.} There are two triangles: OLY--MAL--NAS and MAL--NAS--DIR. They share the thick line MAL--NAS. IRQ is joined to DIR by one line only. The \textbf{degree} of a district is its number of lines: OLY 2, MAL 3, NAS 3, DIR 3, IRQ 1.
+
+\Caution{Use these orders unless a question says something different.} Take the districts in this order: OLY, NAS, IRQ, MAL, DIR. Try the colours in this order: red, green, blue. We chose this order on purpose, because it is \emph{not} a good one. Practice 5 shows what a better order would do.
+
+\subsection{Practice 1: write the model, and count}
+\begin{enumerate}[label=(\alph*)]
+\item Write $X$, $D$ and $C$ for this problem. State the number of constraints.
+\item How many complete assignments are there? How many leaves would the tree have if the search could pick any district at any level? Explain the difference.
+\item The office adds this rule: ``OLY may not be red.'' Does it go in $D$ or in $C$? Why?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Ask the three questions: what do we decide, what options are there, what is not allowed. One boundary gives one constraint.
+\item Use $d^{\,n}$ for a fixed order, and $n!\,d^{\,n}$ for a free order. Then say what the extra factor counts.
+\item Count how many variables the new rule names. One variable means a domain. Two or more means a constraint.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} $X=\{$OLY, MAL, NAS, DIR, IRQ$\}$, so $n=5$. Every district has the same domain, $D(X_i)=\{$red, green, blue$\}$, so $d=3$. $C$ has one ``not equal'' constraint per boundary. Its scope is the two districts. Its relation is ``different colours'': OLY$\neq$MAL, OLY$\neq$NAS, MAL$\neq$NAS, MAL$\neq$DIR, NAS$\neq$DIR, DIR$\neq$IRQ. \Result{There are 6 constraints.}\par
+\textbf{Question (b):} Fixed order: $d^{\,n}=3^5=\Result{243}$ complete assignments. Free order: $n!\,d^{\,n}=120\times243=\Result{29\,160}$ leaves. The extra factor $120$ adds no new answers. It counts the same 243 assignments once for each order in which we could have filled them. Commutativity lets us fix one order and remove this repetition.\par
+\textbf{Question (c):} It goes in \Result{$D$}. The rule names one variable only, so it makes that variable's domain smaller: $D(\text{OLY})=\{$green, blue$\}$. A constraint would have to join OLY to another district.
+
+\Key{For full marks you need.} (a) the list of variables, the common domain, the constraints with their meaning, and the count. (b) both formulas, the numbers put in, and what $n!$ counts. (c) ``$D$'', and the reason: the rule names one variable.
+\end{worked}
+
+\subsection{Practice 2: trace plain backtracking}
+Use the orders above. Trace backtracking search. Write down every colour you test. Say why each rejected colour fails. Mark every backtrack.
+\begin{enumerate}[label=(\alph*)]
+\item Give the trace as a table.
+\item State the solution, the number of colours tested, and the number of backtracks.
+\item At the first failure, which district has no colour left? Which choice was undone?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Take the next district in the fixed order. Try its colours in the fixed order. Compare each colour only with the neighbours that \emph{already have} a colour. Read the neighbours from the graph.
+\item Count one test for every colour you check, including the ones that fail. A backtrack means you undo a colour that you had already accepted.
+\item The dead end appears at the district where all colours fail. The choice you undo is the most recent one. It is usually \emph{not} the one that caused the problem.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):}
+\begin{center}\small\begin{tabular}{@{}rllp{64mm}@{}}\toprule
+\# & Test & Result & Colours already given\\\midrule
+1 & OLY=\R & ok & $\{\}$\\
+2 & NAS=\R & clash with OLY & $\{$OLY=\R$\}$\\
+3 & NAS=\G & ok & $\{$OLY=\R$\}$\\
+4 & IRQ=\R & ok & $\{$OLY=\R, NAS=\G$\}$\\
+5 & MAL=\R & clash with OLY & $\{$OLY=\R, NAS=\G, IRQ=\R$\}$\\
+6 & MAL=\G & clash with NAS & $\{$OLY=\R, NAS=\G, IRQ=\R$\}$\\
+7 & MAL=\B & ok & $\{$OLY=\R, NAS=\G, IRQ=\R$\}$\\
+8 & DIR=\R & clash with IRQ & $\{$OLY=\R, NAS=\G, IRQ=\R, MAL=\B$\}$\\
+9 & DIR=\G & clash with NAS & \\
+10 & DIR=\B & clash with MAL & \\
+\multicolumn{4}{@{}l@{}}{\quad DIR has no colour left $\Rightarrow$ \textbf{failure}; undo MAL=\B}\\
+\multicolumn{4}{@{}l@{}}{\quad MAL has no other colour $\Rightarrow$ \textbf{failure}; undo IRQ=\R}\\
+11 & IRQ=\G & ok & $\{$OLY=\R, NAS=\G$\}$\\
+12 & MAL=\R & clash with OLY & $\{$OLY=\R, NAS=\G, IRQ=\G$\}$\\
+13 & MAL=\G & clash with NAS & \\
+14 & MAL=\B & ok & \\
+15 & DIR=\R & ok & $\{$OLY=\R, NAS=\G, IRQ=\G, MAL=\B$\}$\\\bottomrule
+\end{tabular}\end{center}
+
+\textbf{The same trace drawn as a search tree.} Read it from the top. The orange branch dies. The green branch reaches the answer.
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,x=1mm,y=1mm]
+\node[tnode] (r) at (0,32) {$\{\}$};
+\node[tok] (o) at (0,22) {OLY=\R};
+\node[tok] (n) at (0,12) {NAS=\G};
+\node[tbad] (i1) at (-28,0) {IRQ=\R};
+\node[tok] (i2) at (24,0) {IRQ=\G};
+\node[tbad] (m1) at (-28,-11) {MAL=\B};
+\node[tok] (m2) at (24,-11) {MAL=\B};
+\node[tbad] (d1) at (-28,-22) {DIR: \R\,\G\,\B{} all clash};
+\node[tok] (d2) at (24,-22) {DIR=\R};
+\node[tok,draw=resultgreen,line width=1pt] (fin) at (24,-33) {\textbf{solution}};
+\draw[tedge] (r)--(o); \draw[tedge] (o)--(n);
+\draw[tedge,caution] (n)--(i1); \draw[tedge,caution] (i1)--(m1); \draw[tedge,caution] (m1)--(d1);
+\draw[tedge,resultgreen] (n)--(i2); \draw[tedge,resultgreen] (i2)--(m2);
+\draw[tedge,resultgreen] (m2)--(d2); \draw[tedge,resultgreen] (d2)--(fin);
+\draw[caution,-{Stealth[length=2mm]},line width=.9pt] (d1.west) to[out=170,in=200,looseness=1.5] (n.west);
+\node[font=\scriptsize,text=caution,align=right,anchor=east] at (-56,-6)
+  {2 backtracks:\\ first undo MAL,\\ then undo IRQ};
+\node[font=\scriptsize,text=caution] at (-28,-32) {dead end};
+\end{tikzpicture}
+\end{center}
+\textbf{Question (b):} \Result{Solution: OLY=\R, NAS=\G, IRQ=\G, MAL=\B, DIR=\R. 15 colours tested. 2 backtracks.}\par
+\textbf{Question (c):} \Result{DIR} has no colour left: red clashes with IRQ, green with NAS, blue with MAL. The choice that we undo is the most recent one, \Result{MAL=\B}. But the real cause is IRQ=\R, three levels higher. Plain backtracking cannot see this. It must undo one level at a time until it reaches the cause.
+
+\Key{For full marks you need.} (a) one row per colour tested, and the name of the clashing neighbour for each failure. (b) the complete assignment, the test count and the backtrack count. (c) the name of the empty district, why each of its three colours fails, and the choice that was undone.
+\end{worked}
+
+\subsection{Practice 3: trace forward checking}
+Run the search again with forward checking. After each assignment, show the domains of all five districts.
+\begin{enumerate}[label=(\alph*)]
+\item Give the domain table after each assignment.
+\item Where does forward checking fail? Compare this with Practice 2.
+\item How many colours are tested in total? Why is this fewer, when the number of backtracks is the same?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item After you set $X=v$, remove $v$ from the domain of every neighbour of $X$ that has \emph{no value yet}. Remove it from nobody else. Then look for an empty domain.
+\item Compare the \emph{level} at which the problem becomes visible, not the final answer.
+\item A colour that is already removed from a domain is never tested.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} \chiplegend
+\begin{center}\small\begin{tabular}{@{}llllll@{}}\toprule
+After & $D$(OLY) & $D$(NAS) & $D$(IRQ) & $D$(MAL) & $D$(DIR)\\\midrule
+start & \dpic{R/ck,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck}\\[3pt]
+OLY=\R & \dpic{R/cf} & \dpic{R/cx,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/cx,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck}\\[3pt]
+NAS=\G & \dpic{R/cf} & \dpic{G/cf} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/co,G/cx,B/ck} & \dpic{R/ck,G/cx,B/ck}\\[3pt]
+IRQ=\R & \dpic{R/cf} & \dpic{G/cf} & \dpic{R/cf} & \dpic{R/co,G/co,B/ck} & \dpic{R/cx,G/co,B/ck}\\[3pt]
+MAL=\B & \dpic{R/cf} & \dpic{G/cf} & \dpic{R/cf} & \dpic{B/cf} & \dpic{R/co,G/co,B/cx}\\\midrule
+\multicolumn{6}{@{}l@{}}{\Caution{$D$(DIR) is now empty. Fail here. Undo IRQ=\R{} and take its next colour.}}\\[3pt]
+IRQ=\G & \dpic{R/cf} & \dpic{G/cf} & \dpic{G/cf} & \dpic{R/co,G/co,B/ck} & \dpic{R/ck,G/co,B/ck}\\[3pt]
+MAL=\B & \dpic{R/cf} & \dpic{G/cf} & \dpic{G/cf} & \dpic{B/cf} & \dpic{R/ck,G/co,B/cx}\\[3pt]
+DIR=\R & \dpic{R/cf} & \dpic{G/cf} & \dpic{G/cf} & \dpic{B/cf} & \dpic{R/cf}\\\bottomrule
+\end{tabular}\end{center}
+\textbf{Question (b):} Forward checking fails \Result{at MAL=\B}, at the moment $D$(DIR) becomes empty. This happens \emph{before} the search ever looks at DIR. Plain backtracking found the same dead end only after it went down to DIR and tested all three colours (tests 8, 9 and 10). It is the same dead end, found one level earlier, and without those three tests.
+\begin{center}
+\begin{tikzpicture}[font=\scriptsize,x=1mm,y=1mm]
+\node[font=\small\bfseries,text=blue] at (-26,10) {Plain backtracking};
+\node[tnode] at (-26,2) {\ldots{} MAL=\B};
+\node[tbad] at (-26,-8) {go down to DIR};
+\node[tbad] at (-26,-18) {test \R, \G, \B{} $\Rightarrow$ all clash};
+\node[font=\scriptsize,text=caution] at (-26,-27) {failure found here};
+\draw[tedge,caution] (-26,-1)--(-26,-5); \draw[tedge,caution] (-26,-11)--(-26,-15);
+\node[font=\small\bfseries,text=blue] at (26,10) {Forward checking};
+\node[tnode] at (26,2) {\ldots{} MAL=\B};
+\node[tok,draw=caution,fill=caution!8] at (26,-8) {$D$(DIR) becomes empty};
+\node[font=\scriptsize,text=resultgreen] at (26,-17) {failure found here --- one level earlier,};
+\node[font=\scriptsize,text=resultgreen] at (26,-23) {and DIR was never visited};
+\draw[tedge,caution] (26,-1)--(26,-5);
+\end{tikzpicture}
+\end{center}
+\textbf{Question (c):} \Result{7 colours tested}, instead of 15. Both methods backtrack twice. Forward checking never tests a colour that it has already removed from a domain: at MAL only \B{} is left to try, and at DIR only \R. The number of backtracks does not change, because forward checking only removes \emph{colours}. It still takes the \emph{districts} in the same poor fixed order.
+
+\Key{For full marks you need.} (a) one domain row per assignment, with only the unassigned neighbours changed, and the empty domain marked. (b) the name of the assignment where the failure is found, compared with the level in Practice 2. (c) both test counts, and the reason: pruning removes tests but does not fix a bad variable order.
+\end{worked}
+
+\subsection{Practice 4: the weak point of forward checking, and AC-3}
+The search is now in a different branch. \textbf{OLY = red} and \textbf{DIR = green} already have colours. MAL, NAS and IRQ do not.
+\begin{enumerate}[label=(\alph*)]
+\item Run forward checking. Give the five domains. Does it report a problem?
+\item Show that this branch cannot lead to a solution.
+\item Run AC-3. Give the trace in exam format: arc, value removed, new domain, reason. What does AC-3 return?
+\item In one sentence, why does forward checking say nothing here?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Remove each assigned colour from its unassigned neighbours. Then look for an empty domain.
+\item Look for two districts that both have \emph{no colour yet}, are neighbours, and have the same value left.
+\item Take an arc $X\to Y$. For each value in $D(X)$ ask: is there \emph{any} value in $D(Y)$ that can sit next to it? Delete the values that have no such partner. The arc changes $D(X)$ only.
+\item Say which pairs forward checking ever compares.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} OLY is next to MAL and NAS, so both lose red. DIR is next to MAL, NAS and IRQ, so all three lose green.
+\begin{center}\small\begin{tabular}{@{}llllll@{}}\toprule
+ & $D$(OLY) & $D$(MAL) & $D$(NAS) & $D$(DIR) & $D$(IRQ)\\\midrule
+after forward checking & \dpic{R/cf} & \dpic{R/co,G/co,B/ck} & \dpic{R/co,G/co,B/ck} & \dpic{G/cf} & \dpic{R/ck,G/co,B/ck}\\\bottomrule
+\end{tabular}\end{center}
+\Result{No domain is empty, so forward checking reports no problem.}\par
+\textbf{Question (b):} MAL and NAS are \textbf{neighbours} --- the line MAL--NAS is in the graph. Both of them now have only one colour left, and it is the \emph{same} colour, blue. They must be different. So they cannot both be blue.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gdead] (m) at (0,0) {MAL};
+\node[gdead] (n) at (3.6,0) {NAS};
+\node at (0,1.4) {\dpic{B/ck}};
+\node at (3.6,1.4) {\dpic{B/ck}};
+\draw[caution,line width=1.2pt] (m)--(n);
+\node[font=\scriptsize,text=caution] at (1.8,-0.75) {must be different};
+\node[font=\scriptsize,text=caution,align=center] at (1.8,2.4) {both have only blue left\\ $\Rightarrow$ impossible};
+\end{tikzpicture}
+\end{center}
+\Result{This branch cannot be completed.}\par
+\textbf{Question (c):} Take the arc MAL $\to$ NAS. $D$(NAS)$=\{$\B$\}$. The only possible partner for blue in MAL is blue itself, and that breaks MAL$\neq$NAS. So blue has no support, and we delete it.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (m) at (0,0) {MAL};
+\node[gnode] (n) at (4.8,0) {NAS};
+\draw[caution,line width=1.2pt,-{Stealth[length=2.4mm]}] (m)--(n)
+  node[midway,above,font=\scriptsize,text=caution]{arc MAL $\to$ NAS};
+\node at (0,1.4) {\dpic{B/cx}};
+\node at (4.8,1.4) {\dpic{B/ck}};
+\node[font=\scriptsize,text=caution,align=center] at (0,-1.2) {no support\\ $\Rightarrow$ delete blue};
+\node[font=\scriptsize,align=center] at (4.8,-1.2) {only blue here};
+\node[font=\scriptsize,text=caution] at (2.4,-0.65) {this arc changes $D$(MAL) only};
+\end{tikzpicture}
+\end{center}
+\begin{center}\begin{tabular}{@{}rlllp{42mm}@{}}\toprule
+\# & Arc & Removed & New domain & Reason\\\midrule
+1 & MAL $\to$ NAS & \B & $D$(MAL)$=\{\ \}$ & $D$(NAS)$=\{$\B$\}$: blue next to blue breaks the rule\\\bottomrule
+\end{tabular}\end{center}
+\Result{$D$(MAL) is empty, so AC-3 returns \textsc{false}.} We now know this branch is dead, and we never had to give a colour to MAL or NAS.\par
+\textbf{Question (d):} Because forward checking only compares the district it has \emph{just} coloured with its neighbours. It never compares two districts that both have no colour yet, and MAL and NAS are both in that group.
+
+\Key{For full marks you need.} (a) the five domains, and a clear sentence that none is empty. (b) the names of the two neighbouring districts and the single colour they share. (c) the arc in the right direction, the value removed, the empty domain, the reason, and the answer \textsc{false}. (d) the statement that only the just-assigned variable is compared with its neighbours.
+\end{worked}
+
+\subsection{Practice 5: MRV, degree and LCV}
+\begin{enumerate}[label=(\alph*)]
+\item MAL = red and IRQ = red. Which district does MRV choose? If MRV gives a tie, use the degree heuristic. Show your counts.
+\item OLY = red, and the solver is about to colour \textbf{DIR}. Put DIR's three colours in LCV order. Say which to try first. Show the count for each colour.
+\item Practice 2 used the order OLY, NAS, IRQ, MAL, DIR and backtracked twice. What is wrong with that order? What would MRV do instead?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item First write the domain of every district that has no colour. Then count values for MRV. For the degree, count only the lines that go to districts which \emph{still have no colour}.
+\item For each colour, count how many values it would delete from the domains of the uncoloured neighbours. The smallest count is tried first.
+\item Find the district that was coloured early although nothing was pushing on it, and the district whose domain was getting smaller while nobody looked at it.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} With MAL = red and IRQ = red, the colours that are left are
+\begin{center}\begin{tabular}{@{}lll@{}}\toprule
+$D$(OLY) & $D$(NAS) & $D$(DIR)\\\midrule
+\dpic{R/co,G/ck,B/ck} & \dpic{R/co,G/ck,B/ck} & \dpic{R/co,G/ck,B/ck}\\\bottomrule
+\end{tabular}\end{center}
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (OLY) at (0,0) {OLY};
+\node[gnode,fill=blue!12,draw=blue!40] (MAL) at (2.6,1.3) {MAL};
+\node[gpick] (NAS) at (2.6,-1.3) {NAS};
+\node[gnode] (DIR) at (5.2,0) {DIR};
+\node[gnode,fill=blue!12,draw=blue!40] (IRQ) at (7.8,0) {IRQ};
+\draw[blue!25] (OLY) -- (MAL); \draw[line width=1.2pt,resultgreen] (OLY) -- (NAS);
+\draw[blue!25] (MAL) -- (NAS); \draw[blue!25] (MAL) -- (DIR);
+\draw[line width=1.2pt,resultgreen] (NAS) -- (DIR); \draw[blue!25] (DIR) -- (IRQ);
+\node[font=\scriptsize,text=blue!60] at (2.6,2.4) {already coloured};
+\node[font=\scriptsize,text=blue!60] at (7.8,1.0) {already coloured};
+\node[font=\scriptsize,text=resultgreen,align=center] at (2.6,-2.7) {NAS has 2 green lines\\ $\Rightarrow$ degree 2, it wins};
+\node[font=\scriptsize,align=center] at (-0.5,-1.4) {OLY:\\ degree 1};
+\node[font=\scriptsize,align=center] at (5.9,-1.4) {DIR:\\ degree 1};
+\end{tikzpicture}
+\end{center}
+\begin{center}\begin{tabular}{@{}lccc@{}}\toprule
+ & OLY & NAS & DIR\\\midrule
+MRV: colours left & 2 & 2 & 2\\
+Degree: lines to \emph{uncoloured} districts & 1 & 2 & 1\\\bottomrule
+\end{tabular}\end{center}
+MRV gives a tie: all three have two colours. The degree heuristic breaks the tie. OLY still touches only NAS. DIR still touches only NAS, because MAL and IRQ already have colours. NAS touches both OLY and DIR. \Result{Choose NAS, with degree 2.}\par
+\textbf{Question (b):} With OLY = red, the colours left are
+\begin{center}\begin{tabular}{@{}llll@{}}\toprule
+$D$(MAL) & $D$(NAS) & $D$(DIR) & $D$(IRQ)\\\midrule
+\dpic{R/co,G/ck,B/ck} & \dpic{R/co,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck} & \dpic{R/ck,G/ck,B/ck}\\\bottomrule
+\end{tabular}\end{center}
+The uncoloured neighbours of DIR are MAL, NAS and IRQ.
+\begin{center}\begin{tabular}{@{}lcp{62mm}@{}}\toprule
+Colour for DIR & Values deleted & From where\\\midrule
+\R & \Result{1} & red from IRQ only. MAL and NAS lost red already.\\
+\G & 3 & green from MAL, NAS and IRQ\\
+\B & 3 & blue from MAL, NAS and IRQ\\\bottomrule
+\end{tabular}\end{center}
+\Result{LCV order: red first, then green or blue.} Red leaves the neighbours the most freedom.\par
+\textbf{Question (c):} The order colours \textbf{IRQ third}. IRQ has degree 1, so it pushes on almost nothing. At the same time \textbf{DIR}, which has three neighbours, is left until last, and it keeps losing colours while nobody looks at it. This is exactly the failure in Practice 2: $D$(DIR) was already empty long before the search arrived at DIR. MRV never does this. It takes the district with the fewest colours left, so it would take DIR \emph{at the moment DIR became critical}. It would leave IRQ, a district of degree 1, until the end, where it can never cause a backtrack.
+
+\Key{For full marks you need.} (a) the colours left, the MRV counts, the degree counts (only to uncoloured districts), and the chosen district. (b) the deletion count for each of the three colours, and the colour to try first. (c) the name of the badly placed district, what goes wrong, and what MRV would do instead.
+\end{worked}
+
+\subsection{Practice 6: show that there is no solution}
+A new bridge is built. It adds the boundary \textbf{OLY--DIR}. We still have only three colours.
+\begin{enumerate}[label=(\alph*)]
+\item Show that there is no solution, without running the search.
+\item What does backtracking return? What does this tell you about backtracking?
+\item How many solutions does the new map have with four colours?
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Draw the graph with the new line. Look for a group of districts where \emph{every pair} is joined. Count the colours such a group needs.
+\item There is a difference between ``found no solution'' and ``ran out of time''. Name the property that separates them.
+\item The group you found gives the smallest possible number of colours. Then check that this number is enough.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} With OLY--DIR added, the four districts OLY, MAL, NAS and DIR are joined in every pair. All six lines are there: OLY--MAL, OLY--NAS, OLY--DIR, MAL--NAS, MAL--DIR, NAS--DIR. A group like this is called a \textbf{4-clique}.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gdead] (OLY) at (0,0) {OLY};
+\node[gdead] (MAL) at (2.6,1.3) {MAL};
+\node[gdead] (NAS) at (2.6,-1.3) {NAS};
+\node[gdead] (DIR) at (5.2,0) {DIR};
+\node[gnode] (IRQ) at (7.8,0) {IRQ};
+\draw[caution,line width=1pt] (OLY) -- (MAL); \draw[caution,line width=1pt] (OLY) -- (NAS);
+\draw[caution,line width=1pt] (MAL) -- (NAS); \draw[caution,line width=1pt] (MAL) -- (DIR);
+\draw[caution,line width=1pt] (NAS) -- (DIR); \draw (DIR) -- (IRQ);
+\draw[caution,line width=1pt,dashed] (OLY) to[bend right=42]
+  node[below,font=\scriptsize,text=caution]{the new bridge} (DIR);
+\node[font=\scriptsize,text=caution,align=center] at (2.6,2.5) {every pair is joined $\Rightarrow$ 4 colours are needed};
+\end{tikzpicture}
+\end{center}
+Every pair must be different, so these four districts need four different colours. \Result{With three colours there is no solution.} This is the same kind of argument as the ring around Riyadh in the lecture: find the structure, and you need no search at all.\par
+\textbf{Question (b):} Backtracking returns \textbf{failure}. This is a \emph{proof}, not a timeout. Backtracking is \textbf{complete} on finite domains: it finds a solution if one exists, and if none exists it shows this. Here it tests \Result{138 colours and backtracks 45 times} before it reports failure. There are $3^5=243$ complete assignments, and it never lists them all, because the branches die early around the clique.\par
+\textbf{Question (c):} Four colours are enough: the clique needs four, and nothing needs more. \Result{There are 72 solutions}, out of $4^5=1024$ complete assignments.
+
+\Key{For full marks you need.} (a) name the 4-clique, list its six lines, and say that four colours are needed. (b) ``failure'', the word \emph{complete}, and the difference between a proof and a timeout. (c) the number of solutions, and the reason four colours are enough.
+\end{worked}
+
+\newpage
+\section{Scenario 2: modelling a different problem}
+The department must give one invigilation slot to each of four course sections: CS101, CS201, SE444 and MA101. The slots are Sun 9, Sun 11 and Mon 9. Dr.~A teaches CS101 and CS201. Dr.~B teaches SE444. No teacher may invigilate two sections in the same slot. SE444 cannot be on Mon 9, because its teacher is away.
+
+\subsection{Practice 7: use the three questions on a new problem}
+\begin{enumerate}[label=(\alph*)]
+\item Write $X$, $D$ and $C$. Classify each rule as unary, binary or global.
+\item How big is the search space with one variable per section? Compare it with a model that uses one yes/no variable for each (section, slot) pair. Which model would you choose?
+\item Draw the constraint graph for the binary constraints only.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item Ask the three questions in order. Count the variables each rule names. A rule with one variable goes into the domain.
+\item Use $d^{\,n}$ for the first model and $2^{\,n\times d}$ for the yes/no model. Then ask which model already contains the rules for free.
+\item One box per section. One line per binary constraint. Unary rules are never lines.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} \emph{What do we decide?} The slot of each section. $X=\{$CS101, CS201, SE444, MA101$\}$, $n=4$. \emph{What options are there?} $D(X_i)=\{$Sun 9, Sun 11, Mon 9$\}$, $d=3$. \emph{What is not allowed?}
+\begin{itemize}
+\item CS101 $\neq$ CS201 --- \textbf{binary}. Same teacher (Dr.~A), so the slots must be different.
+\item SE444 $\neq$ Mon 9 --- \textbf{unary}. It names one section, so it makes the domain smaller: $D(\text{SE444})=\{$Sun 9, Sun 11$\}$.
+\end{itemize}
+SE444 and MA101 have different teachers from each other and from Dr.~A, so there is no other binary constraint. \Result{One binary constraint and one unary rule.}\par
+\textbf{Question (b):} One variable per section: $d^{\,n}=3^4=\Result{81}$ complete assignments. (With a free order the tree would have $24\times81=1944$ leaves.) One yes/no variable per (section, slot) pair: $2^{\,n\times d}=2^{12}=\Result{4096}$ assignments, \emph{and} we would need an extra rule for every section saying ``exactly one of my three yes/no variables is true''. The first model never needs that rule, because one variable per section already contains it. \Result{Choose one variable per section:} the space is smaller and there are fewer rules to write.\par
+\textbf{Question (c):} There is only one binary constraint, so there is only one line.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[rectangle,rounded corners=2pt,draw=blue,fill=light,minimum height=8mm,inner sep=4pt] (A) at (0,0) {CS101};
+\node[rectangle,rounded corners=2pt,draw=blue,fill=light,minimum height=8mm,inner sep=4pt] (B) at (3,0) {CS201};
+\node[rectangle,rounded corners=2pt,draw=blue,fill=light,minimum height=8mm,inner sep=4pt] (C) at (6.6,0) {SE444};
+\node[rectangle,rounded corners=2pt,draw=blue,fill=light,minimum height=8mm,inner sep=4pt] (D) at (9.6,0) {MA101};
+\draw[line width=1pt] (A) -- node[above,font=\scriptsize]{$\neq$ (Dr.~A)} (B);
+\begin{scope}[on background layer]
+\node[draw=resultgreen,dashed,rounded corners=4pt,fit=(A)(B),inner sep=5pt] {};
+\node[draw=resultgreen,dashed,rounded corners=4pt,fit=(C),inner sep=5pt] {};
+\node[draw=resultgreen,dashed,rounded corners=4pt,fit=(D),inner sep=5pt] {};
+\end{scope}
+\node[font=\scriptsize,text=resultgreen] at (1.5,-1.15) {part 1};
+\node[font=\scriptsize,text=resultgreen] at (6.6,-1.15) {part 2};
+\node[font=\scriptsize,text=resultgreen] at (9.6,-1.15) {part 3};
+\end{tikzpicture}
+\end{center}
+The graph is in three separate pieces. Each piece is an \textbf{independent subproblem} and can be solved on its own. SE444 and MA101 have no binary constraint at all, so each one may take any value its domain allows.
+
+\Key{For full marks you need.} (a) the three parts, each rule classified, and the unary rule placed in $D$ and not in $C$. (b) both counts with their formulas, and a choice with a reason. (c) a box for all four sections, one line, and the remark that the graph is in separate pieces.
+\end{worked}
+
+\newpage
+\section{Scenario 3: planning Alfaisal AI Week}
+The organising committee must give one time slot to each of five sessions.
+
+\begin{tabularx}{\linewidth}{@{}p{14mm}p{40mm}X@{}}\toprule
+Code & Session & Why it cannot share a slot\\\midrule
+KEY & Keynote & every guest attends it, so it cannot run at the same time as \emph{any} other session\\
+WS1 & Workshop: Search & same teacher as WS2\\
+WS2 & Workshop: CSP & same teacher as WS1; uses the lab, like DEM\\
+PAN & Industry panel & uses the student helpers, like DEM\\
+DEM & Demo session & uses the lab (WS2) and the student helpers (PAN)\\\bottomrule
+\end{tabularx}
+
+There are four slots: \textbf{Sun 9}, \textbf{Sun 11}, \textbf{Mon 9} and \textbf{Mon 11}. Two more rules apply. The keynote speaker flies home on Monday at noon, so \textbf{KEY cannot be Mon 11}. The lab is used for other teaching on Monday, so \textbf{WS1 must be on Sunday}.
+
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (KEY) at (0,0) {KEY};
+\node[gnode] (WS1) at (-2.8,1.9) {WS1};
+\node[gnode] (WS2) at (2.8,1.9) {WS2};
+\node[gnode] (PAN) at (-2.8,-1.9) {PAN};
+\node[gnode] (DEM) at (2.8,-1.9) {DEM};
+\draw (KEY) -- (WS1); \draw (KEY) -- (WS2); \draw (KEY) -- (PAN); \draw (KEY) -- (DEM);
+\draw (WS1) -- node[above,font=\scriptsize]{same teacher} (WS2);
+\draw (WS2) -- node[right,font=\scriptsize,xshift=1mm]{lab} (DEM);
+\draw (PAN) -- node[below,font=\scriptsize]{helpers} (DEM);
+\node[font=\scriptsize,text=blue] at (0.95,-0.45) {degree 4};
+\node[font=\scriptsize,align=center] at (0,3.1) {KEY touches every other session,\\ because all guests attend it};
+\end{tikzpicture}
+\end{center}
+\textbf{How to read this picture.} KEY has degree 4: it touches every other session. WS2 and DEM have degree 3. WS1 and PAN have degree 2. There are seven constraints.
+
+\Caution{Use these orders unless a question says something different.} Take the sessions in the committee's order: WS2, KEY, WS1, PAN, DEM. This is the order in which they were submitted. Try the slots in the listed order: Sun 9, Sun 11, Mon 9, Mon 11.
+
+\subsection{Practice 8: planning with MRV, degree and LCV}
+\begin{enumerate}[label=(\alph*)]
+\item Write $X$, $D$ and $C$. Apply the two unary rules to the domains. State how many complete assignments are left.
+\item Trace plain backtracking in the committee's order. Give the table, the plan, the number of slots tested, and the number of backtracks.
+\item Do it again with forward checking. Where is the failure found? How many tests does this save?
+\item One step into the trace, with \textbf{WS2 = Sun 9}, which session would MRV take next? What would that have avoided?
+\item At a different point, with \textbf{DEM = Sun 9}, MRV gives a tie. Use the degree heuristic, then put the chosen session's slots in LCV order.
+\item Compare the three strategies in one table.
+\end{enumerate}
+\begin{worked}
+\Key{How to think about it.}
+\begin{enumerate}[label=(\alph*)]
+\item One session is one variable. One slot is one value. A rule that names one session makes a \emph{domain} smaller. A rule that names two sessions is a \emph{constraint}. Multiply the domain sizes \emph{after} the unary rules.
+\item Check each slot only against the sessions that already have a slot. Read the neighbours from the graph.
+\item After each assignment, delete that slot from the unplanned neighbours, then look for an empty domain.
+\item Count the slots that each unplanned session still has, and take the smallest. Then look back at part (b).
+\item Count values for MRV. Break the tie with lines to \emph{unplanned} sessions. Then, for each slot of the winner, count the values it deletes from its unplanned neighbours.
+\end{enumerate}
+\Key{Answer.}\par
+
+\textbf{Question (a):} $X=\{$KEY, WS1, WS2, PAN, DEM$\}$, $n=5$. The base domain is the four slots. $C$ has seven binary $\neq$ constraints: KEY$\neq$WS1, KEY$\neq$WS2, KEY$\neq$PAN, KEY$\neq$DEM (all guests attend the keynote), WS1$\neq$WS2 (same teacher), WS2$\neq$DEM (same lab), PAN$\neq$DEM (same helpers). The two other rules are \textbf{unary}, so they make domains smaller and do not join $C$:
+\begin{center}\small\begin{tabular}{@{}lll@{}}\toprule
+Session & Domain after the unary rules & Size\\\midrule
+KEY & \dpic{S9/ck,S11/ck,M9/ck,M11/cx} & 3\\[3pt]
+WS1 & \dpic{S9/ck,S11/ck,M9/cx,M11/cx} & 2\\[3pt]
+WS2, PAN, DEM & \dpic{S9/ck,S11/ck,M9/ck,M11/ck} & 4 each\\\bottomrule
+\end{tabular}\end{center}
+\Result{$3\times2\times4\times4\times4=384$ complete assignments} are left, instead of $4^5=1024$. \Result{32 of them are solutions.}\par
+\textbf{Question (b):}
+\begin{center}\small\begin{tabular}{@{}rllp{50mm}@{}}\toprule
+\# & Test & Result & Slots already given\\\midrule
+1 & WS2 = Sun 9 & ok & $\{\}$\\
+2 & KEY = Sun 9 & clash with WS2 & $\{$WS2=Sun 9$\}$\\
+3 & KEY = Sun 11 & ok & $\{$WS2=Sun 9$\}$\\
+4 & WS1 = Sun 9 & clash with WS2 & $\{$WS2=Sun 9, KEY=Sun 11$\}$\\
+5 & WS1 = Sun 11 & clash with KEY & \\
+\multicolumn{4}{@{}l@{}}{\quad WS1 has no slot left (Monday is not allowed for it) $\Rightarrow$ \textbf{failure}; undo KEY=Sun 11}\\
+6 & KEY = Mon 9 & ok & $\{$WS2=Sun 9$\}$\\
+7 & WS1 = Sun 9 & clash with WS2 & $\{$WS2=Sun 9, KEY=Mon 9$\}$\\
+8 & WS1 = Sun 11 & ok & \\
+9 & PAN = Sun 9 & ok & $\{$WS2=Sun 9, KEY=Mon 9, WS1=Sun 11$\}$\\
+10 & DEM = Sun 9 & clash with PAN, WS2 & \\
+11 & DEM = Sun 11 & ok & \\\bottomrule
+\end{tabular}\end{center}
+\Result{Plan: WS2=Sun 9, KEY=Mon 9, WS1=Sun 11, PAN=Sun 9, DEM=Sun 11. 11 slots tested. 1 backtrack.} The final timetable looks like this:
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\foreach \s/\x in {Sun 9/0, Sun 11/2.4, Mon 9/4.8, Mon 11/7.2}
+  {\node[slot,fill=blue!10,font=\scriptsize\bfseries,minimum width=22mm] at (\x,0) {\s};}
+\node[slot,fill=mG!25,minimum width=22mm] at (0,-0.85) {WS2};
+\node[slot,fill=mB!25,minimum width=22mm] at (0,-1.7) {PAN};
+\node[slot,fill=mY!35,minimum width=22mm] at (2.4,-0.85) {WS1};
+\node[slot,fill=mR!25,minimum width=22mm] at (2.4,-1.7) {DEM};
+\node[slot,fill=blue!18,minimum width=22mm] at (4.8,-0.85) {KEY};
+\node[slot,draw=blue!15,text=blue!35,minimum width=22mm] at (7.2,-0.85) {--- free ---};
+\node[font=\scriptsize,align=left,text=blue] at (3.6,-2.6)
+  {PAN and WS2 share Sun 9. That is allowed: they are not neighbours.};
+\end{tikzpicture}
+\end{center}
+\textbf{Question (c):}
+\begin{center}\small\begin{tabular}{@{}llllll@{}}\toprule
+After & $D$(KEY) & $D$(WS1) & $D$(WS2) & $D$(PAN) & $D$(DEM)\\\midrule
+start & \{S9,S11,M9\} & \{S9,S11\} & all 4 & all 4 & all 4\\
+WS2 = Sun 9 & \{S11,M9\} & \{S11\} & \{S9\} & all 4 & \{S11,M9,M11\}\\
+KEY = Sun 11 & \{S11\} & \Caution{\{\ \} empty} & \{S9\} & \{S9,M9,M11\} & \{M9,M11\}\\\midrule
+\multicolumn{6}{@{}l@{}}{\Caution{Fail here. Undo KEY = Sun 11 and take its next slot.}}\\
+KEY = Mon 9 & \{M9\} & \{S11\} & \{S9\} & \{S9,S11,M11\} & \{S11,M11\}\\
+WS1 = Sun 11 & \{M9\} & \{S11\} & \{S9\} & \{S9,S11,M11\} & \{S11,M11\}\\
+PAN = Sun 9 & \{M9\} & \{S11\} & \{S9\} & \{S9\} & \{S11,M11\}\\
+DEM = Sun 11 & \{M9\} & \{S11\} & \{S9\} & \{S9\} & \{S11\}\\\bottomrule
+\end{tabular}\end{center}
+The failure is found \Result{at KEY = Sun 11}, the moment $D$(WS1) becomes empty. The search has not looked at WS1 yet. Plain backtracking found it only after it went down to WS1 and tested both of its slots. \Result{6 tests instead of 11}, with the same single backtrack. Forward checking removes slots, but it still takes the sessions in the committee's poor order.\par
+\textbf{Question (d):} With WS2 = Sun 9, the slots that are left are
+\begin{center}\small\begin{tabular}{@{}llll@{}}\toprule
+$D$(KEY) & $D$(WS1) & $D$(PAN) & $D$(DEM)\\\midrule
+\dpic{S9/cx,S11/ck,M9/ck,M11/co} & \dpic{S9/cx,S11/ck,M9/co,M11/co} & \dpic{S9/ck,S11/ck,M9/ck,M11/ck} & \dpic{S9/cx,S11/ck,M9/ck,M11/ck}\\
+2 slots & \Result{1 slot} & 4 slots & 3 slots\\\bottomrule
+\end{tabular}\end{center}
+\Result{MRV chooses WS1.} It is the only session with one slot left, so there is no tie, and we do not need the degree heuristic. This is exactly the backtrack of part (b): WS1 already had a single slot, but the committee's order left it in third place. So the search spent one assignment on KEY and then had to undo it. If we take WS1 at once, KEY is pushed away from Sun 11 \emph{before} KEY is ever planned. \Key{Fail first:} go where the choice is most limited.\par
+\textbf{Question (e):} With DEM = Sun 9:
+\begin{center}\begin{tabular}{@{}lcccc@{}}\toprule
+ & KEY & WS1 & WS2 & PAN\\\midrule
+Slots left (MRV) & 2 & 2 & 3 & 3\\
+Lines to \emph{unplanned} sessions (degree) & 3 & 2 & 2 & 1\\\bottomrule
+\end{tabular}\end{center}
+MRV ties KEY and WS1 at two slots each. \Result{The degree heuristic picks KEY}, because KEY still touches WS1, WS2 and PAN, while WS1 touches only two. Now put KEY's two slots in LCV order:
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[font=\small\bfseries,text=caution] at (0,1.15) {Try KEY = Sun 11};
+\node[slot,fill=caution!10,draw=caution,minimum width=30mm] at (0,0.4) {WS1 loses Sun 11};
+\node[slot,fill=caution!10,draw=caution,minimum width=30mm] at (0,-0.45) {WS2 loses Sun 11};
+\node[slot,fill=caution!10,draw=caution,minimum width=30mm] at (0,-1.3) {PAN loses Sun 11};
+\node[font=\small\bfseries,text=caution] at (0,-2.1) {3 values deleted};
+\node[font=\small\bfseries,text=resultgreen] at (6.4,1.15) {Try KEY = Mon 9};
+\node[slot,fill=resultgreen!10,draw=resultgreen,minimum width=30mm] at (6.4,0.4) {WS2 loses Mon 9};
+\node[slot,fill=resultgreen!10,draw=resultgreen,minimum width=30mm] at (6.4,-0.45) {PAN loses Mon 9};
+\node[slot,draw=blue!15,text=blue!40,font=\scriptsize,minimum width=30mm] at (6.4,-1.3) {WS1: not affected};
+\node[font=\small\bfseries,text=resultgreen] at (6.4,-2.1) {2 values deleted};
+\node[font=\scriptsize,text=blue,align=center] at (3.2,-2.9)
+  {LCV takes the smaller number $\Rightarrow$ \textbf{try KEY = Mon 9 first}};
+\end{tikzpicture}
+\end{center}
+WS1 is not affected by Mon 9, because WS1 cannot be on Monday anyway. \Result{Try KEY = Mon 9 first.} It leaves the other sessions more freedom, and it is also the slot that the search finally needed in part (b). \Key{Succeed first:} for the value, keep options open.\par
+\textbf{Question (f):}
+\begin{center}\begin{tabular}{@{}lccl@{}}\toprule
+Strategy & Slots tested & Backtracks & Order the sessions were taken in\\\midrule
+Plain backtracking & 11 & 1 & WS2, KEY, WS1, PAN, DEM (fixed)\\
+\quad + forward checking & 6 & 1 & WS2, KEY, WS1, PAN, DEM (fixed)\\
+\quad + MRV and degree & \Result{5} & \Result{0} & WS1, KEY, WS2, DEM, PAN (chosen)\\\bottomrule
+\end{tabular}\end{center}
+Forward checking removes \emph{tests}, but it does not remove the backtrack, because it does not change which session comes next. MRV changes the \emph{order}, and then the backtrack disappears: the search starts at the one session that had a single slot from the beginning.
+
+\Key{For full marks you need.} (a) the three parts, both unary rules placed in the domains, and the count $3\times2\times4^3$. (b) one row per slot tested, with the clashing session named, plus the plan, the test count and the backtrack count. (c) the domain table, the assignment where the empty domain appears, and both test counts. (d) the four domains, the MRV counts, the chosen session, and the link back to the backtrack in (b). (e) the MRV counts, the degree counts (only to unplanned sessions), the chosen session, and the deletion count for each slot. (f) tests and backtracks for all three strategies, and the reason MRV removes the backtrack.
+\end{worked}
+
+\newpage
+\section{Independent practice}
+Try all of these before you read Section 6.
+
+\subsection*{A. Modelling}
+A laboratory has three benches. It must plan four experiments. Each experiment needs one bench and one of two time windows. Two experiments by the same student must not share a time window. Experiment 3 needs a fume hood, and only bench 1 has one.
+\begin{enumerate}[label=(\alph*)]
+\item Write $X$, $D$ and $C$. Give $|D(X_i)|$.
+\item Classify the fume-hood rule and say where it goes.
+\item How many complete assignments are there?
+\end{enumerate}
+
+\subsection*{B. Backtracking by hand}
+Four variables $P,Q,R,S$ with domains $\{1,2,3\}$. The constraints are $P\neq Q$, $Q\neq R$, $R\neq S$, $P\neq S$, $Q\neq S$. Take the variables in the order $P,Q,R,S$ and the values in the order $1,2,3$.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (P) at (0,0) {$P$}; \node[gnode] (Q) at (2.6,0) {$Q$};
+\node[gnode] (R) at (5.2,0) {$R$}; \node[gnode] (S) at (2.6,-2.0) {$S$};
+\draw (P)--(Q); \draw (Q)--(R); \draw (R)--(S); \draw (P)--(S); \draw (Q)--(S);
+\node[font=\scriptsize,text=caution] at (2.6,0.95) {note: there is \emph{no} line $P$--$R$};
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Trace plain backtracking. Give the solution and the number of values tested.
+\item Do it again with forward checking, and give the domains after each assignment.
+\item Name one assignment where forward checking finds a failure that plain backtracking would find only later. If there is none, say so.
+\end{enumerate}
+
+\subsection*{C. Arc consistency}
+Three variables $U,V,W$. Every pair must be different. $D(U)=D(V)=D(W)=\{$red, blue$\}$.
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\node[gnode] (U) at (0,0) {$U$}; \node[gnode] (V) at (3.0,0) {$V$}; \node[gnode] (W) at (1.5,-2.1) {$W$};
+\draw[line width=1pt] (U)--(V); \draw[line width=1pt] (U)--(W); \draw[line width=1pt] (V)--(W);
+\node at (0,1.1) {\dpic{R/ck,B/ck}};
+\node at (3.0,1.1) {\dpic{R/ck,B/ck}};
+\node at (1.5,-3.1) {\dpic{R/ck,B/ck}};
+\node[font=\scriptsize] at (1.5,-0.35) {all pairs must differ};
+\end{tikzpicture}
+\end{center}
+\begin{enumerate}[label=(\alph*)]
+\item Run AC-3. What does it return?
+\item How many solutions does the problem have?
+\item Explain the difference between your two answers. Name the technique that fixes it.
+\end{enumerate}
+
+\subsection*{D. Heuristics and reasoning}
+\begin{enumerate}[label=(\alph*)]
+\item One variable has one legal value left and degree 1. Another has three legal values and degree 6. Which one does MRV take? Why is that right, even though the second variable pushes on more variables?
+\item MRV wants to fail early and LCV wants to succeed early. Explain why this is not a contradiction.
+\item A student says: ``AC-3 returned \textsc{true}, so the CSP has a solution.'' Give an example that shows this is wrong, and write the correct sentence.
+\item A student says: ``min-conflicts found no solution in 10\,000 steps, so there is none.'' Is this correct? Which property is missing?
+\end{enumerate}
+
+\subsection*{E. Objective-question practice}
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{MCQ: one answer.} Forward checking has just set $X=v$. Which domains can it change? A: every unassigned variable; B: only the unassigned neighbours of $X$; C: every neighbour of $X$, with or without a value; D: $X$ and its neighbours. Explain your choice.
+\item \textbf{MSQ: select all true statements.} A: AC-3 can empty a domain, and this proves that a branch is dead. B: Forward checking can find a conflict between two unassigned variables. C: Fixing one variable order loses no solution. D: MRV changes which solutions exist. E: Every constraint must be checked in both directions. Justify each choice.
+\end{enumerate}
+
+\newpage
+\section{Independent practice: answers}
+\begin{worked}
+\Key{How to think about it.} (a) One decision per experiment, and one value must fix \emph{both} the bench and the window. (b) Count the variables the rule names. (c) $d^{\,n}$ with your own $d$.\par
+\Key{Answer.}\par
+
+\textbf{A (a):} $X=\{E_1,E_2,E_3,E_4\}$, one variable per experiment. A value is a pair (bench, window), so $D(E_i)=\{1,2,3\}\times\{w_1,w_2\}$ and \Result{$|D(E_i)|=6$}. $C$: for each pair of experiments by the same student, the windows must differ (binary); and no two experiments may use the same bench in the same window (binary, one constraint per pair).\par
+\textbf{A (b):} \Result{Unary} --- it names $E_3$ only. So it goes into the \emph{domain}: $D(E_3)$ keeps only the pairs with bench 1, so $|D(E_3)|=2$.\par
+\textbf{A (c):} With the full domains, $6^4=\Result{1296}$. After the unary rule, $6^3\times2=432$. This is why we apply unary rules to the domains \emph{before} the search starts.
+
+\Key{For full marks you need.} (a) the variables, a value that fixes bench and window, the domain size, and the binary constraints. (b) ``unary'', and the placement in $D$. (c) the formula and the count, ideally before and after the unary rule.
+\end{worked}
+\begin{worked}
+\Key{How to think about it.} Use the graph above. $Q$ and $S$ touch almost everything, and there is no line $P$--$R$.\par
+\Key{Answer.}\par
+
+\textbf{B (a):} $P=1$. For $Q$, value 1 clashes with $P$, so $Q=2$. For $R$, value 1 is fine, because $R$ is only constrained by $Q$ and $S$, so $R=1$. For $S$: 1 clashes with $R$ and $P$, 2 clashes with $Q$, 3 is fine. \Result{Solution $P{=}1,Q{=}2,R{=}1,S{=}3$; 7 values tested; 0 backtracks.}\par
+\textbf{B (b):} After $P=1$: $D(Q)=\{2,3\}$, $D(R)=\{1,2,3\}$, $D(S)=\{2,3\}$. After $Q=2$: $D(R)=\{1,3\}$, $D(S)=\{3\}$. After $R=1$: $D(S)=\{3\}$. After $S=3$: complete. No domain is ever empty, so forward checking uses \Result{4 tests} and never backtracks.\par
+\textbf{B (c):} \Result{There is none here.} The search finds a solution on the first branch, so neither method has a failure to find. Forward checking is still useful: it tests 4 values instead of 7, because it never tries values it has already removed. Write this clearly. Do not invent a failure that does not exist.
+
+\Key{For full marks you need.} (a) the trace, the solution and the test count. (b) the domains after each assignment, with only unassigned neighbours changed. (c) a clear statement that no early failure happens here, with the saving in tests instead.
+\end{worked}
+\begin{worked}
+\Key{How to think about it.} Check each value for a support on each arc. Then count the solutions directly.\par
+\Key{Answer.}\par
+
+\textbf{C (a):} On every arc, red has blue as a support, and blue has red. Nothing is ever deleted. \Result{AC-3 returns \textsc{true}} and all domains stay the same.\par
+\textbf{C (b):} \Result{Zero.} Three variables that must all be different need three colours, and we have only two.\par
+\textbf{C (c):} Arc consistency looks at \emph{two} variables at a time. The conflict here needs all three together, so no single arc can see it. \textsc{True} means ``no conflict in any pair''. It does not mean ``a solution exists''. The fix is to use propagation \emph{together with} search: \Result{MAC}, which runs AC-3 after every assignment inside backtracking. Search gives values to variables, and this turns the three-way conflict into a two-way one that AC-3 can then see.
+
+\Key{For full marks you need.} (a) the supports and the answer \textsc{true}. (b) the count, with the ``all different'' argument. (c) the two-at-a-time limit, the corrected sentence, and MAC.
+\end{worked}
+\begin{worked}
+\Key{How to think about it.} Keep the two orderings apart: one picks a variable, the other puts that variable's values in order.\par
+\Key{Answer.}\par
+
+\textbf{D (a):} \Result{MRV takes the variable with one value left.} Every variable needs a value in the end. If that single value is going to fail, it is much cheaper to find out now than after several other assignments which we would then have to undo. This is the \textbf{fail-first} idea. Degree is only a \emph{tie-breaker} for MRV. It is not a competitor.\par
+\textbf{D (b):} They answer two different questions. MRV asks \emph{which variable} to take, and it wants to fail quickly, because every variable needs a value anyway. LCV asks \emph{which value} to try for the variable we have already picked, and it wants to succeed quickly, because only one value has to work. \Result{Fail first for variables, succeed first for values.} They never decide the same thing, so there is no contradiction.\par
+\textbf{D (c):} Example: the triangle in part C --- three variables that must all differ, with two values each. AC-3 returns \textsc{true}, and the problem has no solution. Correct sentence: \Result{\textsc{true} means every arc is consistent; it does not mean a solution exists.} But \textsc{false} \emph{does} prove that there is no solution in that branch.\par
+\textbf{D (d):} \Result{No, this is not correct.} Min-conflicts is a local search, and it is \textbf{not complete}. It can keep moving for a long time in a problem that does have a solution, so failure after any number of steps proves nothing. To show that no solution exists, you need a complete method such as backtracking.
+
+\Key{For full marks you need.} (a) MRV's choice, the fail-first reason, and the word ``tie-breaker'' for degree. (b) the two different questions and the two ideas. (c) a concrete example, and the correct reading of \textsc{true} and \textsc{false}. (d) the word \emph{complete}, and what a complete method would be needed for.
+\end{worked}
+\begin{worked}
+\Key{How to think about it.} (a) Remember exactly which domains the rule touches. (b) Judge each statement on its own.\par
+\Key{Answer.}\par
+
+\Result{E (a): B.} Forward checking removes $v$ from the domains of the \emph{unassigned neighbours} of $X$, and from nobody else. A is too wide: variables that are not neighbours are untouched. C is wrong: a neighbour that already has a value has no domain left to cut. D is wrong: the domain of $X$ is fixed to $\{v\}$ by the assignment itself, not by this rule.\par
+\Result{E (b): A, C and E.} A is true: an empty domain is exactly how AC-3 fails, and it proves the branch is dead. C is true, and commutativity is the reason: fixing an order removes repetition, not solutions. E is true: the arc $X\to Y$ cuts $D(X)$ only, so each constraint must be checked once in each direction. B is false --- this is exactly the weak point of forward checking, as Practice 4 showed. D is false: MRV changes the \emph{order} of the search, never the set of solutions. Every heuristic in this lecture keeps all solutions.
+
+\Key{For full marks you need.} (a) one answer letter; add reasons in an exam only if the question asks for them. (b) the exact set of letters.
+\end{worked}
+
+\section{Final check-list}
+\begin{itemize}[itemsep=0pt,parsep=0pt]
+\item Draw the constraint graph before you trace anything. Read the neighbours from the picture, never from memory.
+\item A rule with one variable goes in $D$. A rule with two variables goes in $C$. Never the other way round.
+\item When you trace, count one test for every value you check, including the ones that clash. Mark every undo as a backtrack.
+\item Forward checking touches the \textbf{unassigned neighbours} of the variable you have just assigned, and nothing else. When you backtrack, put back every value it removed.
+\item The arc $X\to Y$ cuts $D(X)$ only. Check every constraint in both directions.
+\item AC-3 \textsc{false} proves that a branch is dead. AC-3 \textsc{true} proves nothing about whether a solution exists.
+\item MRV and degree choose the \emph{variable} (fail first). LCV puts the \emph{values} in order (succeed first). None of them changes the set of solutions.
+\item A complete method can show that no solution exists. A local search such as min-conflicts cannot.
+\end{itemize}
+\end{document}

@@ -1,0 +1,538 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence
+% Lecture 14: Course Project -- Desert Rescue Drone (kickoff, 17 pages)
+%
+% Teaching story: a hiker is lost in the Empty Quarter; one drone must use
+% search, logic, planning and probability to find and help them. Every
+% student gets a different map from their ID (example: 123456).
+% Companion video 2: the live VS Code demo (clone, environment, Task 0,
+% Copilot Ask mode). Old 51-page version: tmp/old_51page/.
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+\usepackage{array}
+
+\title[Course Project Kickoff]{Course Project: Desert Rescue Drone}
+\subtitle{Lecture 14 -- What you build, the code you get, and how to work}
+
+\newcommand{\shotw}{\dimexpr\linewidth-1.4pt\relax}
+\newcommand{\shot}[2][]{{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.6pt}%
+  \fcolorbox{primary!35}{white}{\includegraphics[#1]{#2}}}}
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+}
+\newcommand{\givenf}[1]{{\setlength{\fboxsep}{1.6pt}\colorbox{primary!10}{\strut\ttfamily\footnotesize #1}}}
+\newcommand{\yours}[1]{{\setlength{\fboxsep}{1.6pt}\colorbox{warning!35}{\strut\ttfamily\footnotesize\bfseries #1}}}
+
+\begin{document}
+
+%---------------------------------------------------------------- 1
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{College of Engineering, Alfaisal University --- Fall 2026}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------- 2
+\begin{frame}{What you will be able to do after today}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+  \begin{block}{Today}
+  \begin{enumerate}
+    \item Explain the mission and the five phases
+    \item Find your way in the GitHub repository
+    \item Make your private copy and start working
+    \item Use AI tools as a tutor, inside the rules
+  \end{enumerate}
+  \end{block}
+\end{column}
+\begin{column}{0.44\textwidth}
+  \begin{exampleblock}{Evidence of learning}
+  \begin{itemize}
+    \item Your map runs on your laptop
+    \item Task 0 passes 4/4 tests
+    \item Your first commit is on GitHub
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{The plan for the lecture and what students should be able to show tonight.}
+\end{frame}
+
+%---------------------------------------------------------------- 3
+\begin{frame}{A hiker lost in the Empty Quarter}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}\centering
+  \includegraphics[width=\linewidth]{hero.jpg}
+\end{column}
+\begin{column}{0.44\textwidth}
+  \begin{block}{The story}
+  \begin{itemize}
+    \item Last phone signal from the hiker
+    \item Hidden sandstorms destroy the drone
+    \item Find the hiker; deliver water and a medical kit
+  \end{itemize}
+  \end{block}
+  \begin{exampleblock}{Your job}
+  Write the drone's AI in Python.
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{The mission story. One drone, one hiker, hidden storms. The students write the code that chooses the drone's actions.}
+\end{frame}
+
+%---------------------------------------------------------------- 4
+\begin{frame}{What the drone can sense, and what it cannot}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}\centering
+  \includegraphics[width=\linewidth]{sensors.jpg}
+\end{column}
+\begin{column}{0.44\textwidth}
+  \begin{block}{Dust sensor}
+  \begin{itemize}
+    \item Dust: a storm is in a neighbour cell
+    \item No dust: all neighbours are safe
+  \end{itemize}
+  \end{block}
+  \begin{alertblock}{Thermal camera can miss}
+  \begin{itemize}
+    \item Sees the hiker with chance 0.9 on sand
+    \item 0.7 on rocks, only 0.5 on dunes
+  \end{itemize}
+  \end{alertblock}
+\end{column}
+\end{columns}
+\note{Two sensors. Dust gives local evidence about storms; the camera is noisy. This is why logic and probability are both needed.}
+\end{frame}
+
+%---------------------------------------------------------------- 5
+\begin{frame}{Your student ID generates your map}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}\centering
+  \includegraphics[width=\linewidth]{fig_map.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+  \begin{block}{The map: 14 $\times$ 22 cells}
+  \begin{itemize}
+    \item Sand 1, rocks 2, dunes 3; mountains block
+    \item Base \textbf{B}, oasis \textbf{O}, last signal \textbf{L}
+  \end{itemize}
+  \end{block}
+  \begin{exampleblock}{Same ID, same map}
+  \begin{itemize}
+    \item Example in these slides: 123456
+    \item Your report uses your map
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Each student ID seeds a different map. Storms and the hiker are shown here only to explain; the drone does not see them.}
+\end{frame}
+
+%---------------------------------------------------------------- 6
+\begin{frame}{Five phases, one per lecture topic}
+\centering
+\begin{tikzpicture}[node distance=0.35cm and 0.45cm,
+  ph/.style={chip,minimum width=2.55cm,minimum height=1.35cm,font=\small},
+  ar/.style={-Stealth,thick,primary!60}]
+  \node[ph] (s) {\textbf{1. Search}\\[1pt]\footnotesize cheapest route\\\footnotesize L03 $\cdot$ 25 pts};
+  \node[ph,right=of s] (l) {\textbf{2. Logic}\\[1pt]\footnotesize prove safe cells\\\footnotesize L07 $\cdot$ 20 pts};
+  \node[ph,right=of l] (p) {\textbf{3. Planning}\\[1pt]\footnotesize deliver supplies\\\footnotesize L09 $\cdot$ 20 pts};
+  \node[ph,right=of p] (b) {\textbf{4. Probability}\\[1pt]\footnotesize where to look\\\footnotesize L10 $\cdot$ 20 pts};
+  \node[chipg,minimum width=6.4cm,minimum height=1.05cm,font=\small,below=1.0cm of $(l)!0.5!(p)$] (m)
+     {\textbf{5. Mission}: \texttt{plan\_next\_leg()} uses all four $\cdot$ 5 pts};
+  \foreach \x in {s,l,p,b} \draw[ar] (\x.south) -- (m.north -| \x.south);
+  \node[chipy,left=0.55cm of m,font=\footnotesize] {\textbf{Task 0}\\warm-up, 0 pts};
+\end{tikzpicture}
+
+\vspace{0.35cm}
+\begin{exampleblock}{The objective}
+Build each AI method yourself, then watch them work together on one drone.
+\end{exampleblock}
+\note{The five phases map to four lectures. Code is 90 points; report, video and repository are 10.}
+\end{frame}
+
+%---------------------------------------------------------------- 7
+\begin{frame}{The GitHub repository: given files and your files}
+\begin{columns}[c]
+\begin{column}{0.34\textwidth}\centering
+  \shot[height=0.66\textheight,trim=0 520 2230 340,clip]{gh/gh_core.png}
+\end{column}
+\begin{column}{0.62\textwidth}
+\renewcommand{\arraystretch}{0.98}
+\begin{tabular}{@{}ll@{}}
+\givenf{world/ viz/ tests/} & map, animation, public tests\\
+\givenf{main.py} & runs tests and demos\\
+\givenf{README.md} & the full specification\\[3pt]
+\yours{core/warmup.py} & Task 0 (warm-up)\\
+\yours{core/search.py} & Phase 1\\
+\yours{core/logic.py} & Phase 2\\
+\yours{core/planning.py} & Phase 3\\
+\yours{core/bayes.py} & Phase 4\\
+\yours{agent/drone.py} & Phase 5\\
+\end{tabular}
+
+\vspace{0.2cm}
+\begin{alertblock}{Grey: read only. Orange: yours}
+Grading uses only your orange files.
+\end{alertblock}
+\end{column}
+\end{columns}
+\note{Go through the GitHub folders: the given folders and the files students complete. Only the orange files count.}
+\end{frame}
+
+%---------------------------------------------------------------- 8
+\begin{frame}[fragile]{Inside your file: a function to complete}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{pycodes}
+def manhattan(a: Cell, b: Cell) -> float:
+    """Number of up/down/left/right moves
+    between a and b, ignoring obstacles.
+
+    Example: manhattan((0, 0), (2, 3)) == 5
+    """
+    # YOUR CODE HERE
+    raise NotImplementedError(
+        "manhattan() not implemented yet")
+\end{pycodes}
+\end{column}
+\begin{column}{0.42\textwidth}
+  \begin{block}{Read first}
+  \begin{itemize}
+    \item The docstring: input, output, an example
+    \item Hints for the longer functions
+  \end{itemize}
+  \end{block}
+  \begin{exampleblock}{Then replace two lines}
+  Delete the comment and the \texttt{raise}; write your code there.
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Every function to complete has the same form. The test shows TODO until the raise line is deleted.}
+\end{frame}
+
+%---------------------------------------------------------------- phase
+\begin{frame}{Phase 1 --- Search: fly the cheapest route}
+\centering
+\includegraphics[width=0.97\linewidth,height=0.41\textheight,keepaspectratio]{fig_search.png}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+  \begin{block}{You write \texttt{core/search.py}}
+  \begin{itemize}
+    \item \texttt{bfs}, \texttt{ucs}, \texttt{astar}
+    \item \texttt{manhattan}, \texttt{euclidean}
+  \end{itemize}
+  \end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{exampleblock}{What you will see}
+  \begin{itemize}
+    \item Same number of moves, different cost
+    \item A* expands fewer cells than UCS
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Search with terrain costs.}
+\end{frame}
+
+%---------------------------------------------------------------- phase
+\begin{frame}{Phase 2 --- Logic: fly only over cells proved safe}
+\centering
+\includegraphics[width=0.97\linewidth,height=0.41\textheight,keepaspectratio]{fig_logic.png}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+  \begin{block}{You write \texttt{core/logic.py}}
+  \begin{itemize}
+    \item Knowledge base: \texttt{tell}, \texttt{ask}
+    \item \texttt{forward\_chain} with Horn rules
+  \end{itemize}
+  \end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{exampleblock}{What the rules prove}
+  \begin{itemize}
+    \item No dust $\Rightarrow$ neighbours safe
+    \item Dust + other neighbours safe $\Rightarrow$ storm
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Logic proves safe cells and storms.}
+\end{frame}
+
+%---------------------------------------------------------------- phase
+\begin{frame}{Phase 3 --- Planning: deliver water and the kit}
+\centering
+\includegraphics[width=0.97\linewidth,height=0.41\textheight,keepaspectratio]{fig_plan.png}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+  \begin{block}{You write \texttt{core/planning.py}}
+  \begin{itemize}
+    \item STRIPS actions \texttt{PickUp}, \texttt{Drop}
+    \item \texttt{forward\_bfs}, \texttt{goal\_count}, \texttt{forward\_astar}
+  \end{itemize}
+  \end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{exampleblock}{Given to you}
+  \begin{itemize}
+    \item \texttt{Fly} and \texttt{Refuel}
+    \item The tank holds 4 units
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{STRIPS planning for delivery with fuel.}
+\end{frame}
+
+%---------------------------------------------------------------- phase
+\begin{frame}{Phase 4 --- Probability: decide where to look next}
+\centering
+\includegraphics[width=0.97\linewidth,height=0.41\textheight,keepaspectratio]{fig_belief.png}
+
+\vspace{0.15cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+  \begin{block}{You write \texttt{core/bayes.py}}
+  \begin{itemize}
+    \item \texttt{normalize}, \texttt{update\_after\_miss}
+    \item \texttt{choose\_search\_cell}
+  \end{itemize}
+  \end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{exampleblock}{Belief update after a miss}
+  \begin{itemize}
+    \item The searched cell's probability drops
+    \item Every other cell's probability rises
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Bayesian search: the probability map of where the hiker is.}
+\end{frame}
+
+
+%---------------------------------------------------------------- 11
+\begin{frame}{Phase 5: the mission, and how your code is checked}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}\centering
+  \includegraphics[width=\linewidth]{fig_mission.png}
+\end{column}
+\begin{column}{0.42\textwidth}
+  \begin{block}{One function uses all four phases}
+  \texttt{plan\_next\_leg()}: next cell to search and a safe route to it.
+  \end{block}
+  \begin{exampleblock}{Public and hidden tests}
+  \begin{itemize}
+    \item Public: \texttt{python main.py --test all}
+    \item Hidden: your map plus three others
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{The mission uses every phase. Public tests help; hidden tests decide the grade.}
+\end{frame}
+
+%---------------------------------------------------------------- 12
+\begin{frame}{Your private copy: template, clone, push}
+\centering
+\begin{tikzpicture}[
+  box/.style={chip,minimum width=3.4cm,minimum height=1.5cm,font=\small},
+  ar/.style={-Stealth,very thick},
+  lab/.style={font=\footnotesize,fill=white,inner sep=1.5pt}]
+  \node[box] (t) {\textbf{Template}\\\footnotesize public, read only};
+  \node[box,chipy,right=2.6cm of t] (g) {\textbf{Your private repo}\\\footnotesize you + \texttt{aniskoubaa}};
+  \node[box,chipg,below=1.4cm of g] (l) {\textbf{Your laptop}\\\footnotesize VS Code};
+  \draw[ar,primary!60] (t) -- node[lab,above]{Use this template} (g);
+  \draw[ar,secondary] ([xshift=-6mm]g.south) -- node[lab,left]{clone, once} ([xshift=-6mm]l.north);
+  \draw[ar,success!60!black] ([xshift=6mm]l.north) -- node[lab,right]{commit + push, often} ([xshift=6mm]g.south);
+\end{tikzpicture}
+
+\vspace{0.3cm}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+  \begin{block}{Steps}
+  Use this template $\rightarrow$ Private $\rightarrow$ Settings $\rightarrow$ Collaborators: \texttt{aniskoubaa}
+  \end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{alertblock}{Never fork}
+  A fork of a public repository is public.
+  \end{alertblock}
+\end{column}
+\end{columns}
+\note{Three places: the public template, the private copy, the laptop. The live demo shows each click.}
+\end{frame}
+
+%---------------------------------------------------------------- 13
+\begin{frame}[fragile]{Set up once: clone, environment, check}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{shells}
+git clone https://github.com/<you>/<repo>.git
+cd <repo>
+python -m venv .venv
+source .venv/bin/activate   # macOS/Linux
+.venv\Scripts\activate      # Windows
+python -m pip install -r requirements.txt
+python main.py --id 123456 --show
+python main.py --test all
+\end{shells}
+\end{column}
+\begin{column}{0.42\textwidth}
+  \begin{block}{Or with conda}
+  \texttt{conda create -n desert python=3.11}\\
+  \texttt{conda activate desert}
+  \end{block}
+  \begin{exampleblock}{Setup done when}
+  Your map prints and every test says TODO.
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{The full setup in seven commands. The demo video runs each one in VS Code.}
+\end{frame}
+
+%---------------------------------------------------------------- 14
+\begin{frame}{Start with Task 0: learn the loop on easy code}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}\centering
+\begin{tikzpicture}[st/.style={chip,minimum width=2.3cm,minimum height=0.9cm,font=\footnotesize},
+  ar/.style={-Stealth,thick,primary!60}]
+  \node[st] (r) at (90:1.75)  {\textbf{1. Read}\\\footnotesize docstring};
+  \node[st,chipy] (t) at (0:2.75)  {\textbf{2. Test}\\\footnotesize TODO / FAIL};
+  \node[st] (w) at (270:1.75) {\textbf{3. Write}\\\footnotesize a few lines};
+  \node[st,chipr] (e) at (180:2.75) {\textbf{4. Read message}\\\footnotesize fix one thing};
+  \draw[ar] (r) to[bend left=18] (t);
+  \draw[ar] (t) to[bend left=18] (w);
+  \draw[ar] (w) to[bend left=18] (e);
+  \draw[ar] (e) to[bend left=18] (r);
+  \node[chipg,font=\footnotesize] at (0,0) {PASS $\rightarrow$ commit};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+  \begin{block}{\texttt{core/warmup.py}, not graded}
+  \begin{itemize}
+    \item \texttt{count\_terrain}
+    \item \texttt{cheapest\_neighbour}
+  \end{itemize}
+  \end{block}
+  \begin{exampleblock}{Tonight}
+  \texttt{python main.py --test warmup} until 4/4 PASS
+  \end{exampleblock}
+\end{column}
+\end{columns}
+\note{Task 0 teaches the read-test-write loop. The demo shows a real KeyError and a real FAIL before PASS.}
+\end{frame}
+
+%---------------------------------------------------------------- 15
+\begin{frame}{AI tools: ask questions, write the code yourself}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+  \begin{exampleblock}{Allowed: Copilot Chat in Ask mode}
+  \begin{itemize}
+    \item ``Why does BFS keep a parent dictionary?''
+    \item ``What does this error mean? Do not fix it.''
+  \end{itemize}
+  \end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+  \begin{alertblock}{Not allowed}
+  \begin{itemize}
+    \item Agent or Edit mode on this repository
+    \item ``Implement \texttt{bfs()}''; accepting a suggested body
+  \end{itemize}
+  \end{alertblock}
+\end{column}
+\end{columns}
+\vspace{0.3cm}
+\begin{block}{Why the rule}
+The goal is practice. At the oral check you explain your code; a function you cannot explain gets 0.
+\end{block}
+\note{Copilot is free for students. Use it to understand, then write the code yourself.}
+\end{frame}
+
+%---------------------------------------------------------------- 16
+\begin{frame}{What you submit, and how it is graded}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering\small
+\begin{tabular}{lr}
+\toprule
+Part & Points\\
+\midrule
+Phases 1--5 (code) & 90\\
+Report, 4 pages, IEEE & 5\\
+Video, 3 minutes & 3\\
+Repository & 2\\
+\midrule
+Bonus: risk-aware drone & +5\\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.52\textwidth}
+  \begin{block}{Submit on Blackboard}
+  \begin{enumerate}
+    \item Private repository link
+    \item Report on your own map (PDF)
+    \item Video link (YouTube, unlisted)
+  \end{enumerate}
+  \end{block}
+  \begin{alertblock}{Oral check, 5 minutes}
+  Explain any function you submitted.
+  \end{alertblock}
+\end{column}
+\end{columns}
+\note{Deliverables and the oral check.}
+\end{frame}
+
+%---------------------------------------------------------------- 17
+\begin{frame}{Three weeks, and what to do tonight}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lp{3.9cm}@{}}
+\toprule
+Week & Work\\
+\midrule
+1 (8--14 Nov) & Task 0, Search, Logic\\
+2 (15--21 Nov) & Planning, Probability\\
+3 (22--28 Nov) & Mission, report, video\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.2cm}
+{\footnotesize Deadline: Saturday 28 November, 23:59}
+\end{column}
+\begin{column}{0.46\textwidth}
+  \begin{exampleblock}{Tonight}
+  \begin{enumerate}
+    \item Private copy, collaborator added
+    \item Environment ready, map shows
+    \item Task 0 at 4/4, first push
+  \end{enumerate}
+  \end{exampleblock}
+  \begin{block}{Next}
+  Watch the live VS Code demo video.
+  \end{block}
+\end{column}
+\end{columns}
+\note{Schedule, deadline, and tonight's checklist. Point to video 2.}
+\end{frame}
+
+\end{document}

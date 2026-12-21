@@ -1,0 +1,674 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 12a, version 2: From Beliefs to Decisions 1 -- MDP, the dice game
+%
+% Second version of L12a (the first, SE444_L12a_mdp, uses the rescue map and
+% stays unchanged). This version follows the running example of the class web
+% demo (ai_web_demos/lecture12-decision-theory): the dice game.
+%   Each round you choose Stay or Quit.
+%   Quit: +10 riyals, game over.
+%   Stay: +4 riyals, then roll a die; 1 or 2 ends the game, 3 to 6 plays again.
+% Same recipe as L11a/L11b: Problem -> Idea -> Formula -> Run it -> Meaning.
+%
+% Teaching story: three parts, each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 Choosing one action: Quit = 10 for sure; Stay has a term that depends on
+%     the game itself (after Stay you are back in the game).
+%   2 MDPs: states {in, end}, actions, transitions 2/3 and 1/3, rewards, discount;
+%     a policy, not a plan; play it out: on average 3 rounds, 3 x 4 = 12 > 10;
+%     discount: gamma 1 -> 12, 0.9 -> 10 (tie), 0.5 -> 6 (Quit).
+%   3 Value iteration: Bellman V = 4 + 2/3 V = 12; the algorithm as flowchart +
+%     pseudocode; the run (round 1 picks Quit, from round 2 Stay; the gap to 12
+%     shrinks by 2/3 each round); practice: the die ends on 1, 2 or 3 ->
+%     Stay = 8 < 10, Quit.
+% Every number is checked by ../verify_l12a_dice.py.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 17.1--17.2.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l12_shared}
+
+\title[Beliefs to Decisions I]{From Beliefs to Decisions 1: MDP}
+\subtitle{Markov Decision Processes and Value Iteration: the Dice Game}
+
+% ---- The dice game -----------------------------------------------------
+\tikzset{
+  ms/.style={chip,font=\footnotesize\bfseries,minimum width=1.45cm,minimum height=0.62cm,thick},
+  msq/.style={ms,draw=secondary,fill=secondary!15,line width=1.2pt}, % state
+  mch/.style={ms,draw=primary!45,fill=white,dashed,minimum width=1.25cm},% chance node
+  msh/.style={ms,draw=warning!80!black,fill=warning!30},              % highlighted
+  mgood/.style={ms,draw=success!65!black,fill=success!18},
+  mbad/.style={ms,draw=danger!70,fill=danger!12},
+  mend/.style={ms,draw=primary!45,fill=primary!8},
+  marr/.style={->,>=Stealth,thick,primary!70},
+  plab/.style={font=\scriptsize\bfseries,text=secondary!85!black,fill=white,inner sep=1pt},
+  die/.style={draw,rounded corners=2pt,minimum size=0.55cm,font=\footnotesize\bfseries,thick},
+}
+% \dgame{in style}{stay style}{quit style}: the web demo's state diagram
+\newcommand{\dgame}[3]{%
+  \node[#1] (I) at (0,0) {\faIcon{dice}\ in};
+  \node[#2] (S) at (2.45,1.0) {in, stay};
+  \node[#3] (Q) at (2.45,-1.0) {in, quit};
+  \node[mend] (E) at (4.9,0) {end};
+  \draw[marr] (I) -- node[above left=-1pt,font=\scriptsize] {stay} (S);
+  \draw[marr] (I) -- node[below left=-1pt,font=\scriptsize] {quit} (Q);
+  \draw[marr] (S) -- node[plab,above right=-1pt] {$\tfrac13$: $+4$} (E);
+  \draw[marr] (Q) -- node[plab,below right=-1pt] {$1$: $+10$} (E);
+  \draw[marr] (S.north) to[out=150,in=90,looseness=1.2] node[plab,above left=-1pt] {$\tfrac23$: $+4$} (I.north);}
+% the six faces: 1 and 2 end the game
+\newcommand{\dfaces}[1]{% #1 = how many faces end the game (2 or 3)
+  \foreach \f in {1,...,6}{
+    \pgfmathtruncatemacro{\e}{\f<=#1 ? 1 : 0}
+    \ifnum\e=1 \node[die,draw=danger!75,fill=danger!12] at ({0.68*(\f-1)},0) {\f};
+    \else \node[die,draw=success!60!black,fill=success!15] at ({0.68*(\f-1)},0) {\f};\fi}}
+
+% an example line with its own title (the shared \exline says "rescue room")
+\newcommand{\exd}[1]{%
+  \begin{exampleblock}{In the dice game}
+  \begin{minipage}[t][0.82cm]{\linewidth}\small\raggedright #1\end{minipage}
+  \end{exampleblock}}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 12a (dice-game version) --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~17.1--17.2 (Global ed.: 16.1--16.2)}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     1.425/secondary/\faBalanceScale/Compute/{the expected utility of an action},
+     4.275/success/\faProjectDiagram/Model/{a game as an MDP: states, actions, rewards},
+     7.125/warning/\faIcon{sync-alt}/Run/{value iteration, one round at a time},
+     9.975/danger/\faRoute/Read/{the best policy from the values}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ evidence: the practice slide, a die that ends the game more often};
+\end{tikzpicture}
+
+\note{%
+By the end, you will compute the expected utility of an action, model a game
+as a Markov decision process, run value iteration, and read the best policy
+from the values. On the practice slide, the die ends the game more often, and
+you compute whether the best choice changes.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Three Questions About the Dice Game}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions I};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Choosing one action}{Stay is random.\\Stay or Quit?}
+  \mapbranch{0,2.55}{success}{b2}{2. MDPs}{Stay leads back to the game.\\How do we model that?}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Value iteration}{Too many policies to test.\\Which one is best?}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx] at (0,-2.05) {running example: the dice game of the class web demo};
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {goal: compute a value for Stay and for Quit, and choose the larger};
+\end{tikzpicture}
+
+\note{%
+In Lecture 11 we computed beliefs. Today we choose actions. Our example is a
+small game. Three questions. First: when the result of an action is random,
+which action is best? Second: when actions repeat, how do we describe the
+problem? Third: how do we find the best rule without testing every rule?%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Stay gives 4 riyals and a roll of the die. Quit gives 10 riyals. Which one is better?}
+\section{Choosing One Action}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Dice Game: Stay or Quit?}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.2,every node/.style={transform shape}]
+  \node[mgood,minimum width=4.6cm,minimum height=0.8cm,font=\small\bfseries] (st) at (1.7,1.55) {Stay: $+4$, then roll the die};
+  \node[mbad,minimum width=4.6cm,minimum height=0.8cm,font=\small\bfseries] (qu) at (1.7,0.45) {Quit: $+10$, game over};
+  \begin{scope}[visible on=<2->,shift={(0,-0.75)}]
+    \dfaces{2}
+    \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=north] at (0.34,-0.38) {game ends};
+    \node[font=\scriptsize\bfseries,text=success!45!black,anchor=north] at (2.38,-0.38) {play another round};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+    \node[font=\footnotesize,anchor=west] at (-0.4,-2.0) {one play, always Stay:};
+    \node[font=\footnotesize\bfseries,anchor=west] at (-0.4,-2.55)
+      {roll 5 $\to$ roll 3 $\to$ roll 1: \ $4 + 4 + 4 = 12$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{alertblock}{\rtag{Problem}: two choices each round}
+\small
+\begin{cardlist}
+\item \textbf{Quit}: 10 riyals for sure, and the game ends.
+\item<2-> \textbf{Stay}: 4 riyals; a 1 or 2 ends the game.
+\item<3-> Staying longer can pay more, or less.
+\end{cardlist}
+\end{alertblock}
+\begin{block}<4->{Compare the two choices}
+\small
+\begin{cardlist}
+\item Which one pays more on average?
+\item We need one number for each choice.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the game. Each round, you choose: stay or quit. Quit gives ten
+riyals, and the game is over.}%
+\only<2>{Stay gives four riyals, and then you roll a die. A one or a two ends the
+game. Three to six: you play another round, and choose again.}%
+\only<3>{Here is one play where you always stay. Roll five, roll three, roll one.
+Three rounds, four riyals each: twelve. But another play can end after one
+round, with only four.}%
+\only<4>{So which choice is better? Quit is certain. Stay is random. To compare
+them, we need one number for each choice. That number is the expected
+utility.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Quit: 10. Stay: 1/3 x 4 + 2/3 x (4 + V(in)).
+\begin{frame}{Definition: Expected Utility}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\begin{block}{\rtag{Formula}: expected utility}
+\small
+\fml{$\displaystyle EU(a) = \sum_{s'} P(s' \cond a)\; U(s')$}
+\begin{cardlist}
+\item Multiply each outcome's utility by its probability, then add.
+\item \textbf{MEU}: choose the action with the largest $EU$.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{\rtag{Meaning}: Stay's value is unknown}
+\small
+\begin{cardlist}
+\item After Stay, you may be back in the same game.
+\item Stay's value contains the game's value.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Problem.} Quit has one outcome. Stay has two.}
+\xstep{2}{2}{\textbf{Run it}, Quit: certain.
+\fml{$EU(\text{Quit}) = 1 \times 10 = 10$}}
+\xstep{3}{3}{\textbf{Run it}, Stay: the die decides.
+\fml{$\tfrac13 \times 4 \;+\; \tfrac23 \times (4 + \,?\,)$}
+\why{1 or 2: you keep 4 and stop. 3 to 6: you keep 4 and play on.}}
+\xstep{4}{4}{\textbf{?} is the value of being in the game again.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Quit has one outcome. Stay has two. How do we compare them? Multiply each
+outcome's utility by its probability, and add. That is the expected utility.
+The principle of maximum expected utility: choose the action with the largest
+expected utility.}%
+\only<2>{Quit first. One outcome, ten riyals, with probability one. So quit is worth ten.}%
+\only<3>{Now stay. With one chance in three, the die shows one or two: you keep
+four, and stop. With two chances in three, you keep four, and you are back in
+the game.}%
+\only<4>{But what is it worth to be back in the game? That is the question mark.
+To know the value of the game, we need the value of the game.}%
+\only<5>{The formula is correct, but the unknown is on both sides. After stay, you
+decide again. One single action does not describe this. We need a model
+where decisions repeat: the Markov decision process.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{After Stay, you are back in the same game. How do we describe actions that repeat?}
+\section{Markov Decision Processes}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Markov Decision Process (MDP)}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape}]
+  \only<-2>{\dgame{msq}{mch}{mch}}%
+  \only<3| handout:0>{\dgame{msq}{msh}{mch}}%
+  \only<4->{\dgame{msq}{mch}{mch}}%
+  \node[font=\scriptsize,text=primary!70,anchor=north] at (2.45,-1.6) {dashed: the die decides};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{\rtag{Formula}: an MDP has five parts}
+\small
+\begin{cardlist}
+\item<1-> \textbf{States} $S$: in, end.
+\item<2-> \textbf{Actions} $A(s)$: Stay, Quit.
+\item<3-> \textbf{Transitions} $P(s' \cond s, a)$: Stay: $\tfrac23$ in, $\tfrac13$ end.
+\item<4-> \textbf{Rewards} $R(s, a, s')$: $+4$ for Stay, $+10$ for Quit.
+\item<5-> \textbf{Discount} $\gamma$: later rewards count less.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<6->{Markov}
+\small The die has no memory: after five rounds, the game still ends with $\tfrac13$.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the same game as a model, the diagram from the web demo. An MDP
+has five parts. First, the states: in the game, or at the end.}%
+\only<2>{Second, the actions in each state: stay or quit.}%
+\only<3>{Third, the transitions: the probability of the next state, given the state
+and the action. After stay, the die sends you back in with two thirds, and to
+the end with one third. You choose the action. The die chooses where you land.}%
+\only<4>{Fourth, the rewards: four for stay, ten for quit.}%
+\only<5>{Fifth, the discount, gamma: how much a later reward is worth. We come
+back to it in a few slides.}%
+\only<6>{Why Markov? The next state depends only on the current state and the
+action. The die has no memory. After five rounds, the game still ends with
+one chance in three.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Policy}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape}]
+  \only<-2>{\dgame{msq}{mch}{mch}}%
+  \only<3| handout:0>{\dgame{msq}{msh}{mch}}%
+  \only<4->{\dgame{msq}{mch}{msh}}%
+\end{tikzpicture}
+
+\vspace{4pt}
+{\small
+\begin{tabular}{l|c}
+policy & $\pi(\text{in})$\\\hline
+$\pi_1$: always Stay & Stay\\
+$\pi_2$: always Quit & Quit
+\end{tabular}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{\rtag{Problem}: a fixed plan ignores the die}
+\small
+\begin{cardlist}
+\item Plan: ``Stay, Stay, Quit''.
+\item<2-> A 1 in round 1 ends the game: the rest is unused.
+\end{cardlist}
+\end{alertblock}
+\begin{block}<3->{\rtag{Formula}: a policy $\pi(s) = a$}
+\small
+\begin{cardlist}
+\item One action for \textbf{every} state.
+\item<5-> 100 states, 4 actions: $4^{100}$ policies.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{A plan is a fixed list of actions, like in Lecture 9. Here: stay, stay,
+then quit. What can go wrong?}%
+\only<2>{The die can end the game in round one. The plan does not know where you
+will be. It fixes the actions before the die is rolled.}%
+\only<3>{So we want a policy: one action for every state. Pi of s equals a. Every
+round looks the same: you are in the game. So the policy is one choice for
+the state in. Policy one: always stay.}%
+\only<4>{Policy two: always quit. This game has only two policies.}%
+\only<5>{But a robot in a building with one hundred cells and four actions has four
+to the power one hundred policies. We cannot test them one by one.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Always Stay: P(k rounds) = (2/3)^(k-1) x 1/3; 1/3, 2/9, 4/27, 8/81; mean 3 rounds.
+\begin{frame}{Value of a Policy: Play It Out}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+{\small
+\renewcommand{\arraystretch}{1.3}\setlength{\tabcolsep}{6pt}
+\begin{tabular}{c|c|c}
+rounds played & chance & money\\\hline
+\uncover<2->{1} & \uncover<2->{$\tfrac13$} & \uncover<2->{4}\\
+\uncover<2->{2} & \uncover<2->{$\tfrac23 \times \tfrac13 = \tfrac29$} & \uncover<2->{8}\\
+\uncover<2->{3} & \uncover<2->{$\tfrac49 \times \tfrac13 = \tfrac{4}{27}$} & \uncover<2->{12}\\
+\uncover<2->{4} & \uncover<2->{$\tfrac{8}{81}$} & \uncover<2->{16}\\
+\uncover<2->{$\vdots$} & & \\\hline
+\uncover<4->{average} & & \uncover<4->{\textbf{12}}
+\end{tabular}}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Problem.} Always Stay: the game can last 1, 2, 3, \dots\ rounds.}
+\xstep{2}{2}{\textbf{Run it.} Each extra round needs a 3 to 6 first:
+\fml{$P(k \text{ rounds}) = \big(\tfrac23\big)^{k-1} \times \tfrac13$}}
+\xstep{3}{3}{One round in three ends the game, so on average the game lasts \textbf{3 rounds}.}
+\xstep{4}{4}{\textbf{Meaning.} $V_{\pi_1} = 3 \times 4 = 12 \;>\; V_{\pi_2} = 10$.
+\why{Stay wins on average, even if one play pays only 4.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now let us find the value of each policy. Always quit is easy: ten. Always
+stay is random: the game can last one round, two rounds, three, and so on.}%
+\only<2>{Look at the table. One round: chance one third, four riyals. Two rounds:
+first a three to six, then a one or two: two thirds times one third, two
+ninths, eight riyals. Three rounds: four twenty-sevenths, twelve riyals.}%
+\only<3>{One round in three ends the game. So on average, the game lasts three rounds.}%
+\only<4>{Three rounds, four riyals each: twelve. Twelve is more than ten. So always
+stay is the better policy, on average. One play can pay only four, but over
+many plays, stay wins.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% V_stay = 4 / (1 - gamma x 2/3): gamma 1 -> 12, 0.9 -> 10, 0.5 -> 6.
+\begin{frame}{Definition: Discount Factor}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.2,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.6,2.5) {value of always Stay};
+  \foreach \k/\g/\v/\o/\c in {0/1/12/3/success!55!black,1/0.9/10/4/warning!85!black,2/0.5/6/5/danger!75}{
+    \begin{scope}[visible on=<\o->]
+    \node[font=\footnotesize\bfseries,anchor=east] at (0.55,1.8-0.75*\k) {$\gamma = \g$};
+    \fill[\c] (0.7,1.62-0.75*\k) rectangle ({0.7+0.3*\v},1.98-0.75*\k);
+    \node[font=\footnotesize,anchor=west] at ({0.78+0.3*\v},1.8-0.75*\k) {\v};
+    \end{scope}}
+  \draw[dashed,primary!60] (3.7,2.15) -- (3.7,-0.15)
+    node[below,font=\scriptsize\bfseries,text=primary] {Quit $= 10$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Problem.} Is $+4$ in round 5 worth the same as $+4$ now?}
+\xstep{2}{2}{\textbf{Formula.} Each round multiplies by $\gamma$, with $0 \le \gamma \le 1$:
+\fml{$U = r_0 + \gamma\, r_1 + \gamma^2 r_2 + \cdots$}
+\why{$\gamma = 0.9$: \ $4,\ 3.6,\ 3.24,\ \dots$}}
+\xstep{3}{3}{\textbf{Run it.} $\gamma = 1$: Stay $= 12$.}
+\xstep{4}{4}{$\gamma = 0.9$: Stay $= 10$, a tie with Quit.}
+\xstep{5}{5}{\textbf{Meaning.} $\gamma = 0.5$: Stay $= 6$. An impatient player quits.
+\why{today $\gamma = 1$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{One more part of the model: time. Four riyals now, or four riyals in round
+five. Are they the same?}%
+\only<2>{The discount factor gamma is a number between zero and one. Each round
+into the future multiplies the reward by gamma once. With gamma zero point
+nine: four, then three point six, then three point two four.}%
+\only<3>{With gamma equal to one, every round counts fully: stay is worth twelve.}%
+\only<4>{With gamma zero point nine, stay is worth exactly ten: a tie with quit.}%
+\only<5>{With gamma one half, stay is worth only six. Quit wins. A player who does
+not value the future quits early. So gamma can change the best action. Today
+we use gamma equal to one.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Which policy gives the largest expected reward, without playing out every policy?}
+\section{Value Iteration}
+%=====================================================================
+
+%---------------------------------------------------------------------
+% Q(stay) = 1/3 (4 + 0) + 2/3 (4 + V) = 4 + 2/3 V; V = 12; Q(quit) = 10.
+\begin{frame}{Definition: The Bellman Equation}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\begin{block}{\rtag{Formula}: the Bellman equation}
+\small
+\fml{$\displaystyle V(s) = \max_{a} \sum_{s'} P(s' \cond s, a)\,\big[R(s, a, s') + \gamma\, V(s')\big]$}
+\begin{cardlist}
+\item $V(s)$: best expected total reward from $s$.
+\item Choose the best action now, and the best actions later.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{\rtag{Meaning}: Stay, worth 12}
+\small Same 12 as playing it out, without listing any path.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.50\textwidth}
+\xstep{1}{1}{\textbf{Run it} on Stay, with $V(\text{end}) = 0$:
+\fml{$Q(\text{Stay}) = \tfrac13\,(4 + 0) + \tfrac23\,(4 + V)$}}
+\xstep{2}{2}{Collect the numbers:
+\fml{$Q(\text{Stay}) = 4 + \tfrac23\, V$}}
+\xstep{3}{3}{If Stay is best: \ $V = 4 + \tfrac23 V$, \ so \ $\tfrac13 V = 4$, \ $V = 12$.}
+\xstep{4}{4}{Check Quit: \ $Q(\text{Quit}) = 10 < 12$. \ Stay is best.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The Bellman equation, from Richard Bellman in the nineteen fifties. The
+value of a state is the best expected total reward from that state. For each
+action, weigh each outcome by its chance; add the reward and the value of
+where you land; keep the best action. For stay: one third times four plus
+zero, plus two thirds times four plus V.}%
+\only<2>{Collect the numbers: four, plus two thirds of V.}%
+\only<3>{If stay is the best action, then V equals four plus two thirds V. So one
+third V equals four, and V is twelve.}%
+\only<4>{Check quit: ten, less than twelve. So stay is indeed the best action.}%
+\only<5>{Twelve, the same number we got by playing it out, but without listing any
+path. With many states, we cannot solve every equation by hand. We need an
+algorithm: value iteration.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Value Iteration: Flowchart and Pseudocode}
+\vspace{-0.3cm}
+\begin{columns}[c]
+\begin{column}{0.38\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.86,every node/.style={transform shape}]
+  \node[fproc,minimum width=3.4cm,hlon=1] (s) at (0,3.3) {$V(s) = 0$ for all states};
+  \node[fproc,minimum width=3.4cm,hlon=2] (q) at (0,2.05) {for each state, each action:\\$Q = \sum P\,[R + \gamma V]$};
+  \node[fproc,minimum width=3.4cm,hlon=3] (m) at (0,0.8) {$V_{\text{new}}(s) = \max_a Q$\\then $V \leftarrow V_{\text{new}}$};
+  \node[fdec,hlon=4] (c) at (0,-0.55) {change\\$\ge \epsilon$?};
+  \node[fret,hlon=5] (p) at (0,-1.95) {policy: $\arg\max_a Q$};
+  \draw[farr] (s) -- (q); \draw[farr] (q) -- (m); \draw[farr] (m) -- (c);
+  \draw[farr] (c) -- node[right,font=\scriptsize] {no} (p);
+  \draw[farr] (c.east) -- ++(0.55,0) |- node[pos=0.25,right,font=\scriptsize] {yes} (q.east);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.58\textwidth}
+\begin{pseudobox}{Pseudocode: Value-Iteration}
+\pln{0}{\kw{function} \textsc{Value-Iteration}(MDP, $\gamma$)}
+\pl{1}{1}{$V(s) \leftarrow 0$ \kw{for each} state $s$}
+\pl{2}{1}{\kw{repeat} \quad $\Delta \leftarrow 0$}
+\pl{2}{2}{\kw{for each} state $s$:}
+\pl{2}{3}{\kw{for each} $a$: \ $Q(s,a) \leftarrow \sum_{s'} P\,[R + \gamma V(s')]$}
+\pl{3}{3}{$V_{\text{new}}(s) \leftarrow \max_a Q(s,a)$}
+\pl{4}{3}{$\Delta \leftarrow \max(\Delta,\ |V_{\text{new}}(s) - V(s)|)$}
+\pl{4}{2}{$V \leftarrow V_{\text{new}}$ \quad (after the full sweep)}
+\pl{4}{1}{\kw{until} $\Delta < \epsilon$ \quad (a tiny number)}
+\pl{5}{1}{\kw{return} $\pi(s) = \arg\max_a Q(s,a)$}
+\end{pseudobox}
+
+\exd{%
+\only<1| handout:0>{Round 0: $V(\text{in}) = 0$, $V(\text{end}) = 0$.}%
+\only<2| handout:0>{Round 1: $Q(\text{Stay}) = 4 + \tfrac23 \times 0 = 4$, \ $Q(\text{Quit}) = 10$.}%
+\only<3| handout:0>{Take the largest: $V_1(\text{in}) = 10$, from Quit.}%
+\only<4| handout:0>{Change $10 \ge \epsilon$: copy $V \leftarrow V_{\text{new}}$, repeat.}%
+\only<5| handout:1>{Values stop at $V(\text{in}) = 12$: the policy is Stay.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is value iteration, the flowchart beside the pseudocode. Step one:
+every value starts at zero.}%
+\only<2>{Step two: for each action, compute Q with the current values. Stay: four
+plus two thirds of zero, four. Quit: ten.}%
+\only<3>{Step three: the state takes the largest Q. After round one, in is worth
+ten, from quit.}%
+\only<4>{Step four: did the value change? Yes, from zero to ten. So we repeat.
+Each round adds one more round of the future to the value.}%
+\only<5>{Step five: when the values stop changing, read the policy: the action with
+the largest Q. Here: stay, worth twelve.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% V1 = 10 (Quit); V2 = 10.67; V3 = 11.11; V4 = 11.41; V5 = 11.60; -> 12.
+\begin{frame}{Value Iteration on the Dice Game, Round by Round}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+{\small
+\renewcommand{\arraystretch}{1.25}\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{c|cc|c|c}
+round & $Q$(Stay) & $Q$(Quit) & $V(\text{in})$ & picks\\\hline
+0 & & & 0 & \\
+\uncover<2->{1} & \uncover<2->{4} & \uncover<2->{10} & \uncover<2->{10} & \uncover<2->{\textcolor{danger}{Quit}}\\
+\uncover<3->{2} & \uncover<3->{10.67} & \uncover<3->{10} & \uncover<3->{10.67} & \uncover<3->{\textcolor{success!50!black}{Stay}}\\
+\uncover<4->{3} & \uncover<4->{11.11} & \uncover<4->{10} & \uncover<4->{11.11} & \uncover<4->{\textcolor{success!50!black}{Stay}}\\
+\uncover<4->{4} & \uncover<4->{11.41} & \uncover<4->{10} & \uncover<4->{11.41} & \uncover<4->{\textcolor{success!50!black}{Stay}}\\
+\uncover<4->{5} & \uncover<4->{11.60} & \uncover<4->{10} & \uncover<4->{11.60} & \uncover<4->{\textcolor{success!50!black}{Stay}}\\
+\uncover<4->{$\vdots$} & & & & \\
+\uncover<5->{end} & \uncover<5->{\textbf{12}} & \uncover<5->{\textbf{10}} & \uncover<5->{\textbf{12}} & \uncover<5->{\textbf{Stay}}
+\end{tabular}}
+\end{column}
+\begin{column}{0.48\textwidth}
+\xstep{2}{1}{Round 1 sees one round only: Stay $= 4 < 10$. Quit.}
+\xstep{3}{2}{Stay $= 4 + \tfrac23 \times 10 = 10.67 > 10$: switch to Stay.}
+\xstep{4}{3}{The gap to 12 shrinks by $\tfrac23$ each round:
+\fml{$2,\ 1.33,\ 0.89,\ 0.59,\ 0.40,\ \dots$}}
+\xstep{5}{4}{\textbf{Meaning.} Same 12 as Bellman and the paths.
+\why{stop after round 1 and you pick the wrong action, Quit.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now run every round. Round zero: the value of in is zero.}%
+\only<2>{Round one. Stay: four plus two thirds of zero, four. Quit: ten. So round
+one picks quit. Why? Round one sees only one round of the game.}%
+\only<3>{Round two. Stay: four plus two thirds of ten, ten point six seven. More
+than ten. Now the value switches to stay.}%
+\only<4>{Round three: eleven point one one. Then eleven point four one, eleven
+point six. Each round, the gap to twelve shrinks to two thirds of the gap
+before: two, one point three three, zero point eight nine, and so on.}%
+\only<5>{In the end, in is worth twelve, and the policy is stay: the same answer as
+the Bellman equation and as playing it out. A common mistake: stopping after
+round one, and choosing quit.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Die ends on 1, 2, 3: Q(stay) = 4 + 1/2 V; V_stay = 8 < 10: Quit.
+\begin{frame}{Practice: A Die That Ends the Game More Often}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape}]
+  \dfaces{3}
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=north] at (0.68,-0.38) {game ends: $\tfrac12$};
+  \node[font=\scriptsize\bfseries,text=success!45!black,anchor=north] at (2.72,-0.38) {play on: $\tfrac12$};
+  \node[mgood,font=\footnotesize\bfseries] at (1.7,-1.35) {Stay: $+4$};
+  \node[mbad,font=\footnotesize\bfseries] at (1.7,-2.05) {Quit: $+10$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{Question}
+\small Now a 1, 2 or 3 ends the game. Stay still pays 4, Quit still pays 10. Which policy is best now?
+\end{block}
+\xstep{2}{a}{Bellman on Stay: \ $Q(\text{Stay}) = \tfrac12\,(4) + \tfrac12\,(4 + V) = 4 + \tfrac12\,V$}
+\xstep{3}{b}{Always Stay: \ $V = 4 + \tfrac12 V$, \ so \ $V = 8$}
+\xstep{4}{c}{Quit $= 10 > 8$: \ \textbf{Quit}. \ Check: 2 rounds $\times$ 4 $= 8$.}
+\xstep{5}{d}{Only the die's probabilities changed. The best policy changed with them.}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Your turn. Now a one, two or three ends the game. Stay still pays four,
+quit still pays ten. Is stay still the best choice? Write the Bellman
+equation, solve it, and compare. Try it before the next click.}%
+\only<2>{Step a: stay. One half times four, plus one half times four plus V. That
+is four plus one half V.}%
+\only<3>{Step b: if you always stay, V equals four plus one half V. One half V
+equals four, so V is eight.}%
+\only<4>{Step c: quit pays ten, more than eight. So now you quit. Check with the
+paths: one round in two ends the game, so the game lasts two rounds on
+average. Two times four is eight.}%
+\only<5>{Step d: the states, the actions and the rewards did not change. Only the
+probabilities changed, and the best policy changed with them. This is why
+the probabilities of Lectures 10 and 11 matter for decisions.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{MDPs and Value Iteration in Four Rules}
+\vspace{0.12cm}
+\begin{block}{Four things}
+\small
+\begin{cardlist}
+\item \textbf{Expected utility}: weigh each outcome by its probability; choose the largest.
+\item \textbf{An MDP}: states, actions, $P(s' \cond s, a)$, rewards, discount $\gamma$. The next state depends only on the current one.
+\item \textbf{A policy} gives an action for every state, because outcomes are random.
+\item \textbf{Value iteration} repeats the Bellman update until values stop changing: $V(s) = \max_a \sum_{s'} P\,[R + \gamma V(s')]$.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 12b, game theory}
+\small In an MDP, a die decides each outcome. In a game, a second player also chooses.
+\end{exampleblock}
+
+\note{%
+Four things to keep. Expected utility: weigh each outcome by its chance, add,
+and choose the largest. An MDP: states, actions, transitions, rewards and a
+discount, and the next state depends only on the current state and action. A
+policy: one action for every state, not a fixed plan. Value iteration: repeat
+the Bellman update until the values stop changing, then read the policy. Next,
+the die is replaced by a second player who also chooses: game theory.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Answers to the Three Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,-0.35) {Beliefs to\\Decisions I};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Choosing one action}{\yes\ Expected utility\\\yes\ Quit: 10}
+  \mapbranch{0,2.55}{success}{b2}{2. MDPs}{\yes\ Five parts\\\yes\ A policy, not a plan}
+  \mapbranch{4.95,2.55}{warning}{b3}{3. Value iteration}{\yes\ Bellman: Stay = 12\\\yes\ Stay; die 1--3: Quit}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=success] (c.north) -- (b2l.south);
+  \draw[mmw=warning] (c.east) to[out=0,in=-90] (b3l.south);
+  \node[mmx,draw=secondary,dashed] at (0,-2.4) {next, Lecture 12b: a second player also chooses actions};
+\end{tikzpicture}
+
+\note{%
+Back to our questions. One action: expected utility; quit is worth ten. Repeated
+actions: an MDP with five parts, and a policy instead of a plan. The best
+policy: the Bellman equation and value iteration both give stay, worth twelve.
+When the die ends the game more often, quit becomes the best policy.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 12b} --- From beliefs to decisions 2: game theory.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~17.1--17.2 (Global ed.: 16.1--16.2)\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

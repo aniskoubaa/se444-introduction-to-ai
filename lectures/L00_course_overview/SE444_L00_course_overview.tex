@@ -1,0 +1,360 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence
+% Lecture 00: Course Overview
+%
+% TODO before first delivery (Fall 2026):
+%   [x] Grading weights confirmed (MT1 20 / MT2 20 / Final 30 / Quizzes 20 /
+%       Projects 10)
+%   [ ] Section times, room, and office hours (placeholders below)
+%   [ ] Exam dates / week numbers
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+\title[Course Overview]{Course Overview}
+\subtitle{SE 444 -- Introduction to Artificial Intelligence}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{College of Engineering, Alfaisal University --- Fall 2026}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+%=====================================================================
+\section{Logistics}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Your Instructor}
+
+\begin{columns}[T]
+\begin{column}{0.53\textwidth}
+\begin{block}{Prof.\ Anis Koubaa}
+\begin{itemize}
+    \item \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu}
+    \item \faGlobe\ \ \url{https://aniskoubaa.org}
+    \item \faBuilding\ \ Engineering Building, office SG-10
+    \item \faClock\ \ Office hours: \alert{TBA}
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.43\textwidth}
+\begin{exampleblock}{Where to find everything}
+\begin{itemize}
+    \item Slides, demos, past exams:\\ \url{https://aniskoubaa.org/se444/}
+    \item Submissions and grades:\\ Alfaisal Moodle
+\end{itemize}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\begin{center}
+\small Email is the fastest channel. Put \texttt{[SE444]} in the subject line.
+\end{center}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What You Need Before We Start}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{\faCode\ \ Programming}
+\begin{itemize}
+    \item Python fundamentals
+    \item Functions, classes, recursion
+    \item Reading and debugging other people's code
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{\faCalculator\ \ Mathematics}
+\begin{itemize}
+    \item Probability
+    \item Linear algebra
+    \item Discrete mathematics
+    \item Basic algorithm analysis
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.4cm}
+
+\begin{alertblock}{Check two skills in week 1}
+If recursion or conditional probability is weak, review it now. The search
+lectures use recursion. Every lecture from Lecture 10 on uses conditional probability.
+\end{alertblock}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Textbook}
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{block}{Required}
+\textbf{Artificial Intelligence: A Modern Approach}\\
+4th Edition\\
+\textit{Stuart Russell \& Peter Norvig}\\
+Pearson, 2020
+\end{block}
+
+\vspace{0.3cm}
+Every lecture maps to specific AIMA chapters. Read the assigned section
+before class. The lectures assume you have read it.
+\end{column}
+\begin{column}{0.38\textwidth}
+% Drop the book cover in images/ and uncomment:
+% \includegraphics[width=\textwidth]{aima_cover.png}
+\begin{center}
+\begin{tikzpicture}
+    \node[draw, thick, draw=primary, fill=secondary!10, rounded corners,
+          minimum width=3cm, minimum height=4cm, align=center]
+         {\small AIMA\\4th Edition};
+\end{tikzpicture}
+\end{center}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%=====================================================================
+\section{What This Course Covers}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Four Blocks of the Course}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[agentbox, minimum width=3cm, fill=accent!20] (b1)
+         {\textbf{Foundations}\\\scriptsize L00--L02};
+    \node[agentbox, minimum width=3cm, fill=secondary!20, right=of b1] (b2)
+         {\textbf{Search}\\\scriptsize L03--L06};
+    \node[agentbox, minimum width=3cm, fill=warning!30, right=of b2] (b3)
+         {\textbf{Logic \& Planning}\\\scriptsize L07, L09};
+    \node[agentbox, minimum width=3cm, fill=success!25, right=of b3] (b4)
+         {\textbf{Uncertainty}\\\scriptsize L10--L13};
+
+    \draw[edgearrow] (b1) -- (b2);
+    \draw[edgearrow] (b2) -- (b3);
+    \draw[edgearrow] (b3) -- (b4);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+
+\begin{block}{One agent in four settings}
+Every block studies an \textbf{agent} that must choose an action: in a known
+world with no opponent (search), with knowledge it must reason over (logic),
+against an opponent (games), and in a world it cannot fully observe
+(probability).
+\end{block}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map}
+
+\centering
+\scriptsize
+\begin{tabular}{@{}clp{5.6cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Topic} & \textbf{Core ideas} \\
+\midrule
+L00 & Course Overview            & Logistics, grading, expectations \\
+L01 & Introduction to AI         & What AI is, history, applications \\
+L02 & Intelligent Agents         & Agent types, environments, rationality \\
+\midrule
+L03 & Search Algorithms          & BFS, DFS, UCS, Greedy, A$^*$ \\
+L04 & Local Search               & Hill climbing, simulated annealing, GAs \\
+L05 & Adversarial Search         & Minimax, alpha--beta, expectimax \\
+L06 & Constraint Satisfaction    & Backtracking, constraint propagation \\
+\midrule
+L07 & Propositional Logic        & Inference, resolution, CNF (5 parts) \\
+L09 & Automated Planning         & Classical planning, STRIPS, PDDL \\
+\midrule
+L10 & Uncertainty                & Probability, Bayes' rule \\
+L11 & Bayesian Networks          & Structure, d-separation, inference \\
+L12 & Markov Decision Processes  & Value iteration, policy iteration \\
+L13 & Game Theory                & Nash equilibrium, strategic interaction \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.25cm}
+\tiny Numbering follows the established SE 444 sequence; there is no L08.
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Course Learning Outcomes}
+
+By the end of this course you will be able to:
+
+\vspace{0.3cm}
+
+\begin{enumerate}
+    \item \textbf{Understand} fundamental AI concepts and agent architectures.
+    \item \textbf{Implement} search algorithms for problem solving.
+    \item \textbf{Apply} constraint satisfaction and logical reasoning techniques.
+    \item \textbf{Design} AI systems using probabilistic models.
+    \item \textbf{Analyze} multi-agent systems and game-theoretic scenarios.
+\end{enumerate}
+
+\vspace{0.4cm}
+
+\begin{block}{What the exams ask}
+Three of the five outcomes are \textit{implement}, \textit{apply}, and
+\textit{design}. Exams will ask you to run algorithms by hand and to justify
+choices --- not to recite definitions.
+\end{block}
+
+\end{frame}
+
+%=====================================================================
+\section{Assessment}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Grading Structure}
+
+\centering
+\small
+\begin{tabular}{@{}lr>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\toprule
+\textbf{Component} & \textbf{Weight} & \textbf{Details} \\
+\midrule
+Midterm Exam 1 & 20\% & Weeks 1--5: Search, Local Search, Games \\
+Midterm Exam 2 & 20\% & Weeks 6--10: CSP, Logic, Planning \\
+Final Exam     & 30\% & Comprehensive \\
+Quizzes (2)    & 20\% & Quiz 1 (Search), Quiz 2 (Logic \& Planning) \\
+Projects (2)   & 10\% & Short programming / problem-solving tasks \\
+\midrule
+\textbf{Total} & \textbf{100\%} & \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.15cm}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Written exams: 70\%}
+The two midterms and the final carry 70\%. You practise in the quizzes and
+projects. The exams test what you learned.
+\end{alertblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Continuous assessment}
+The two quizzes are short and announced. They show you a gap in your
+understanding before the final exam.
+\end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Two Projects}
+
+\begin{block}{Short programming and problem-solving tasks}
+Two small deliverables, 10\% together. Each one takes an algorithm out of the
+slides and makes you run it on a problem you have not seen before.
+\end{block}
+
+\vspace{0.2cm}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\textbf{Topics they draw from:}
+\begin{itemize}
+    \item Search (BFS, DFS, A$^*$)
+    \item Constraint satisfaction
+    \item Propositional logic
+    \item Bayesian reasoning
+    \item Game theory and Bayesian decision making
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Why the projects matter}
+The projects are 10\% of the grade, but they practise the same kind of
+question the midterms and the final ask. Running an algorithm on a new problem
+shows whether you understood it.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Course Policies: Attendance, Integrity, AI Tools}
+
+\begin{block}{\faUserCheck\ \ Attendance}
+Follow Alfaisal University policy. Missed quizzes are not repeated without
+formal documentation.
+\end{block}
+
+\begin{alertblock}{\faExclamationTriangle\ \ Academic Integrity}
+Submitted work must be yours. Sharing code, copying solutions, or presenting
+generated work as your own is an integrity violation and is reported.
+\end{alertblock}
+
+\begin{exampleblock}{\faRobot\ \ On using AI tools}
+You may use AI assistants to \textit{learn}. You may not submit what you cannot
+explain. Expect to be asked to walk through your own code.
+\end{exampleblock}
+
+\end{frame}
+
+%=====================================================================
+\section{How to Do Well}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{How to Do Well in SE 444}
+
+\begin{enumerate}
+    \item \textbf{Trace algorithms by hand.} If you cannot expand an A$^*$ search
+          tree on paper, you will not answer the exam question.
+    \item \textbf{Read before the lecture, not before the exam.} One AIMA
+          section is enough.
+    \item \textbf{Start each project the day it is posted.} They are short, but
+          they take more than one evening.
+    \item \textbf{Use the interactive demos.} Each demo on the course site
+          runs the algorithm step by step.
+    \item \textbf{Ask in week 3, not week 13.} Every topic after Lecture 10
+          depends on probability.
+\end{enumerate}
+
+\vspace{0.3cm}
+
+\begin{center}
+\small Each topic builds on the previous ones. A missed topic makes the next ones harder.
+\end{center}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Next: \textbf{Lecture 01} --- Introduction to Artificial Intelligence}\\[1.2cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

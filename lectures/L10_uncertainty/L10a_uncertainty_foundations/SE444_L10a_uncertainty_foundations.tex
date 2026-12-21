@@ -1,0 +1,1987 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 10a: Reasoning Under Uncertainty -- Probability, Statistics, Bayes
+%
+% Teaching story: four parts (Part 5 now an appendix), each answering the question the previous one
+% leaves open (the question is printed on each Part divider).
+%   1 Beliefs as numbers: the kit slips, smoke hides Room; logic says
+%     "unknown" for a good and a bad gripper; a degree of belief is needed.
+%     Goal set: compute 0.20 -> 0.53 -> 0.93.
+%   2 Worlds with weights: 8 worlds as counts of 1000; three axioms.
+%   3 Answering questions from the table: marginal, conditional (+ product
+%     rule), alpha, Enumerate-Joint-Ask, goal reached; practice (robot, clinic,
+%     ending on the base-rate puzzle).
+%   4 Where the numbers come from: mean/variance (scatter of two grippers),
+%     sample statistics, LLN, CLT (histogram of the average + its bell), 95% CI
+%     as a belief with an error bar.
+%   5 Independence and Bayes' rule: 2^n cells -> independence; Heat and Voice
+%     not independent (one cause, two effects); Bayes' rule turns
+%     P(heat|person) into P(person|heat) = 0.529; prior/likelihood/posterior
+%     and where each comes from (0.20 -> 0.53 -> 0.93); the clinic puzzle
+%     solved with 1000 dots (base rate = prior). Independence stays light: it
+%     is taught in depth in L11 (Bayesian networks).
+% 2026-11-21: Part 5 (Independence and Bayes' Rule) was not presented in
+%     class. It now opens L11a and sits here as an appendix after Questions.
+% The discussion of WHY logic gives way to belief (qualification problem,
+% Ibn Taymiyya, two schools, commitments, vagueness, frequency vs belief,
+% logic as the special case) moved to Lecture 10b on 2026-11-17.
+% Frames marked "% TEACHING-APPENDIX" move to an appendix in the teaching
+% cut: python3 tools/make_teaching_cut.py.
+% Running example: the L09 rescue robot. Person / Heat / Voice in Room.
+% Every number on a slide is checked by ../verify_l10a.py; the plot data
+% is written by `python3 ../verify_l10a.py --data` into ../tmp/.
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 12.1--12.5.
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+\input{../l10_shared}
+
+\title[Uncertainty I]{Reasoning Under Uncertainty}
+\subtitle{Probability, Statistics, and Bayes' Rule}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 10a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~12.1--12.5}
+\end{center}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  ov/.style={font=\normalsize\bfseries,text=primary},
+  od/.style={font=\footnotesize,text=primary!80,align=center,text width=2.35cm}]
+  \foreach \x/\c/\i/\v/\d in {
+     1.425/secondary/\faQuestionCircle/Explain/{a probability as a degree of belief},
+     4.275/success/\faBalanceScale/State/{the three axioms of probability},
+     7.125/warning/\faTable/Compute/{any probability from a joint table},
+     9.975/danger/\faChartLine/Estimate/{a probability from data, with a confidence interval}}{
+    \node[ot=\c,minimum height=3.15cm] at (\x,-0.1) {};
+    \node[oi=\c] at (\x,0.85) {\i};
+    \node[ov] at (\x,0.18) {\v};
+    \node[od,anchor=north] at (\x,-0.12) {\d};}
+  \node[chipg,font=\footnotesize] at (5.7,-2.25)
+    {\faCheckCircle\ evidence: the two practice slides at the end (robot, then clinic)};
+\end{tikzpicture}
+
+\note{%
+By the end of today you will have four skills, one per card.
+You will explain a probability as a degree of belief: how strongly the agent
+believes a sentence, given what it has observed. You will state the three
+axioms of probability. You will compute any probability from a joint table.
+You will estimate a probability from test data, with a confidence interval.
+Bayes' rule, which turns a prior belief into a posterior, opens Lecture 11a;
+its slides are kept in the appendix of this deck. The evidence is the two
+practice slides, on the robot and on a clinic.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline: Four Questions}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.05) {Uncertainty I\\probability \& Bayes};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Beliefs as numbers}{What can logic not say?\\What is a degree of belief?}
+  \mapbranch{0,2.55}{primary}{b2}{2. Worlds with weights}{What does 0.53 mean?\\Which rules must it obey?}
+  \mapbranch{4.95,2.55}{success}{b3}{3. Answering questions}{How do we compute\\0.20, 0.53, 0.93?}
+  \mapbranch{-4.95,-0.75}{warning}{b4}{4. Where numbers come from}{How sure is a count?\\How many counts do we need?}
+  \mapbranch{4.95,-0.75}{danger}{b5}{Appendix $\to$ Lecture 11a}{Independence, Bayes' rule:\\taught next week}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=primary] (c.north) -- (b2l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b3l.south);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b4.east);
+  \draw[mmw=danger] (c.south east) to[out=-30,in=180] (b5.west);
+  \node[mmx] at (0,-2.75) {running example: the rescue robot of Lecture 09, after the fire};
+\end{tikzpicture}
+
+\note{%
+Today we answer four questions about reasoning under uncertainty.
+First: the robot's grasp can fail and smoke hides the room; what can logic
+not say, and what is a degree of belief? Second: what does a probability of
+a person of zero point five three mean, and which rules must it obey? Third:
+how does the robot compute the probability of a person, with no reading,
+after the camera detects heat, and after the microphone hears a voice?
+Fourth: the numbers come from test counts; how close is a count to the true
+probability, and how many tests do we need? After that, two problems remain.
+The full table has two to the power n cells, and it gives the probability of
+heat given a person, while the robot needs the probability of a person given
+heat. Independence and Bayes' rule solve them in Lecture 11a; their slides
+are in the appendix. Lecture
+10b then steps back and asks why AI moved from logic to probability at all.%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{The kit can slip and smoke hides the room. How likely is a person inside?}
+\section{Beliefs as Numbers}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Where Lecture 09 Stopped}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\centering
+\begin{tikzpicture}
+  \node[anchor=south west,inner sep=0] (img) at (0,0)
+    {\includegraphics[width=\linewidth]{l10a_rescue_after_fire}};
+  \begin{scope}[x={(img.south east)},y={(img.north west)}]
+    \node[stp,minimum size=0.55cm,font=\small\bfseries,visible on=<2->] at (0.31,0.44) {1};
+    \draw[danger,line width=1.6pt,rounded corners=4pt,visible on=<2->]
+      (0.34,0.24) rectangle (0.44,0.40);
+    \node[stp,minimum size=0.55cm,font=\small\bfseries,visible on=<3->] at (0.61,0.74) {2};
+    \draw[danger,line width=1.6pt,rounded corners=4pt,visible on=<3->]
+      (0.57,0.20) rectangle (0.88,0.80);
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.36\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  iw/.style={font=\small\bfseries,text=primary,anchor=west},
+  idd/.style={font=\footnotesize,text=primary!75,anchor=west}]
+  \node[it=success] at (0,1.6) {};
+  \node[ii=success] at (-1.75,1.6) {\faCheckCircle};
+  \node[iw] at (-1.2,1.82) {Lecture 09};
+  \node[idd] at (-1.2,1.40) {every action worked};
+  \begin{scope}[visible on=<2->]
+  \node[it=danger] at (0,0.1) {};
+  \node[stp,minimum size=0.55cm,font=\small\bfseries] at (-1.75,0.1) {1};
+  \node[iw] at (-1.2,0.32) {The kit slips};
+  \node[idd] at (-1.2,-0.10) {a grasp can fail};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[it=danger] at (0,-1.4) {};
+  \node[stp,minimum size=0.55cm,font=\small\bfseries] at (-1.75,-1.4) {2};
+  \node[iw] at (-1.2,-1.18) {Smoke fills Room};
+  \node[idd] at (-1.2,-1.60) {is a person inside?};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the rescue robot of Lecture 09, after the fire. A person may be
+injured in the room on the right, and the robot must bring the first-aid
+kit. In Lecture 09 the world was perfect. Every pick succeeded, every move
+arrived, and the robot saw every fact in both rooms. The real building is
+different.}%
+\only<2>{First surprise. The robot closes its gripper on the kit, and the kit
+slips. Nothing in the schema of Pick allowed this. The schema said: after
+Pick, the robot is holding the kit. Full stop.}%
+\only<3>{Second surprise. Smoke fills the room. The robot cannot see who is
+inside. Is the person there or not? The robot does not know. These two
+questions are where Lecture 09 stopped, and where today starts.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Logic Says Unknown, Probability Gives a Number}
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape},
+  hd/.style={font=\small\bfseries,text=primary},
+  gn/.style={font=\footnotesize\bfseries,text=primary,anchor=west}]
+  \node[hd] at (1.0,2.55) {gripper};
+  \node[hd] at (4.6,2.55) {100 test grasps};
+  \node[hd] at (8.0,2.55) {logic says};
+  \node[hd,visible on=<2->] at (11.4,2.55) {probability says};
+  % gripper A: 99 hold, gripper B: 1 holds
+  \foreach \row/\y/\name/\good/\hold in {A/1.2/Gripper A/99/1,B/-1.0/Gripper B/1/0}{
+    \node[font=\large\bfseries,text=primary] at (-0.25,\y) {\row};
+    \gripper{(1.0,{\y-0.30})}{\hold}{0.95}
+    \foreach \i in {0,...,99}{
+      \pgfmathtruncatemacro{\cx}{mod(\i,20)}
+      \pgfmathtruncatemacro{\cy}{\i/20}
+      \pgfmathsetmacro{\col}{\i<\good ? 1 : 0}
+      \ifdim\col pt>0.5pt
+        \fill[success!65!black] (3.0+\cx*0.17,\y+0.38-\cy*0.19) circle (0.065);
+      \else
+        \fill[danger!75] (3.0+\cx*0.17,\y+0.38-\cy*0.19) circle (0.065);
+      \fi}
+    \node[chipy,font=\small\bfseries,minimum width=1.9cm] at (8.0,\y) {unknown};}
+  \node[font=\scriptsize,text=primary!65] at (4.6,0.1) {99 hold, 1 slips};
+  \node[font=\scriptsize,text=primary!65] at (4.6,-2.1) {1 holds, 99 slip};
+  \node[font=\footnotesize,text=danger!80!black,align=center] at (8.0,0.1)
+    {same answer!};
+  \begin{scope}[visible on=<2->]
+  \foreach \y/\v/\c in {1.2/0.99/success!60!black,-1.0/0.01/danger!75}{
+    \draw[primary!40] (10.3,\y-0.14) rectangle (12.5,\y+0.14);
+    \fill[\c] (10.3,\y-0.14) rectangle (10.3+2.2*\v,\y+0.14);
+    \node[font=\small\bfseries,anchor=west] at (12.6,\y) {\v};}
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.30cm}
+\uncover<2->{\colorbox{success!10}{\small\strut\ Probability: a \textbf{degree of
+belief} from 0 to 1. It summarises every exception we did not write.\ }}
+
+\note{%
+\only<1>{Here are two grippers. We test each one one hundred times. Gripper A
+holds the kit ninety nine times: one slip. Gripper B holds it only once:
+ninety nine slips. Now ask logic: after Pick, does the robot hold the kit?
+For both grippers, logic must answer unknown, because the rule is not always
+true. Logic has only three answers: true, false, or unknown. A very good
+gripper and a useless gripper get the same answer.}%
+\only<2>{Probability gives a number instead. Gripper A: zero point nine nine.
+Gripper B: zero point zero one. A probability is a degree of belief, from
+zero to one. It summarises all the exceptions we did not write: wet kit, low
+battery, hot gripper. We do not list them. We count how often the grasp
+works. Now the robot can tell a good gripper from a bad one, and choose.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Degree of Belief}
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape},
+  bstep/.style={farr,line width=1.5pt}]
+  \node[flabi,font=\footnotesize\bfseries] at (4.40,2.20) {$P(\text{a person is in Room})$, as the robot learns more};
+  \beliefpanel{0}{0.20}{0}{{\color{primary!45}\faEyeSlash}}{no reading}
+  \begin{scope}[visible on=<2->]
+  \beliefpanel{4.65}{0.53}{1}{{\color{warning!80!black}\faThermometerHalf}}{camera: detects heat}
+  \draw[bstep] (1.82,0.12) -- (2.36,0.12);
+  \node[font=\normalsize,text=warning!80!black] at (2.09,0.50) {\faThermometerHalf};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \beliefpanel{9.3}{0.93}{2}{{\color{warning!80!black}\faThermometerHalf}\,{\color{secondary}\faMicrophone}}{microphone: a voice}
+  \draw[bstep] (6.47,0.12) -- (7.01,0.12);
+  \node[font=\normalsize,text=secondary] at (6.74,0.50) {\faMicrophone};
+  \node[font=\footnotesize,text=primary!75,visible on=<3->] at (4.40,-1.95)
+    {\faUserInjured\ the room never changed: only the robot's \textbf{knowledge} did};
+  \end{scope}
+\end{tikzpicture}
+
+\vspace{0.05cm}
+\begin{block}{Definition: Degree of belief}
+\small How strongly the agent believes a sentence, \textbf{given} what it has
+observed. \textbf{Today's goal}: compute these three numbers (Part 3).
+\end{block}
+
+\note{%
+\only<1>{A probability is a degree of belief: how strongly the agent believes a
+sentence. Before any sensor reading, the probability of a person in Room is
+zero point two.}%
+\only<2>{Now the thermal camera detects heat. The probability of a person rises
+from zero point two to about zero point five three.}%
+\only<3>{Then the microphone hears a voice. The probability of a person rises to
+zero point nine three. Look carefully: the room did not change. The person was there, or not
+there, the whole time. Only the robot's knowledge changed. A probability is
+always given what the agent has observed. Computing these three numbers is
+the goal of today.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{The probability of a person after heat is 0.53. What does 0.53 mean?}
+\section{Worlds with Weights}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Possible Worlds, with Weights}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.93,every node/.style={transform shape}]
+  % step 4: the sentence "heat" = one band over the two heat columns
+  \begin{scope}[visible on=<4->]
+  \fill[warning!20,rounded corners=6pt] (-1.02,1.62) rectangle (2.97,-2.38);
+  \node[font=\footnotesize\bfseries,text=warning!60!black] at (0.975,1.86) {heat is true here};
+  \end{scope}
+  % column headers: the two sensors, dark = it fired, faint = it did not
+  \foreach \x/\h/\v/\t in {0/1/1/{heat + voice},1.95/1/0/{heat only},3.9/0/1/{voice only},5.85/0/0/{nothing}}{%
+    \node[font=\large,visible on=<2->] at (\x,1.20) {\ion{\h}{primary}{\icH}\ \ion{\v}{primary}{\icV}};
+    \node[font=\scriptsize\bfseries,text=primary!80,visible on=<2->] at (\x,0.82) {\t};}
+  % row labels
+  \node[font=\footnotesize\bfseries,text=primary,align=right,anchor=east] at (-1.0,0) {person\\in Room};
+  \node[font=\footnotesize\bfseries,text=primary,align=right,anchor=east,visible on=<2->] at (-1.0,-1.75) {no\\person};
+  \draw[primary!25,line width=0.8pt,visible on=<2->] (-2.3,-0.875) -- (6.8,-0.875);
+  % the eight worlds
+  \wcell{w1}{0,0}{1}{1}{1}{108}{1-}
+  \wcell{w2}{1.95,0}{1}{1}{0}{72}{2-}
+  \wcell{w3}{3.9,0}{1}{0}{1}{12}{2-}
+  \wcell{w4}{5.85,0}{1}{0}{0}{8}{2-}
+  \wcell{w5}{0,-1.75}{0}{1}{1}{8}{2-}
+  \wcell{w6}{1.95,-1.75}{0}{1}{0}{152}{2-}
+  \wcell{w7}{3.9,-1.75}{0}{0}{1}{32}{2-}
+  \wcell{w8}{5.85,-1.75}{0}{0}{0}{608}{2-}
+  \node[chipb,font=\footnotesize,visible on=<1>,anchor=west] at (1.15,0)
+    {one world: a person, heat, \emph{and} a voice};
+  % build 1: the scene the three questions come from
+  \begin{scope}[visible on=<1>]
+  \node[font=\Huge,text=primary] (rob) at (-1.55,-1.85) {\faRobot};
+  \node[font=\scriptsize\bfseries,text=primary!75] at (-1.55,-2.65) {robot};
+  \draw[primary!55,fill=primary!4,thick,rounded corners=5pt] (-0.35,-2.75) rectangle (2.55,-0.95);
+  \fill[white] (-0.42,-2.05) rectangle (-0.28,-1.45);
+  \foreach \x/\y/\r in {0.35/-1.55/0.42,1.05/-1.45/0.45,1.80/-1.60/0.42,
+                        0.55/-2.20/0.42,1.30/-2.25/0.45,2.00/-2.25/0.36}
+    {\filldraw[fill=primary!20,draw=white,thick] (\x,\y) circle (\r);}
+  \node[font=\LARGE\bfseries,text=white] at (1.15,-1.85) {?};
+  \node[font=\scriptsize\bfseries,text=primary,anchor=north west] at (-0.30,-0.98) {Room, full of smoke};
+  \draw[farr] (rob.east) -- (-0.05,-1.75);
+  \foreach \y/\i/\t in {-1.20/\icP/{Person inside?},-1.85/\icH/{Camera: heat?},-2.50/\icV/{Mic: voice?}}
+    {\node[chip,font=\footnotesize,anchor=west,minimum width=2.75cm,align=left] at (2.85,\y) {{\color{primary}\i}\ \ \t};}
+  \end{scope}
+  \node[flabi,visible on=<3->] at (2.9,-2.75) {number and bar = how many of 1\,000 fires like this one};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{Variables, worlds and weights}
+\small
+\begin{cardlist}
+\item<1-> Random variables: $\Per, \Hea, \Voi$.
+\item<2-> $2 \times 2 \times 2 = 8$ worlds; one is real.
+\item<3-> Weight = how often it happens.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{Definition: Probability model}
+\small
+\begin{cardlist}
+\item A weight $P(\omega)$ for every world.
+\item Weights sum to 1.
+\end{cardlist}
+\end{exampleblock}
+
+\begin{alertblock}<4->{Probability of a sentence}
+\small $P(\hea) = \frac{108+72+8+152}{1000} = 0.34$
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{After the fire, the robot asks three yes or no questions about Room. Is
+a person there? Does the thermal camera see heat? Does the microphone hear a
+voice? Each question is a random variable: a quantity we are unsure about,
+here with two values, true or false. A lowercase name means true: heat means
+Heat is true. One possible world gives one value to every variable. Here is one world: a
+person is there, the camera detects heat, and the microphone hears a voice.}%
+\only<2>{Now all of them. The top row has a person, the bottom row has no
+person. The columns say what the sensors report: heat and voice, heat only,
+voice only, or nothing. A dark icon means the sensor fired, a faint one means it did not. Two times two times two gives eight possible worlds.
+This is the same idea as a model in Lecture 07. Exactly one of these eight
+worlds is the real one, but the robot does not know which.}%
+\only<3>{Logic only says which worlds are possible. Probability adds a weight to every world: how often
+it happens. Imagine one thousand fires like this one. In one hundred and
+eight of them, a person is there and both sensors fire. In six hundred and
+eight, there is nobody and the sensors report nothing. That is the long bar.
+Divide by one thousand and you get the weights, zero point one zero eight up
+to zero point six zero eight. This is a probability model: a weight for every
+world, and all the weights sum to one.}%
+\only<4>{Now the probability of any sentence is easy. Take the sentence heat.
+It is true in the four worlds inside the amber band: the two left columns. Add their
+counts: one hundred and eight, seventy two, eight, and one hundred and fifty
+two. Three hundred and forty out of one thousand: zero point three four. This
+is the only operation we need today: add up the worlds where the sentence is
+true.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{The Three Axioms of Probability}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.48\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.22,every node/.style={transform shape}]
+  \draw[primary!60,thick,rounded corners=4pt] (-2.4,-1.75) rectangle (2.6,1.75);
+  \draw[success!60!black,line width=2pt,rounded corners=4pt,visible on=<2->]
+    (-2.4,-1.75) rectangle (2.6,1.75);
+  \node[flabi,anchor=north west] at (-2.35,1.72) {all 8 worlds};
+  \fill[warning!25,opacity=0.8] (-0.55,0) ellipse (1.35 and 1.05);
+  \fill[secondary!25,opacity=0.8] (0.85,0) ellipse (1.25 and 0.95);
+  \draw[warning!85!black,thick] (-0.55,0) ellipse (1.35 and 1.05);
+  \draw[secondary,thick] (0.85,0) ellipse (1.25 and 0.95);
+  \node[font=\footnotesize\bfseries,text=warning!60!black] at (-1.25,1.2) {$\hea$};
+  \node[font=\footnotesize\bfseries,text=secondary] at (1.55,1.15) {$\voi$};
+  \node[font=\footnotesize] at (-1.05,0) {.224};
+  \node[font=\footnotesize\bfseries] at (0.25,0) {.116};
+  \node[font=\footnotesize] at (1.45,0) {.044};
+  \node[font=\footnotesize] at (1.9,-1.45) {.616};
+  \begin{scope}[visible on=<4->]
+  \draw[danger,line width=1.6pt,dashed] (0.25,0) circle (0.42);
+  \node[chipr,font=\scriptsize] at (0.25,-1.38) {counted twice};
+  \end{scope}
+  \node[font=\scriptsize,text=primary!65,visible on=<4->,align=center] at (0.1,-2.25)
+    {break an axiom $\to$ a bet you always lose\\(de Finetti, 1931)};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{\stepb{1}\ Every probability is in $[0,1]$}
+\small $0 \le P(\omega) \le 1$
+\end{block}
+
+\begin{block}<2->{\stepb{2}\ All worlds together: 1}
+\small $\sum_{\omega} P(\omega) = .224 + .116 + .044 + .616 = 1$
+\end{block}
+
+\begin{block}<3->{\stepb{3}\ Or: add, then remove the overlap}
+\small $P(a \lor b) = P(a) + P(b) - P(a \land b)$\\[2pt]
+\uncover<4->{$P(\hea \lor \voi) = .34 + .16 - .116 = .384$}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Every probability model must follow three rules, called the axioms of
+probability. Axiom one: every probability is between zero and one. Here the
+eight worlds are grouped into four regions: heat only, both, voice only, and
+neither.}%
+\only<2>{Axiom two: the weights of all the worlds sum to one. Something must be
+true, and only one world is the real one. Zero point two two four, plus
+zero point one one six, plus zero point zero four four, plus zero point six
+one six: exactly one.}%
+\only<3>{Axiom three tells us the probability of an or. Add the probability of
+a and the probability of b, then subtract the probability of both.}%
+\only<4>{Why subtract? Look at the middle. The worlds with heat and voice
+belong to both circles. If we add P of heat and P of voice, the middle is
+counted twice. So we remove it once. Zero point three four plus zero point
+one six, minus zero point one one six, gives zero point three eight four. Sum
+the three regions directly and you get the same number. Why must every agent
+obey these axioms? In 1931 de Finetti showed that an agent whose beliefs
+break an axiom can be offered a set of bets that it loses whatever happens.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{How does the robot compute the probability of a person: 0.20, 0.53, then 0.93?}
+\section{Answering Questions from the Table}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Full Joint Distribution}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \jgrid
+  \node[font=\scriptsize,text=primary!65] at (3.25,-1.35) {8 cells = the 8 worlds of Part 2; sum = 1};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Definition: Full joint distribution}
+\small
+\begin{cardlist}
+\item $\Pb(\Per, \Hea, \Voi)$
+\item One number for every world.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}{What the table answers}
+\small
+\begin{cardlist}
+\item \textbf{Every} query on $\Per$, $\Hea$, $\Voi$.
+\item Three moves: sum, divide, normalise.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here are the same eight weights from Part 2, written as a table. Rows: person
+or no person. Columns: heat or no heat, and under each, voice or no voice.
+This table is called the full joint distribution of Person, Heat and Voice.
+It has one number for every possible world, and the numbers sum to one. What
+can it answer? Any question about these three variables can be
+answered from this table alone. We need only three moves: sum the right
+cells, divide, and normalise. The next four slides show each move.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Marginal Probability: Summing Out}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.00,every node/.style={transform shape}]
+  \jgrid
+  \foreach \c in {a1,a2,a3,a4} \jhl{\c}{danger!22}{1};
+  \foreach \c in {a1,a2,b1,b2} \jhl{\c}{warning!35}{2-};
+  \node[chipr,font=\footnotesize,visible on=<1>] at (3.25,-1.45)
+    {$P(\per) = .108+.072+.012+.008 = 0.2$};
+  \node[chipy,font=\footnotesize,visible on=<2->] at (3.25,-1.45)
+    {$P(\hea) = .108+.072+.008+.152 = 0.34$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Definition: Marginal probability}
+\small
+\begin{cardlist}
+\item The probability of one variable alone.
+\item Sum over the values of the others.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{The rule: summing out}
+\small $\Pb(Y) = \sum_{z} \Pb(Y, z)$\\[2pt]
+{\scriptsize $Y$: what we ask about; $z$: every value of the rest.}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Move one: summing. What is the probability that a person is in Room,
+before any reading? Add the four cells of the person row: zero point one zero
+eight, plus zero point zero seven two, plus zero point zero one two, plus
+zero point zero zero eight. That is zero point two, the prior we used in
+Part 1.}%
+\only<2>{What is the probability of heat? Add the four cells under heat, in both
+rows: zero point three four. The camera detects heat in about one fire in three.}%
+\only<3>{This is called a marginal probability, because in old paper tables the
+sums were written in the margin. The rule is called summing out. To get the
+distribution of Y, add the joint over every value of the other variables. We
+sum the other variables out of the table.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Conditional Probability}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.01,every node/.style={transform shape}]
+  \jgrid
+  \foreach \c in {a3,a4,b3,b4} \jdim{\c}{2-};
+  \foreach \c in {a1,a2,b1,b2} \jhl{\c}{warning!35}{3};
+  \foreach \c in {a1,a2} \jhl{\c}{danger!25}{4-};
+  \foreach \c in {b1,b2} \jhl{\c}{warning!20}{4-};
+  \node[chip,font=\footnotesize,visible on=<2>] at (3.25,-1.45)
+    {observed $\hea$: rule out every $\nhea$ world};
+  \node[chipy,font=\footnotesize,visible on=<3>] at (3.25,-1.45)
+    {$P(\hea) = 0.34$: the new total};
+  \node[chipr,font=\footnotesize,visible on=<4->] at (3.25,-1.45)
+    {$P(\per \land \hea) = .108 + .072 = 0.18$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Definition: Conditional probability}
+\small $P(a \cond b) = \dfrac{P(a \land b)}{P(b)}$, for $P(b) > 0$
+\end{block}
+
+\begin{exampleblock}<5->{Person given heat}
+\small $P(\per \cond \hea) = \dfrac{0.18}{0.34} = 0.529$ \ (was 0.2)
+\end{exampleblock}
+
+\begin{alertblock}<5->{Rearranged: the product rule}
+\small $P(a \land b) = P(a \cond b)\,P(b)$ \ (Bayes: Lecture 11a)
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Move two: dividing. The camera detects heat. What is the probability of
+a person now? The definition: P of a given b is P of a and b, divided by P of
+b. Let us see why on the table.}%
+\only<2>{We observed heat. So the four worlds without heat are now impossible.
+We grey them out.}%
+\only<3>{Four worlds with heat remain. Their total is zero
+point three four. That is the denominator, P of heat.}%
+\only<4>{Among these four heat worlds, the worlds with a person are the two in the
+top row: zero point one zero eight plus zero point zero seven two, zero point
+one eight. That is the numerator, P of person and heat.}%
+\only<5>{Divide: zero point one eight over zero point three four is zero point
+five two nine. The vertical bar is read as given. Before the reading, the
+belief was zero point two. Given heat, it is zero point five three. This is
+the second mark on the belief bar of Part 1. Multiply both sides by P of b
+and you get the product rule: P of a and b equals P of a given b, times P of
+b. Keep it: Bayes' rule, at the end of today, is built on it.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Normalisation: The $\alpha$ Shortcut}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.01,every node/.style={transform shape}]
+  \jgrid
+  \foreach \c in {a2,a3,a4,b2,b3,b4} \jdim{\c}{2-};
+  \jhl{a1}{danger!25}{2-}
+  \jhl{b1}{primary!15}{2-}
+  \begin{scope}[visible on=<3->]
+  \node[chip,font=\footnotesize] (raw) at (1.5,-1.55) {$\langle .108,\ .008 \rangle$};
+  \node[chipg,font=\footnotesize] (nrm) at (4.9,-1.55) {$\langle 0.931,\ 0.069 \rangle$};
+  \draw[farr] (raw) -- node[above,font=\scriptsize] {$\times\,\alpha$} (nrm);
+  \end{scope}
+  \node[font=\scriptsize,text=primary!70,visible on=<4->] at (3.2,-2.2)
+    {$\alpha = 1/(.108 + .008) = 8.62$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Query: $\Pb(\Per \cond \hea, \voi)$}
+\small
+\begin{cardlist}
+\item<1-> Heat and voice: person or not?
+\item<2-> Keep the 2 cells that match.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{Normalise}
+\small
+\begin{cardlist}
+\item $\Pb(X \cond e) = \alpha\, \Pb(X, e)$
+\item $\alpha$: make the list sum to 1.
+\item No need to compute $P(e)$ first.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Move three: normalising. Now the camera detects heat and the microphone hears a voice. We
+want the whole distribution of Person: the probability of person, and of no
+person.}%
+\only<2>{Only two cells match the evidence: person with heat and voice, zero
+point one zero eight, and no person with heat and voice, zero point zero zero
+eight. Everything else is ruled out.}%
+\only<3>{These two numbers are already in the right ratio. The answer is just
+these two numbers, scaled so that they sum to one. We write the scaling
+factor as alpha. So bold P of X given e equals alpha times bold P of X and e.
+The result: zero point nine three one for person, zero point zero six nine
+for no person.}%
+\only<4>{Alpha is one over the sum, here one over zero point one one six, about
+eight point six two. We never had to compute P of the
+evidence as a separate step: the sum of the two cells is P of the evidence.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Inference by Enumeration: Flowchart and Pseudocode}
+\vspace{-0.08cm}
+\begin{columns}[c]
+\begin{column}{0.41\textwidth}
+\centering
+\begin{tikzpicture}[scale=0.88,every node/.style={transform shape}]
+  \node[fproc,minimum width=2.6cm,hlon=1] (i) at (0,3.0) {$Q \leftarrow$ empty};
+  \node[fdec,hlon={2,4}] (d) at (0,1.75) {another value\\$x$ of $X$?};
+  \node[fproc,minimum width=3.0cm,hlon={3,5}] (s) at (-0.2,0.30)
+    {$Q(x) \leftarrow$ sum of the worlds\\that match $x$ and $e$};
+  \node[fproc,minimum width=1.6cm,hlon=6] (n) at (2.95,1.75) {normalise\\$Q$};
+  \node[fret,hlon=6] (r) at (2.95,0.30) {return $Q$};
+  \draw[farr] (i) -- (d);
+  \draw[farr] (d) -- node[right,font=\scriptsize] {yes} (s);
+  \draw[farr] (d) -- node[above,font=\scriptsize] {no} (n);
+  \draw[farr] (n) -- (r);
+  \draw[farr] (s.west) -- ++(-0.35,0) |- node[pos=0.25,left,font=\scriptsize,
+    text=primary!60] {loop} (d.west);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.55\textwidth}
+\begin{pseudobox}{Pseudocode: Enumerate-Joint-Ask}
+\pln{0}{\kw{function} \textsc{Enumerate-Joint-Ask}($X$, $e$, $\Pb$)}
+\pl{1}{1}{$Q \leftarrow$ an empty distribution over $X$}
+\pl{2,4}{1}{\kw{for each} value $x$ of $X$ \kw{do}}
+\pl{3,5}{2}{$Q(x) \leftarrow \sum_{y} \Pb(x, e, y)$ \hfill {\color{primary!50}$y$: hidden}}
+\pl{6}{1}{\kw{return} \textsc{Normalise}($Q$)}
+\end{pseudobox}
+
+\exline{%
+\only<1>{Query $\Pb(\Per \cond \hea)$: $X = \Per$, $e = \hea$, hidden $y$: $\Voi$.}%
+\only<2>{First value: $x = \p{true}$ (a person).}%
+\only<3>{$Q(\p{true}) = .108 + .072 = 0.18$ \ (voice and no voice summed out).}%
+\only<4>{Second value: $x = \p{false}$ (no person).}%
+\only<5>{$Q(\p{false}) = .008 + .152 = 0.16$.}%
+\only<6>{$\alpha = 1/0.34$: $\langle 0.18, 0.16\rangle \to \langle 0.529, 0.471 \rangle$.}}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The three moves form one algorithm, called inference by enumeration.
+Its inputs: the query variable X, the evidence e, and the joint table. Any
+other variable is hidden, and we write it y. Our query: Person, given heat.
+Voice is hidden. Step one: start with an empty list Q.}%
+\only<2>{Loop over every value of X. The first value is true: a person.}%
+\only<3>{Sum all the worlds that match x and the evidence, over every value of
+the hidden variable. Person and heat, with voice: zero point one zero eight.
+Person and heat, without voice: zero point zero seven two. Together, zero
+point one eight. Voice has been summed out.}%
+\only<4>{Back to the loop. The next value is false: no person.}%
+\only<5>{Sum again: zero point zero zero eight plus zero point one five two,
+zero point one six.}%
+\only<6>{No more values, so we normalise. The sum is zero point three four.
+Divide both: zero point five two nine for person, zero point four seven one
+for no person. The same answer as the conditional probability slide, now
+from a general algorithm.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{The Probability of a Person After Each Reading}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\begin{kbconsole}[Belief State: the rescue robot]
+\kask $P(\per)$? \\
+\hspace*{1em}\kans{0.20} \knote{row sum}\\[2pt]%
+\uncover<2->{\ktell\ camera: $\hea$\\
+\kask $P(\per \cond \hea)$? \\
+\hspace*{1em}\kans{0.529} \knote{0.18 / 0.34}\\[2pt]}%
+\uncover<3->{\ktell\ microphone: $\voi$\\
+\kask $P(\per \cond \hea, \voi)$? \\
+\hspace*{1em}\kans{0.931} \knote{$\alpha \langle .108, .008\rangle$}}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{One query, three sets of evidence}
+\small
+\begin{cardlist}
+\item Is a person in Room?
+\item<2-> Each reading rules worlds out.
+\item<3-> Belief: 0.20 $\to$ 0.53 $\to$ 0.93.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{Decision}
+\small 0.93: enter Room with the kit.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Return to the three numbers of Part 1 and compute each one from the
+table. The robot asks one question: is a person in Room? With no reading,
+the answer is the row sum, zero point two.}%
+\only<2>{The camera detects heat. Same question. Now the answer is zero point
+one eight over zero point three four: zero point five three.}%
+\only<3>{The microphone reports a voice. Same question again. Now alpha times
+zero point one zero eight and zero point zero zero eight: zero point nine
+three. The question never changed. Each reading ruled out worlds, and the
+probability of a person moved from zero point two to zero point nine three. With that probability,
+the robot decides to enter Room with the kit.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Practice: Read the Table}
+\vspace{-0.10cm}
+\begin{exampleblock}{Compute from the table}
+\small \stepb{1}\ $P(\nhea)$ \quad \stepb{2}\ $P(\per \cond \voi)$ \quad
+\stepb{3}\ $P(\per \lor \voi)$ \quad \stepb{4}\ $\Per$, $\Voi$ independent?
+\end{exampleblock}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \jgrid
+  \foreach \c in {a3,a4,b3,b4} \jhl{\c}{warning!35}{2};
+  \foreach \c in {a1,a3} \jhl{\c}{danger!25}{3};
+  \foreach \c in {b1,b3} \jhl{\c}{secondary!20}{3};
+  \foreach \c in {a1,a2,a3,a4,b1,b3} \jhl{\c}{success!25}{4};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Answers}
+\small
+\begin{cardlist}
+\item<2-> \stepb{1}\ $.012+.008+.032+.608 = 0.66$
+\item<3-> \stepb{2}\ $(.108+.012)/.16 = 0.75$
+\item<4-> \stepb{3}\ $0.2 + 0.16 - 0.12 = 0.24$
+\item<5-> \stepb{4}\ $0.75 \ne 0.2$: \textbf{not} independent
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Now it is your turn, with the same table. Question one: the probability
+of no heat. Question two: the probability of a person, given a voice.
+Question three: the probability of a person or a voice, using axiom three.
+Question four: are Person and Voice independent? Pause the video and solve
+them. Sum, divide, compare.}%
+\only<2>{Answer one. Sum the four cells under no heat: zero point six six. A
+quicker way: one minus P of heat, one minus zero point three four.}%
+\only<3>{Answer two. Keep the voice columns. P of person and voice is zero point
+one zero eight plus zero point zero one two, zero point one two. P of voice
+is zero point one six. Divide: zero point seven five.}%
+\only<4>{Answer three. Axiom three: P of person, zero point two, plus P of voice,
+zero point one six, minus the overlap, zero point one two. That is zero point
+two four. The green cells add up to the same number.}%
+\only<5>{Answer four. Two variables are independent when knowing one does not
+change the other. Here, knowing there is a voice moves the belief in a
+person from zero point two to zero point seven five. So they are not
+independent. We study independence properly in Lecture 11a.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Transfer practice: the same three moves on a different domain.
+% Counts are invented for practice; checked by ../verify_l10a.py.
+\newcommand{\dd}{\p{d}}
+\newcommand{\ndd}{\neg\p{d}}
+\newcommand{\tp}{\p{t}}
+\newcommand{\ntp}{\neg\p{t}}
+\tikzset{cc/.style={minimum width=1.80cm,minimum height=0.90cm,inner sep=0pt,align=center}}
+\newcommand{\ccell}[4]{% name, x,y, count, probability
+  \node[cc] (#1) at (#2) {{\normalsize\bfseries\color{primary}#3}\\[-2pt]
+    {\scriptsize\color{primary!60}$#4$}};}
+\newcommand{\cgrid}{%
+  \node[flabi,align=center] at (1.75,2.15) {{\color{danger!75!black}\faClinicMedical}\
+    1\,000 screened patients (invented numbers)};
+  \begin{scope}[on background layer]
+  \jfill{0.7,0.9}{2.5,1.65}{warning!28}
+  \jfill{2.5,0.9}{4.3,1.65}{gray!16}
+  \jfill{-0.9,0}{0.7,0.9}{danger!13}
+  \jfill{-0.9,-0.9}{0.7,0}{gray!9}
+  \jfill{-0.9,0.9}{0.7,1.65}{primary!6}
+  \end{scope}
+  \draw[jline] (-0.9,0) -- (4.3,0);
+  \draw[jline] (2.5,-0.9) -- (2.5,1.65);
+  \draw[primary!60,line width=1.0pt] (-0.9,0.9) -- (4.3,0.9);
+  \draw[primary!60,line width=1.0pt] (0.7,-0.9) -- (0.7,1.65);
+  \draw[primary!55,line width=1.0pt,rounded corners=5pt] (-0.9,-0.9) rectangle (4.3,1.65);
+  \node[jt,align=center] at (1.6,1.27) {{\color{warning!80!black}\faVial}\ $\tp$\\positive};
+  \node[jt,align=center] at (3.4,1.27) {{\color{gray!60}\faVial}\ $\ntp$\\negative};
+  \node[jt,align=center] at (-0.1,0.45) {{\color{danger!75!black}\faHeartbeat}\ $\dd$\\disease};
+  \node[jt,align=center] at (-0.1,-0.45) {{\color{gray!60}\faHeartbeat}\ $\ndd$\\healthy};
+  \node[font=\scriptsize\bfseries,text=primary!55] at (-0.1,1.27) {count};
+  \ccell{c11}{1.6,0.45}{90}{.09}
+  \ccell{c12}{3.4,0.45}{10}{.01}
+  \ccell{c21}{1.6,-0.45}{180}{.18}
+  \ccell{c22}{3.4,-0.45}{720}{.72}}
+\begin{frame}{Practice: The Same Moves in a Clinic}
+\vspace{-0.10cm}
+\begin{exampleblock}{$D$: has the disease.\ \ $T$: test is positive.}
+\small \stepb{1}\ $P(\tp)$ \quad \stepb{2}\ $P(\dd \cond \tp)$ \quad
+\stepb{3}\ $\Pb(D \cond \ntp)$, with $\alpha$
+\end{exampleblock}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \cgrid
+  \jhl{c11}{warning!35}{2}\jhl{c21}{warning!35}{2}
+  \jhl{c11}{danger!25}{3}\jhl{c21}{warning!20}{3}
+  \jdim{c12}{3}\jdim{c22}{3}
+  \jdim{c11}{4}\jdim{c21}{4}
+  \jhl{c12}{danger!25}{4}\jhl{c22}{primary!15}{4}
+  \jhl{c11}{danger!25}{5-}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Answers}
+\small
+\begin{cardlist}
+\item<2-> \stepb{1}\ $.09 + .18 = 0.27$
+\item<3-> \stepb{2}\ $.09 / .27 = 0.333$
+\item<4-> \stepb{3}\ $\alpha \langle .01, .72 \rangle = \langle 0.014, 0.986 \rangle$
+\end{cardlist}
+\end{block}
+
+\begin{alertblock}<5->{Question for Lecture 11a}
+\small The test finds 90\% of the sick, yet only 1 positive in 3 is sick. Why?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{One more exercise, in a completely different place: a clinic. A clinic
+screens one thousand patients for a disease. D means the patient has the
+disease, T means the test is positive. The table gives the counts; each
+probability is the count divided by one thousand, as for the eight worlds.
+The numbers are invented for practice. Compute three things: the probability
+of a positive test, the probability of the disease given a positive test,
+and the distribution of D given a negative test, using alpha. The method is
+the same as for the robot.}%
+\only<2>{Answer one. Sum the positive column: zero point zero nine plus zero
+point one eight, zero point two seven.}%
+\only<3>{Answer two. Keep only the positive column and divide: zero point zero
+nine over zero point two seven, zero point three three three.}%
+\only<4>{Answer three. Keep only the negative column: zero point zero one and
+zero point seven two. Normalise: zero point zero one four for disease, zero
+point nine eight six for no disease. A negative test is very reassuring.}%
+\only<5>{Now compare two numbers. Of the one hundred sick patients, the
+test finds ninety: ninety percent. Yet of the two hundred and seventy
+positive patients, only one in three is sick. How can a test that finds
+ninety percent of the sick be right only one time in three? Lecture 11a
+answers this with Bayes' rule.}%
+}
+\end{frame}
+%=====================================================================
+\renewcommand{\partq}{Who counted 108 of 1\,000, and how sure is that count?}
+\section{Where the Numbers Come From}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Estimating $P(\p{hold})$ from Test Grasps}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.12,every node/.style={transform shape},
+  g/.style={circle,minimum size=0.42cm,inner sep=0pt,font=\scriptsize\bfseries,
+    text=white}]
+  \node[flabi,anchor=west] at (-0.3,1.95) {test day 1: 10 grasps};
+  \foreach \c [count=\i] in {S,H,H,S,H,H,H,H,H,H}{
+    \if\c S\node[g,fill=danger!75] at (0.5*\i-0.3,1.4) {\faTimes};
+    \else\node[g,fill=success!65!black] at (0.5*\i-0.3,1.4) {\faCheck};\fi}
+  \node[chip,font=\footnotesize] at (5.4,1.4) {$8/10 = 0.8$};
+  \begin{scope}[visible on=<2->]
+  \node[flabi,anchor=west] at (-0.3,0.65) {test day 2: 10 more grasps};
+  \foreach \c [count=\i] in {H,H,S,H,H,H,H,H,H,H}{
+    \if\c S\node[g,fill=danger!75] at (0.5*\i-0.3,0.1) {\faTimes};
+    \else\node[g,fill=success!65!black] at (0.5*\i-0.3,0.1) {\faCheck};\fi}
+  \node[chip,font=\footnotesize] at (5.4,0.1) {$9/10 = 0.9$};
+  \end{scope}
+  \node[chipr,font=\footnotesize,visible on=<3->] at (2.6,-0.85)
+    {two tests, two answers: which one is $P(\p{hold})$?};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{The robot needs $P(\p{hold})$}
+\small
+\begin{cardlist}
+\item No formula gives it.
+\item So we \textbf{test}: grasp, and count.
+\end{cardlist}
+\end{block}
+
+\begin{block}<2->{Definition: Frequency}
+\small
+\begin{cardlist}
+\item $k$ successes in $n$ trials $\to$ $k/n$.
+\end{cardlist}
+\end{block}
+
+\begin{alertblock}<3->{Two questions about $k/n$}
+\small
+\begin{cardlist}
+\item Does $k/n$ settle on one value?
+\item How far from it can we be?
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The table said: in one hundred and eight fires out of one thousand, a
+person was there and both sensors fired. The gripper holds nine times in
+ten. Who counted these numbers, and how sure are they? Take the grasp. No formula gives the probability that this gripper holds
+this kit. So the engineers test it. On test day one, the robot grasps the kit
+ten times. Eight grasps hold, two slip. The frequency is eight out of ten:
+zero point eight.}%
+\only<2>{On test day two, ten more grasps. This time nine hold. The frequency is
+zero point nine. The frequency is the number of successes k, divided by the
+number of trials n.}%
+\only<3>{Two tests, two different answers. Which one is the probability? This
+raises two questions. First: if we keep testing, does the frequency settle on
+one value? Second: after n tests, how far from that value can we still be?
+Two famous theorems answer them.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% Two grippers, 8 grasps each, grip force in newtons; both average 10 N.
+% Checked by ../verify_l10a.py ("mean/variance scatter").
+% \gpanel{y shift}{label}{values}{distances}{overlay for the sticks}
+\newcommand{\gpanel}[5]{%
+  \begin{scope}[shift={(0,#1)}]
+  \node[flabi,anchor=west] at (-0.55,1.25) {#2};
+  \draw[primary!60] (0,-1.05) -- (0,1.05);
+  \foreach \v in {5,10,15}{
+    \draw[primary!60] (-0.07,{(\v-10)*0.17}) -- (0,{(\v-10)*0.17});
+    \node[font=\scriptsize,anchor=east,text=primary!70] at (-0.08,{(\v-10)*0.17}) {\v};}
+  \draw[warning!85!black,dashed,thick] (0.1,0) -- (5.25,0);
+  \node[font=\scriptsize\bfseries,text=warning!70!black,anchor=west] at (5.28,0) {$\mu = 10$};
+  \begin{scope}[visible on=<#5->]
+  \foreach \x [count=\i] in {#3}{
+    \draw[secondary,line width=1.6pt] ({0.62*\i},0) -- ({0.62*\i},{(\x-10)*0.17});}
+  \foreach \d [count=\i] in {#4}{
+    \ifdim\d pt<0pt
+      \node[font=\scriptsize\bfseries,text=secondary!85!black,anchor=north] at ({0.62*\i},{\d*0.17-0.08}) {$\d$};
+    \else
+      \node[font=\scriptsize\bfseries,text=secondary!85!black,anchor=south] at ({0.62*\i},{\d*0.17+0.08}) {$\d$};
+    \fi}
+  \end{scope}
+  \foreach \x [count=\i] in {#3}{
+    \fill[primary] ({0.62*\i},{(\x-10)*0.17}) circle (0.085);}
+  \end{scope}}
+\begin{frame}{Definition: Mean and Variance}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[font=\scriptsize,text=primary!65,anchor=west] at (-0.55,4.05) {grip force (N), 8 grasps each};
+  \gpanel{2.55}{gripper A}{11,9,10,12,9,10,9,10}{+1,-1,0,+2,-1,0,-1,0}{2}
+  \gpanel{-0.35}{gripper B}{5,13,12,7,14,9,12,8}{-5,+3,+2,-3,+4,-1,+2,-2}{3}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{\stepb{1}\ Mean: the average force}
+\small $\mu = \frac{1}{n}\sum_i x_i = \frac{80}{8} = 10$ N, for both.
+\end{block}
+
+\begin{block}<2->{\stepb{2}\ Variance: average squared distance}
+\small $\mathrm{Var} = \frac{1}{n}\sum_i (x_i - \mu)^2$\\[1pt]
+A: $\frac{8}{8} = 1$\uncover<3->{,\quad B: $\frac{72}{8} = 9$}\\[1pt]
+\uncover<3->{$\sigma = \sqrt{\mathrm{Var}}$: A 1 N, B 3 N}
+\end{block}
+
+\begin{exampleblock}<4->{\stepb{3}\ One grasp: 1 = hold, 0 = slip}
+\small $\mu = p = 0.9$,\quad $\sigma = \sqrt{p(1-p)} = 0.3$
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Before we count grasps, we need two numbers that describe any
+measurement. Here are two grippers. Each one grasps the kit eight times, and
+a sensor measures the grip force in newtons. Each dot is one grasp. Add the
+eight forces of gripper A: eighty. Divide by eight: ten newtons. Gripper B
+also gives eighty, so also ten. This is the mean, mu: the plain average. It
+is drawn as the dashed line. Same mean. But look at the
+dots. Are these two grippers the same?}%
+\only<2>{No. The dots of A sit close to the line. Let us measure how close. For
+each dot, draw its distance to the mean: plus one, minus one, zero, plus two,
+and so on. Square each distance, so that minus and plus both count, and take
+the average. For A: one, one, zero, four, one, zero, one, zero. The sum is
+eight; divided by eight grasps, one. This is the variance: the average
+squared distance from the mean.}%
+\only<3>{Now gripper B. Its distances are long: minus five, plus three, plus two,
+minus three, plus four. Squared, they add to seventy two. Divided by eight:
+nine. Nine times the variance of A. The variance is in squared newtons, so we
+take its square root: the standard deviation, sigma. A is typically one
+newton away from its mean; B is typically three newtons away. Same mean, very
+different grippers. Which one would you trust with the kit?}%
+\only<4>{The same two numbers work for a single grasp, where the result is just one
+for a hold or zero for a slip. With p equal to zero point nine, the mean is
+zero point nine. The value one is zero point one away, the value zero is
+zero point nine away. The average squared distance is zero point zero one
+times zero point nine plus zero point eight one times zero point one: zero
+point zero nine. Its square root, sigma, is zero point three. Keep sigma in
+mind: in a few slides it controls how precise our estimate is.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{Sample Mean and Sample Variance}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.1,every node/.style={transform shape},
+  g/.style={circle,minimum size=0.40cm,inner sep=0pt,font=\scriptsize\bfseries,
+    text=white}]
+  % value 1 at y = 2.4, value 0 at y = 0; mean 0.8 at y = 1.92
+  \node[flabi,anchor=west] at (-0.6,3.5) {test day 1: 10 grasps, 1 = hold, 0 = slip};
+  \draw[primary!60] (0,-0.3) -- (0,2.7);
+  \foreach \v/\y in {0/0,1/2.4}{
+    \draw[primary!60] (-0.07,\y) -- (0,\y);
+    \node[font=\scriptsize,anchor=east,text=primary!70] at (-0.08,\y) {\v};}
+  \draw[warning!85!black,dashed,thick] (0.1,1.92) -- (5.3,1.92);
+  \node[chipy,font=\scriptsize,anchor=west] at (5.35,1.92) {$\bar{x} = 0.8$};
+  \begin{scope}[visible on=<2->]
+  \foreach \c [count=\i] in {0,1,1,0,1,1,1,1,1,1}{
+    \if\c0
+      \draw[secondary,line width=1.6pt] (0.5*\i,0) -- (0.5*\i,1.92);
+      \node[font=\scriptsize\bfseries,text=secondary!85!black,fill=white,inner sep=1pt]
+        at (0.5*\i,0.95) {$-0.8$};
+    \else
+      \draw[secondary,line width=1.6pt] (0.5*\i,1.92) -- (0.5*\i,2.4);
+    \fi}
+  \node[font=\scriptsize\bfseries,text=secondary!85!black] at (2.95,2.88) {each hold: $+0.2$};
+  \node[chipb,font=\scriptsize,anchor=north] at (2.75,-0.45)
+    {squares: $8 \times 0.04 + 2 \times 0.64 = 1.60$};
+  \end{scope}
+  \foreach \c [count=\i] in {0,1,1,0,1,1,1,1,1,1}{
+    \if\c0\node[g,fill=danger!75] at (0.5*\i,0) {\faTimes};
+    \else\node[g,fill=success!65!black] at (0.5*\i,2.4) {\faCheck};\fi}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{\stepb{1}\ Sample mean}
+\small $\bar{x} = \frac{1}{n}\sum_i x_i = \frac{8}{10} = 0.8$\\[1pt]
+For 0/1 data: $\bar{x} = k/n$, the frequency.
+\end{block}
+
+\begin{block}<2->{\stepb{2}\ Sample variance}
+\small $s^2 = \frac{1}{n-1}\sum_i (x_i - \bar{x})^2 = \frac{1.60}{9} = 0.178$\\[1pt]
+$s = 0.42$
+\end{block}
+
+\begin{alertblock}<3->{\stepb{3}\ Why $n - 1$?}
+\small $\bar{x}$ is fitted to the same data: it sits too close. Dividing by $n-1$ corrects this.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The robot does not know mu or sigma. It only has data. Here are the ten
+grasps of test day one as a scatter: a hold sits at one, a slip sits at zero.
+The sample mean, x bar, is their plain average: eight ones and two zeros,
+divided by ten, zero point eight. The dashed line. Look: this is exactly the
+frequency k over n. For yes or no data, the frequency is a sample mean. So
+every question about frequencies is a question about sample means.}%
+\only<2>{The sample variance measures the spread in the data, exactly as with the
+grippers. Draw each dot's distance to x bar. The eight holds are zero point
+two above: squared zero point zero four, times eight, zero point three two.
+The two slips are zero point eight below, long lines: squared zero point six
+four, times two, one point two eight. Total: one point six. Divide by n minus
+one, nine: zero point one seven eight. The square root, s, is zero point four
+two.}%
+\only<3>{Why divide by nine and not ten? Because x bar was computed from these
+same ten numbers, so it sits a little too close to them. The squared
+distances come out slightly too small. Dividing by n minus one corrects this.
+For large n, the difference does not matter.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\newcommand{\llnplot}[1]{%
+\begin{tikzpicture}
+\begin{axis}[width=7.6cm,height=5.6cm,xmode=log,xmin=1,xmax=10000,
+  ymin=0.4,ymax=1.02,xlabel={number of grasps $n$ (log scale)},
+  ylabel={frequency $k/n$},label style={font=\footnotesize},
+  tick label style={font=\scriptsize},
+  ytick={0.4,0.5,0.6,0.7,0.8,0.9,1.0},grid=major,grid style={primary!10},
+  axis line style={primary!60}]
+  \addplot[warning!85!black,dashed,very thick,domain=1:10000,samples=2] {0.9};
+  \addplot[secondary,thick,restrict x to domain=0:#1] table {../tmp/lln_run1.dat};
+  \addplot[danger!75,thick,restrict x to domain=0:#1] table {../tmp/lln_run2.dat};
+  \addplot[success!60!black,thick,restrict x to domain=0:#1] table {../tmp/lln_run3.dat};
+  \node[font=\scriptsize\bfseries,text=warning!70!black,anchor=south east]
+    at (axis cs:9000,0.905) {true value 0.9};
+\end{axis}
+\end{tikzpicture}}
+\begin{frame}{Law of Large Numbers}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\only<1>{\llnplot{2.31}}%
+\only<2>{\llnplot{4.61}}%
+\only<3->{\llnplot{9.22}}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Three test campaigns, simulated}
+\small
+\begin{cardlist}
+\item<1-> $n = 10$: 0.9, 0.8, 0.9
+\item<2-> $n = 100$: 0.89, 0.83, 0.94
+\item<3-> $n = 10\,000$: 0.897, 0.896, 0.902
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<4->{Law of Large Numbers}
+\small
+\begin{cardlist}
+\item As $n$ grows, $k/n \to p$.
+\item With many trials, $k/n$ is close to $p$.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Let us test many more times. This plot is a simulation of three test
+campaigns, with a gripper whose true success rate is zero point nine. The
+robot does not know this value. That is what it wants to learn. After ten
+grasps, the three campaigns give zero point nine, zero point eight, and zero
+point nine. They jump around.}%
+\only<2>{After one hundred grasps they are closer: zero point eight nine, zero
+point eight three, zero point nine four. Still not equal, but the jumps are
+smaller. The horizontal axis is on a log scale: each grid line is ten times
+more grasps.}%
+\only<3>{After ten thousand grasps, all three lines sit on the dashed line:
+zero point eight nine seven, zero point eight nine six, zero point nine zero
+two. Every campaign is within half a percent of the truth.}%
+\only<4>{This is the Law of Large Numbers. As the number of trials n grows, the
+frequency k over n gets as close as we want to the true probability p. So
+with many trials, the measured frequency is a good estimate of the
+probability. But the law says nothing about a small n. For that we need the
+second theorem.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\newcommand{\cltpanel}[4]{% n, file, sd, ymax
+\begin{tikzpicture}
+\begin{axis}[width=4.55cm,height=4.4cm,xmin=0.5,xmax=1.02,ymin=0,ymax=#4,
+  axis y line=none,axis x line=bottom,xtick={0.6,0.8,0.9,1.0},
+  tick label style={font=\scriptsize},axis line style={primary!60},
+  title={\footnotesize\bfseries $n = #1$},title style={yshift=-4pt},
+  clip=false]
+  \addplot[ybar,bar width=#3,fill=secondary!40,draw=secondary!80]
+    table {../tmp/#2};
+  \draw[warning!85!black,dashed,thick] (axis cs:0.9,0) -- (axis cs:0.9,#4);
+\end{axis}
+\end{tikzpicture}}
+% TEACHING-APPENDIX
+\begin{frame}{How Much Does One Estimate Vary?}
+\vspace{0.02cm}
+\centering
+\begin{minipage}[c]{0.32\textwidth}\centering
+\cltpanel{10}{clt_n10.dat}{0.085}{4.6}
+\end{minipage}%
+\begin{minipage}[c]{0.32\textwidth}\centering
+\uncover<2->{\cltpanel{100}{clt_n100.dat}{0.017}{14.5}}
+\end{minipage}%
+\begin{minipage}[c]{0.32\textwidth}\centering
+\uncover<3->{\cltpanel{1000}{clt_n1000.dat}{0.0043}{46}}
+\end{minipage}
+
+\vspace{0.05cm}
+{\scriptsize\color{primary!70} Each panel: the $n$-grasp test repeated 5\,000 times;
+bar height = how often each estimate $k/n$ came out.}
+
+\vspace{0.10cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{5\,000 estimates of $p$}
+\small
+\begin{cardlist}
+\item Most estimates are near 0.9.
+\item<2-> The spread gets \textbf{narrower} as $n$ grows.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.47\textwidth}
+\begin{exampleblock}<3->{Central Limit Theorem}
+\small
+\begin{cardlist}
+\item For large $n$: a \textbf{bell curve} around $p$.
+\item Small $n$ (10): not yet a bell.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{One test campaign gives one estimate. How much can we trust it? To see
+this, imagine repeating the whole ten-grasp test five thousand times, and
+drawing a bar for how often each result appears. With ten grasps, the
+estimate can only be zero point five, zero point six, up to one. Most results
+are near zero point nine, but zero point seven still happens often. The spread
+is wide, and lopsided, because the estimate cannot go above one.}%
+\only<2>{Now repeat the hundred-grasp test five thousand times. The spread is
+much narrower. Almost every estimate lies between zero point eight four and
+zero point nine six.}%
+\only<3>{With a thousand grasps, the bars are very narrow and centred on zero point
+nine. And look at its shape: a symmetric bell. This is the Central Limit
+Theorem. When n is large, the estimates follow a bell curve, the normal
+distribution, centred on the true value. With only ten trials the shape is
+not yet a bell, so the theorem is a statement about large n.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% The distribution of the average: 5000 tests of 100 grasps (seed 1100, the
+% same tests as clt_n100.dat), one bar per possible average k/100, with the
+% Normal(0.9, 0.03) the CLT predicts. Checked by ../verify_l10a.py.
+\begin{frame}{Central Limit Theorem: The Average Has a Bell Shape}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=7.6cm,height=5.8cm,xmin=0.77,xmax=1.01,ymin=0,ymax=17,
+  axis y line=none,axis x line=bottom,
+  xtick={0.80,0.84,0.90,0.96,1.00},
+  xticklabels={0.80,0.84,0.90,0.96,1.00},
+  xlabel={average $\bar{x}$ of one test (100 grasps)},
+  label style={font=\footnotesize},tick label style={font=\scriptsize},
+  axis line style={primary!60},clip=false]
+  \only<3->{\addplot[fill=warning!30,draw=none,domain=0.84:0.96,samples=60]
+    {exp(-(x-0.9)^2/(2*0.03^2))/(0.03*sqrt(2*pi))} \closedcycle;}
+  \addplot[ybar,bar width=0.0078,fill=secondary!45,draw=secondary!80]
+    table {../tmp/clt_n100_fine.dat};
+  \only<2->{\addplot[primary,very thick,domain=0.78:1.0,samples=120,smooth]
+    {exp(-(x-0.9)^2/(2*0.03^2))/(0.03*sqrt(2*pi))};}
+  \draw[warning!85!black,dashed,thick] (axis cs:0.9,0) -- (axis cs:0.9,15.7);
+  \node[font=\scriptsize\bfseries,text=warning!70!black,anchor=south]
+    at (axis cs:0.9,15.7) {true $p = 0.9$};
+  \node[chipb,font=\scriptsize,anchor=west,align=left] at (axis cs:0.772,12.4)
+    {bars: 5\,000\\real tests\\(empirical)};
+  \only<2->{\node[chip,draw=primary,font=\scriptsize,anchor=west,align=left]
+    at (axis cs:0.772,7.6) {curve: bell\\SE $= 0.03$\\(estimated)};}
+  \only<3->{\draw[<->,>=Stealth,warning!80!black,thick]
+    (axis cs:0.84,14.6) -- (axis cs:0.96,14.6);
+    \node[font=\scriptsize\bfseries,text=warning!70!black,fill=white,inner sep=1pt]
+    at (axis cs:0.935,14.6) {95\%};}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{\stepb{1}\ What is plotted?}
+\small
+\begin{cardlist}
+\item 100 grasps $\to$ one average $\bar{x}$.
+\item 5\,000 tests: the \textbf{spread of $\bar{x}$}.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<2->{\stepb{2}\ Central Limit Theorem}
+\small
+\begin{cardlist}
+\item For large $n$: $\bar{x}$ follows a \textbf{bell} around $\mu$.
+\item Width: $\mathrm{SE} = \sigma/\sqrt{n} = 0.3/10 = 0.03$.
+\end{cardlist}
+\end{exampleblock}
+
+\begin{block}<3->{\stepb{3}\ How much the average varies}
+\small
+\begin{cardlist}
+\item About 95\% within $\pm 2\,\mathrm{SE}$.
+\item $100\times$ the data: $\pm 0.006$.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The Law of Large Numbers says the frequency gets close to p as n grows. But we never test
+forever. We test, say, one hundred grasps, and get one average. How far from
+the truth can that one average be? Let us find out by simulation. Repeat the
+whole hundred-grasp test five thousand times, and draw a bar for how often
+each average comes out. These blue bars are real, simulated tests: we call
+this the empirical distribution. Be careful what it shows. It is not one
+grasp; one grasp is only zero or one. It is the distribution of the
+average.}%
+\only<2>{Look at the shape: a symmetric bell, centred on zero point nine. This is
+the Central Limit Theorem. When n is large, the average follows a bell
+curve, the normal distribution, centred on the true mean. The theorem even
+gives the width, the standard error: sigma divided by the square root of n.
+One grasp has sigma zero point three. Divide by the square root of one
+hundred, ten: zero point zero three. The dark curve is that bell, drawn from
+the formula alone. We call it the estimated distribution. It sits right on
+the bars.}%
+\only<3>{Now the useful part. About ninety five percent of a bell lies within
+two standard errors of its centre. So about ninety five percent of
+hundred-grasp tests land between zero point eight four and zero point nine
+six: that is how much the average varies. And n sits under a square root.
+One hundred times more data, ten thousand grasps, only divides the width by
+ten: plus or minus zero point zero zero six. Confidence is expensive. Keep
+this in mind: in a moment, a table will need billions of numbers.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+% TEACHING-APPENDIX
+\begin{frame}{The $1/\sqrt{n}$ Rule: Error Versus Number of Grasps}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.02,every node/.style={transform shape}]
+  % x from 0.80 to 1.00 over 6 cm: x = (v - 0.8) * 30
+  \draw[primary!60] (0,0) -- (6,0);
+  \foreach \v/\l in {0/0.80,1.5/0.85,3/0.90,4.5/0.95,6/1.00}{
+    \draw[primary!60] (\v,0) -- (\v,-0.08);
+    \node[font=\scriptsize,below] at (\v,-0.08) {\l};}
+  \draw[warning!85!black,dashed,thick] (3,0) -- (3,3.0);
+  \node[font=\scriptsize\bfseries,text=warning!70!black] at (3,3.2) {$p = 0.9$};
+  \foreach \y/\h/\l/\o in {2.4/1.8/{$n=100$: $\pm 0.06$}/1-,
+                          1.5/0.57/{$n=1\,000$: $\pm 0.019$}/2-,
+                          0.6/0.18/{$n=10\,000$: $\pm 0.006$}/3-}{
+    \begin{scope}[visible on=<\o>]
+    \draw[secondary,line width=2.4pt] ({3-\h},\y) -- ({3+\h},\y);
+    \draw[secondary,thick] ({3-\h},\y-0.12) -- ({3-\h},\y+0.12);
+    \draw[secondary,thick] ({3+\h},\y-0.12) -- ({3+\h},\y+0.12);
+    \fill[secondary] (3,\y) circle (0.07);
+    \node[font=\scriptsize,anchor=west,fill=white,inner sep=1pt] at ({3+\h+0.1},\y) {\l};
+    \end{scope}}
+\end{tikzpicture}
+
+{\scriptsize\color{primary!70} The interval that holds 95\% of the estimates}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Standard error}
+\small
+\begin{cardlist}
+\item $\mathrm{SE} = \sigma/\sqrt{n} = \sqrt{p(1-p)/n}$
+\item 95\% of estimates: within $\pm 1.96\,\mathrm{SE} \approx 2\,\mathrm{SE}$.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<2->{Worked: $n = 100$}
+\small
+\begin{cardlist}
+\item $\mathrm{SE} = 0.3 / \sqrt{100} = 0.03$
+\item $0.9 \pm 0.06$: about 95\% of tests.
+\end{cardlist}
+\end{exampleblock}
+
+\begin{alertblock}<3->{More grasps, smaller error}
+\small
+\begin{cardlist}
+\item $4\times$ the data $\to$ half the error.
+\item $100\times$ the data $\to$ $1/10$ of the error.
+\end{cardlist}
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The Central Limit Theorem also gives the width of the bell. It is called
+the standard error: sigma divided by the square root of n. For one grasp,
+sigma is zero point three, the square root of p times one minus p.
+About ninety five percent of all estimates fall within two standard errors of
+the truth. With one hundred grasps, that is plus or minus zero point zero
+six.}%
+\only<2>{Let us compute it. p is zero point nine, so p times one minus p is
+zero point zero nine, and sigma is zero point three. Divide sigma by the
+square root of one hundred, ten: zero point zero three. Two standard errors: zero point zero six. So a hundred-grasp test
+lands between zero point eight four and zero point nine six, about ninety
+five percent of the time.
+With a thousand grasps the interval shrinks to about plus or minus zero point
+zero one nine.}%
+\only<3>{With ten thousand grasps: plus or minus zero point zero zero six. Look
+at the price. n sits under a square root. Four times more data only halves
+the error. One hundred times more data divides it by ten. Confidence is
+expensive. Keep this in mind: in a moment, a table will need billions of
+numbers.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Confidence Interval}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  % x = (v - 0.78) * 25 cm, rows 0.19 cm apart
+  \draw[primary!60] (0,0) -- (5.5,0);
+  \foreach \v in {0.80,0.85,0.90,0.95,1.00}{
+    \draw[primary!60] ({(\v-0.78)*25},0) -- ({(\v-0.78)*25},-0.08);
+    \node[font=\scriptsize,below] at ({(\v-0.78)*25},-0.08) {\v};}
+  \draw[warning!85!black,dashed,thick] (3.0,0) -- (3.0,4.25);
+  \node[font=\scriptsize\bfseries,text=warning!70!black] at (3.0,4.45) {true $p = 0.9$ (unknown)};
+  \begin{scope}[visible on=<1>]
+  \cirowone
+  \end{scope}
+  \begin{scope}[visible on=<2->]
+  \input{../tmp/ci_rows.tex}
+  \end{scope}
+  \node[chipr,font=\scriptsize,visible on=<2->,anchor=west] at (5.35,3.23) {misses};
+  \node[font=\scriptsize,text=primary!65] at (2.75,-0.75) {each line: one test of 100 grasps, $\hat{p} \pm 1.96\,\mathrm{SE}$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{\stepb{1}\ An interval from one test}
+\small One test: 89 of 100, so $\hat{p} = 0.89$.\\[1pt]
+$\hat{p} \pm 1.96\,\mathrm{SE} = 0.89 \pm 0.061 = [0.83,\ 0.95]$
+\end{block}
+
+\begin{block}<2->{\stepb{2}\ Meaning of ``95\%''}
+\small
+\begin{cardlist}
+\item Repeat the test many times.
+\item About 95\% of the intervals contain $p$: here 19 of 20.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{\stepb{3}\ $P(\p{hold})$ as an interval}
+\small
+\begin{cardlist}
+\item Not $p = 0.89$, but $p \in [0.83, 0.95]$.
+\item Narrow interval = firm belief.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{The bell told us how much the average varies around the true p. Now start
+from one test. The robot has only one test: one hundred grasps, eighty nine hold.
+Its estimate, p hat, is zero point eight nine. It does not know p, so it
+computes the standard error from p hat: the square root of zero point eight
+nine times zero point one one, over one hundred, about zero point zero three
+one. Ninety five percent of a bell lies within one point nine six standard
+errors. So the ninety five percent confidence interval is zero point eight
+nine plus or minus zero point zero six one: from zero point eight three to
+zero point nine five.}%
+\only<2>{What does ninety five percent mean? Repeat the whole test twenty times,
+and build an interval each time. The intervals move, because each test is
+different. But most of them cross the dashed line, the true value. Here,
+nineteen of twenty contain p, and one misses, in red. That is the meaning: the
+interval contains the true p in about ninety five percent of the tests. We
+checked five thousand tests: ninety three percent. Close to ninety five, not
+equal, because the bell is an approximation.}%
+\only<3>{Why does this matter for an agent? Because it quantifies a belief. The
+robot does not just say the gripper holds with probability zero point eight
+nine. It says: I believe it lies between zero point eight three and zero
+point nine five. The width of the interval is how unsure the belief is. A
+narrow interval is a firm belief; a wide one is a weak belief. And more data
+makes it narrower, like one over the square root of n.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{What Should Remain After Today}
+\vspace{0.12cm}
+\begin{block}{Three things}
+\small
+\begin{cardlist}
+\item A \textbf{probability} is a degree of belief, \textbf{given} what the agent observed.
+\item \textbf{The joint table} answers any query: sum, divide, normalise.
+\item \textbf{From data to probability}: $k/n \to p$ (LLN); 95\% CI shrinks like $1/\sqrt{n}$ (CLT).
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 10b, from logic to belief}
+\small Why did AI move from logic to probability? An old answer, from Ibn Taymiyya.
+\end{exampleblock}
+
+\note{%
+Three things should stay with you. First, a probability is a degree of
+belief: how strongly the agent believes a sentence, given what it has
+observed. Second, the full joint table answers any question with three
+moves: sum, divide, normalise. Third, test counts give the probability: the Law of Large
+Numbers makes a frequency settle on the true probability, and the confidence
+interval shrinks like one over the square root of n. Bayes' rule, the step
+from prior to posterior, opens Lecture 11a; its slides are in the appendix.
+Next lecture we step back and ask a deeper question: why did AI move
+from logic to probability at all? We will hear an answer seven hundred years
+old.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Map: What We Answered}
+\vspace{0.1cm}
+\centering
+\begin{tikzpicture}[scale=0.92,every node/.style={transform shape}]
+  \node[mmc] (c) at (0,0.05) {Uncertainty I\\probability \& Bayes};
+  \mapbranch{-4.95,2.55}{secondary}{b1}{1. Beliefs as numbers}{\yes\ ``Unknown'' has no degree\\\yes\ Belief given evidence}
+  \mapbranch{0,2.55}{primary}{b2}{2. Worlds with weights}{\yes\ A weight for every world\\\yes\ Three axioms}
+  \mapbranch{4.95,2.55}{success}{b3}{3. Answering questions}{\yes\ Sum, divide, normalise\\\yes\ 0.20 $\to$ 0.53 $\to$ 0.93}
+  \mapbranch{-4.95,-0.75}{warning}{b4}{4. Where numbers come from}{\yes\ LLN; 95\% CI $\sim 1/\sqrt{n}$\\\yes\ $2^n$ cells: too many}
+  \mapbranch{4.95,-0.75}{danger}{b5}{Appendix $\to$ Lecture 11a}{Independence, Bayes' rule:\\taught next week}
+  \draw[mmw=secondary] (c.west) to[out=180,in=-90] (b1l.south);
+  \draw[mmw=primary] (c.north) -- (b2l.south);
+  \draw[mmw=success] (c.east) to[out=0,in=-90] (b3l.south);
+  \draw[mmw=warning] (c.south west) to[out=210,in=0] (b4.east);
+  \draw[mmw=danger] (c.south east) to[out=-30,in=180] (b5.west);
+  \node[mmx,draw=secondary,dashed] at (0,-2.75) {next, Lecture 10b: why AI moved from logic to belief};
+\end{tikzpicture}
+
+\note{%
+We are back at the map, and every question has an answer. Logic can only
+say unknown; a probability says how strongly, given the evidence. A
+probability is a weight on possible worlds, and it follows three axioms. The
+robot computes its beliefs from the joint table with three moves, sum,
+divide and normalise: zero point two, zero point five three, zero point nine
+three. The numbers come from counting, and a confidence interval shrinks
+like one over the square root of n. The full table has two to the power n
+cells. Independence and Bayes' rule, which fix that, open Lecture 11a; the
+slides are in the appendix of this deck. Next lecture: why AI moved from logic to belief.%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 10b} --- From logic to belief.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~12.1, 8.1; Hallaq (1993)\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+%=====================================================================
+% Part 5 was not presented in class; it opens Lecture 11a (moved 2026-11-21).
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries Appendix}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries Independence and Bayes' Rule}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}\par
+\vspace{0.40cm}
+{\large\itshape\color{primary!75}Taught in Lecture 11a. Kept here for reading.}
+\vfill
+\end{center}
+\end{frame}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Size of the Joint Table: $2^n$ Cells}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape}]
+  % bar length = log10(cells) * 0.13 cm
+  \node[flabi,anchor=west] at (-1.3,2.45) {Boolean variables $n$ \quad cells $= 2^n$ (log scale)};
+  \foreach \y/\n/\l/\c/\t/\o in {1.8/3/0.12/success/8/1-,
+       1.0/10/0.39/warning/{1\,024}/2-,
+       0.2/30/1.17/danger/{1.07 billion}/3-,
+       -0.6/100/3.91/danger/{$1.3 \times 10^{30}$}/4-}{
+    \begin{scope}[visible on=<\o>]
+    \node[font=\footnotesize\bfseries,anchor=east] at (-0.15,\y) {$n = \n$};
+    \fill[\c!55] (0,\y-0.2) rectangle (\l,\y+0.2);
+    \node[font=\footnotesize,anchor=west] at (\l+0.1,\y) {\t};
+    \end{scope}}
+  \node[font=\scriptsize,text=primary!65,visible on=<4->,align=center] at (2.6,-1.45)
+    {summing them at $10^{9}$ cells per second:\\about $4 \times 10^{13}$ years};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{alertblock}{Three costs}
+\small
+\begin{cardlist}
+\item \textbf{Space}: $2^n$ numbers to store.
+\item \textbf{Time}: summing $2^n$ cells.
+\item<3-> \textbf{Data}: $\pm 0.006$ needs 10\,000 trials per cell.
+\end{cardlist}
+\end{alertblock}
+
+\begin{block}<4->{Question}
+\small Which variables do \textbf{not} affect each other?
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{We now know how to compute from the table, and how to fill it from
+data. But look at the size of the table. Three Boolean
+variables give eight cells.}%
+\only<2>{Ten variables give one thousand and twenty four cells.}%
+\only<3>{A rescue robot with thirty Boolean sensor readings needs about one
+billion cells. And remember the confidence interval. Each cell is a probability that we must
+estimate from data. For a confidence interval of plus or minus zero point
+zero zero six, we needed ten thousand trials. A billion cells, each needing
+ten thousand trials: that data does not exist.}%
+\only<4>{One hundred variables: about ten to the power thirty cells, far more
+than any computer can hold. Even at one billion cells per second, summing
+them would take about forty thousand billion years. Space, time and data all grow as two to
+the power n. So the full joint table is correct, but it is too large for many
+variables. Which variables are independent of each other?}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Independence}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape},
+  tb/.style={draw=primary!50,thick,rounded corners=4pt,font=\footnotesize,align=center}]
+  \node[tb,fill=danger!8,minimum width=4.6cm,minimum height=1.35cm] (big) at (0,1.6)
+    {$\Pb(\Per,\Hea,\Voi,\p{Weather})$\\$8 \times 4 = 32$ cells};
+  \begin{scope}[visible on=<2->]
+  \node[tb,fill=secondary!8,minimum width=2.75cm,minimum height=1.1cm] (l) at (-1.25,-0.6)
+    {$\Pb(\Per,\Hea,\Voi)$\\8 cells};
+  \node[tb,fill=warning!12,minimum width=1.7cm,minimum height=1.1cm] (r) at (1.75,-0.6)
+    {$\Pb(\p{Weather})$\\4 cells};
+  \draw[farr] (big.south) -- (l.north);
+  \draw[farr] (big.south) -- (r.north);
+  \node[chipg,font=\footnotesize] at (0.25,-1.65) {$8 + 4 = 12$ cells, not 32};
+  \end{scope}
+\end{tikzpicture}
+
+{\scriptsize\color{primary!70} Weather in Riyadh: sunny, cloudy, dusty, rainy}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Definition: Independence}
+\small
+\begin{cardlist}
+\item $P(a \cond b) = P(a)$
+\item Same: $P(a \land b) = P(a)\,P(b)$.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<2->{Effect on the table}
+\small
+\begin{cardlist}
+\item Knowing $b$ does not change $P(a)$.
+\item One big table $\to$ small tables.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Add a fourth variable: the weather in Riyadh, with four values, sunny,
+cloudy, dusty or rainy. The joint table grows to eight times four, thirty two
+cells. But does the weather outside tell us anything about the person inside
+the burning building? No. Two variables are independent when learning one
+tells us nothing about the other. In symbols: P of a given b equals P of a.
+Equivalently, P of a and b is the product P of a times P of b.}%
+\only<2>{Then the big table splits into two small ones: eight cells for the
+room, and four cells for the weather. Any cell of the big table is just a
+product of one cell from each. Twelve numbers instead of thirty two. With
+many independent groups, the saving is huge: the exponent splits into
+small pieces. Independence is the idea behind Lecture 11, Bayesian networks,
+and we will study it there in depth. The second problem: tests give the
+probability of heat given a person, but the robot needs the probability of a
+person given heat.}%
+}
+\end{frame}
+%---------------------------------------------------------------------
+\begin{frame}{Heat and Voice: Not Independent}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.10,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,2.3) {probability of a voice};
+  \fill[secondary!50] (0,1.45) rectangle (0.16*10,1.85);
+  \node[font=\footnotesize,anchor=west] at (1.7,1.65) {$P(\voi) = 0.16$};
+  \begin{scope}[visible on=<2->]
+  \fill[warning!60] (0,0.75) rectangle (0.341*10,1.15);
+  \node[font=\footnotesize,anchor=west] at (3.5,0.95) {$P(\voi \cond \hea) = 0.341$};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \node[chip,draw=danger!70,fill=danger!8,font=\footnotesize] (P) at (2.2,-0.35) {\icP\ $\Per$};
+  \node[chip,font=\footnotesize] (H) at (0.8,-1.55) {\icH\ $\Hea$};
+  \node[chip,font=\footnotesize] (V) at (3.6,-1.55) {\icV\ $\Voi$};
+  \draw[farr] (P) -- (H); \draw[farr] (P) -- (V);
+  \node[font=\scriptsize,text=primary!65] at (2.2,-2.15) {one cause, two effects};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{alertblock}<2->{Test: $P(\voi \cond \hea) = P(\voi)$?}
+\small
+\begin{cardlist}
+\item $0.116 / 0.34 = 0.341 \ne 0.16$
+\item Not independent: no split.
+\end{cardlist}
+\end{alertblock}
+
+\begin{exampleblock}<3->{Common cause: the person}
+\small
+\begin{cardlist}
+\item Both come from the \textbf{person}.
+\item If we knew $\Per$\ldots{} still dependent?
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Can we split our own table the same way? Test Heat and Voice. The
+microphone hears a voice with probability zero point one six.}%
+\only<2>{But given heat, a voice has probability zero point one one six over
+zero point three four, zero point three four one. That is twice as likely.
+So Heat and Voice are not independent, and the table does not split.}%
+\only<3>{Why are they dependent? The camera does not measure sound. Both
+sensors react to the same cause: the person. A person produces heat and a voice.
+Keep a question for Lecture 11: if we already knew whether the person is
+there, would heat still change the probability of a voice? A second problem
+remains. Engineers test the sensor given the cause: given a
+person, how often does the camera detect heat? The robot needs the reverse: given
+heat, what is the probability of a person? Bayes' rule computes the reverse.}%
+}
+\end{frame}
+
+%---------------------------------------------------------------------
+% Bayes' rule on the robot: 0.9 x 0.2 / 0.34 = 0.529 (same as the table).
+\begin{frame}{Definition: Bayes' Rule}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.45\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.05,every node/.style={transform shape}]
+  \node[chip,draw=danger!70,fill=danger!8,font=\small,minimum width=2.4cm] (P) at (0,1.6) {\icP\ $\Per$ \ (cause)};
+  \node[chip,font=\small,minimum width=2.4cm] (H) at (0,-0.6) {\icH\ $\Hea$ \ (effect)};
+  \draw[farr,line width=1.6pt,success!55!black] ([xshift=-0.62cm]P.south) -- ([xshift=-0.62cm]H.north)
+    node[midway,left,font=\scriptsize,text=success!40!black,align=right] {$P(\hea \cond \per)$\\$= 0.9$\\tested};
+  \begin{scope}[visible on=<2->]
+  \draw[farr,line width=1.6pt,danger!70] ([xshift=0.62cm]H.north) -- ([xshift=0.62cm]P.south)
+    node[midway,right,font=\scriptsize,text=danger!75!black,align=left] {$P(\per \cond \hea)$\\$= \;?$\\needed};
+  \end{scope}
+  \node[font=\scriptsize,text=primary!65] at (0,-1.25) {$P(\per) = 0.2$,\ \ $P(\hea) = 0.34$};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.51\textwidth}
+\begin{block}<3->{The product rule, both ways}
+\small $P(a \land b) = P(a \cond b)\,P(b) = P(b \cond a)\,P(a)$
+\end{block}
+\begin{block}<4->{Definition: Bayes' rule}
+\centering
+$\displaystyle \underbrace{P(a \cond b)}_{\color{success!50!black}\text{posterior}}
+ = \frac{\overbrace{P(b \cond a)}^{\color{warning!70!black}\text{likelihood}}\;
+         \overbrace{P(a)}^{\color{secondary}\text{prior}}}
+        {\underbrace{P(b)}_{\color{primary!70}\text{evidence}}}$
+\end{block}
+\begin{exampleblock}<5->{In the rescue room}
+\small $P(\per \cond \hea) = \dfrac{0.9 \times 0.2}{0.34} = 0.529$\quad \yes
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Here is the problem every sensor has. Engineers test the camera
+from cause to effect: put a person in the room, and the camera
+detects heat in nine tests out of ten. P of heat given person is zero point nine.}%
+\only<2>{But the robot needs the reverse. It detects heat, the effect, and
+must judge the cause: is a person there? It needs P of person given heat,
+not P of heat given person.}%
+\only<3>{Remember the product rule from Part 3. P of a and b is P of a given b
+times P of b. But a and b can swap places: it is also P of b given a times
+P of a. Two ways to write the same number.}%
+\only<4>{Set the two equal and divide by P of b. That is Bayes' rule: P of a
+given b equals P of b given a, times P of a, divided by P of b. It computes
+P of a given b from P of b given a. Each part has a name. P of a is the prior: the belief
+before the observation. P of b given a is the likelihood: how the evidence
+behaves for this cause. P of b is the evidence. And P of a given b is the
+posterior: the belief after the observation.}%
+\only<5>{Try it on the robot. P of heat given person, zero point nine. Times P
+of person, zero point two. Divided by P of heat, zero point three four. The
+answer is zero point five two nine: exactly the zero point five three we got
+from the full table in Part 3. But this time we needed only three numbers,
+and they are the numbers engineers can actually measure.}%
+}
+\end{frame}
+
+%---------------------------------------------------------------------
+% Prior, likelihood, posterior on the robot: 0.20 -> 0.53 (heat) -> 0.93
+% (heat and voice, read from the table in Part 3). Checked by ../verify_l10a.py.
+% \beliefbar{y}{value}{label}{colour}: a 0..1 bar, 4.4 cm long
+\newcommand{\beliefbar}[4]{%
+  \fill[primary!7] (0,#1-0.18) rectangle (4.4,#1+0.18);
+  \fill[#4] (0,#1-0.18) rectangle ({4.4*#2},#1+0.18);
+  \draw[primary!35] (0,#1-0.18) rectangle (4.4,#1+0.18);
+  \node[font=\footnotesize\bfseries,anchor=west] at (4.48,#1) {#2};
+  \node[font=\scriptsize\bfseries,text=primary!75,anchor=south west] at (0,#1+0.18) {#3};}
+\begin{frame}{Prior and Posterior: Where Each Number Comes From}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.50\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.08,every node/.style={transform shape}]
+  \node[flabi,anchor=west] at (-0.1,3.55) {the robot's belief in $\per$};
+  \beliefbar{2.85}{0.20}{prior: before looking}{secondary!65}
+  \begin{scope}[visible on=<2->]
+  \node[chipy,font=\scriptsize] (h) at (2.2,1.75) {\icH\ observe heat:\ $\times\,0.9$,\ $\div\,0.34$};
+  \draw[farr] (3.85,2.62) -- (3.85,2.0);
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \draw[farr] (3.85,1.5) -- (3.85,0.88);
+  \beliefbar{0.65}{0.53}{posterior: after the heat}{success!60!black}
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \node[chipy,font=\scriptsize] (v) at (2.2,-0.45) {\icV\ then a voice: the same rule again};
+  \draw[farr] (3.85,0.42) -- (3.85,-0.2);
+  \draw[farr] (3.85,-0.7) -- (3.85,-1.32);
+  \beliefbar{-1.55}{0.93}{new posterior}{success!60!black}
+  \node[font=\scriptsize,text=primary!65] at (2.2,-2.25) {the posterior after heat is the prior for the voice};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{block}{Measured from data}
+\small
+\begin{cardlist}
+\item \textbf{Prior} $P(\per) = 0.2$: count past fires.
+\item<2-> \textbf{Likelihood} $P(\hea \cond \per) = 0.9$: test the camera.
+\end{cardlist}
+\end{block}
+
+\begin{exampleblock}<3->{Computed, never measured}
+\small
+\begin{cardlist}
+\item \textbf{Evidence}: $0.9(0.2) + 0.2(0.8) = 0.34$
+\item \textbf{Posterior}: $0.18 / 0.34 = 0.53$
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Bayes' rule has four parts with names. Where does each number come
+from? Start with the prior: what the robot believes before it looks. Here,
+P of person is zero point two. Where did that come from? From counting, the
+way we counted grasps in Part 4. In past fires, about one room in five had a
+person in it. The prior is a frequency from records.}%
+\only<2>{Then the robot observes heat. To use it, it needs the likelihood: how
+the camera behaves. That also comes from counting, in a lab. Put a person in
+a test room a hundred times: the camera detects heat ninety times. Leave the
+room empty, with hot spots from the fire: the camera detects heat twenty times. So P of
+heat given person is zero point nine, and given no person, zero point two.
+These are measured, with a confidence interval like any frequency.}%
+\only<3>{Now the robot computes. The evidence, P of heat, is never measured
+directly: it is the sum over both cases. Zero point nine times zero point
+two, plus zero point two times zero point eight: zero point three four. Then
+Bayes: zero point one eight over zero point three four, zero point five
+three. That is the posterior: what the robot believes after looking. The
+bar grows from zero point two to zero point five three. Nobody measured this
+number. It was computed from numbers that can be measured.}%
+\only<4>{Then the microphone hears a voice. The robot does the same thing again,
+and its prior is now zero point five three, the posterior after heat. The new
+posterior is zero point nine three, the number we read from the table in
+Part 3. This is how an agent learns: prior, observe, posterior, and the
+posterior becomes the next prior. How the two sensors combine in detail is
+the subject of Lecture 11, on Bayesian networks.}%
+}
+\end{frame}
+
+%---------------------------------------------------------------------
+% The clinic puzzle solved: P(d|t) = 0.9 x 0.1 / 0.27 = 1/3.
+% 1000 dots, 40 x 25. Sick = the 10 x 10 block top left; its first 9 rows (90)
+% test positive. Healthy positives = columns 10-39, rows 0-5 (30 x 6 = 180).
+% \pblock{cx from}{cx to}{cy from}{cy to}{colour}: a block of patient dots
+\newcommand{\pblock}[5]{%
+  \foreach \cx in {#1,...,#2}{\foreach \cy in {#3,...,#4}{%
+    \fill[#5] (0.16*\cx,-0.16*\cy) circle (0.056);}}}
+\begin{frame}{Bayes on the Clinic: Why Only 1 in 3}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={transform shape}]
+  \node[flabi] at (3.1,-4.25) {1\,000 screened patients, one dot each};
+  \pblock{0}{39}{0}{24}{primary!18}
+  \begin{scope}[visible on=<2->]
+  \pblock{0}{9}{0}{9}{danger!75}
+  \draw[danger!70,thick,rounded corners=2pt] (-0.11,0.11) rectangle (1.55,-1.55);
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=east] at (-0.15,-0.72) {sick};
+  \node[font=\scriptsize\bfseries,text=danger!75!black,anchor=east] at (-0.15,-1.02) {100};
+  \end{scope}
+  \begin{scope}[visible on=<3->]
+  \pblock{10}{39}{0}{5}{warning!75}
+  \draw[warning!85!black,line width=1.4pt,rounded corners=2pt] (-0.09,0.09) rectangle (1.53,-1.37);
+  \draw[warning!85!black,line width=1.4pt,rounded corners=2pt] (1.51,0.09) rectangle (6.33,-0.89);
+  \node[font=\scriptsize\bfseries,text=warning!60!black,anchor=south] at (3.92,0.09) {healthy but positive: 180};
+  \end{scope}
+  \begin{scope}[visible on=<4->]
+  \fill[white,opacity=0.82] (-0.11,-1.40) rectangle (1.55,-1.55);
+  \fill[white,opacity=0.82] (1.53,-0.92) rectangle (6.35,-3.95);
+  \fill[white,opacity=0.82] (-0.11,-1.57) rectangle (1.53,-3.95);
+  \node[chipy,font=\scriptsize] at (3.1,-2.45) {positive: $90 + 180 = 270$};
+  \end{scope}
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}<4->{Among the 270 positives}
+\small
+\begin{cardlist}
+\item 90 sick, 180 healthy.
+\item $P(\dd \cond \tp) = 90/270 = 1/3$.
+\end{cardlist}
+\end{block}
+\begin{exampleblock}<5->{Bayes' rule says the same}
+\small $\dfrac{P(\tp \cond \dd)\,P(\dd)}{P(\tp)} = \dfrac{0.9 \times 0.1}{0.27} = 0.333$
+\end{exampleblock}
+\begin{alertblock}<6->{The base rate is the prior}
+\small $P(\dd) = 0.1$: few are sick. 20\% false alarms on 900 healthy beat 90\% hits on 100 sick.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+\only<1>{Back to the clinic puzzle. The test finds ninety percent of the sick,
+yet only one positive in three is sick. Let us draw it. Here are the one
+thousand patients, one dot each.}%
+\only<2>{One hundred of them are sick, in red. That is P of disease, zero point
+one. Most people are healthy.}%
+\only<3>{Now the test. It finds ninety of the hundred sick patients: the box
+around the first nine rows of red. But it also says positive for one hundred
+and eighty healthy people: twenty percent of nine hundred, in orange. Those
+are false alarms. In total, two hundred and seventy positive tests.}%
+\only<4>{Keep only the positive tests. Ninety are sick, one hundred and eighty
+are healthy. So a positive test means sick with probability ninety over two
+hundred and seventy: one third.}%
+\only<5>{Bayes' rule gives the same answer without drawing a single dot. P of
+positive given disease, zero point nine, times P of disease, zero point one,
+divided by P of positive, zero point two seven: zero point three three
+three.}%
+\only<6>{The lesson is the base rate, which is just the prior: P of disease, zero
+point one. The disease is rare. A small false-alarm
+rate on the many healthy people produces more positives than a high hit rate
+on the few sick ones. Forgetting the base rate is called the base-rate
+fallacy, and doctors, judges and AI systems all make it. Bayes' rule
+avoids it, because P of disease is a factor in the formula.}%
+}
+\end{frame}
+
+\end{document}

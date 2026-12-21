@@ -1,0 +1,146 @@
+% ================================================================ ANSWERS
+\section{Answers to Your turn}\label{sec:answers}
+Compare every \emph{step}, not only the final number. A different but correct shortest plan, or a correct answer with different rounding, is fine.
+
+% ---------------------------------------------------------------- Chapter 1
+\Ans{1.1 (security robot)}
+\textbf{(a)} Only $\p{Move}(\mathrm{Office},\mathrm{GateA})$ and $\p{Move}(\mathrm{Office},\mathrm{GateB})$. $\p{Lock}(g)$ needs $\p{At}(g)$, which is false in $s_0$. $\p{Arm}$ needs $\p{Locked}(\mathrm{GateA})$ and $\p{Locked}(\mathrm{GateB})$; neither is in $s_0$, so both are false (closed world).\\
+\textbf{(b)} $s_1=\{\p{At}(\mathrm{GateA}),\allowbreak\p{Unlocked}(\mathrm{GateA}),\allowbreak\p{Unlocked}(\mathrm{GateB})\}$; \ $s_2=\{\p{At}(\mathrm{GateA}),\allowbreak\p{Locked}(\mathrm{GateA}),\allowbreak\p{Unlocked}(\mathrm{GateB})\}$.\\
+\textbf{(c)} $\p{Move}(\mathrm{Office},\mathrm{GateA})$, $\p{Lock}(\mathrm{GateA})$, $\p{Move}(\mathrm{GateA},\mathrm{GateB})$, $\p{Lock}(\mathrm{GateB})$, $\p{Move}(\mathrm{GateB},\mathrm{Office})$, $\p{Arm}$: \textbf{6 actions} (the mirror plan via GateB first is also correct). No shorter plan: the three goal facts need $\p{Lock}(\mathrm{GateA})$, $\p{Lock}(\mathrm{GateB})$ and $\p{Arm}$; the robot must reach the first gate, move to the second gate, and come back to the Office for $\p{Arm}$: 3 moves. $3+3=6$.\\
+\textbf{(d)} $\p{Arm}$: relevant (adds $\p{Armed}$, deletes nothing). $\p{Lock}(\mathrm{GateA})$: relevant (adds $\p{Locked}(\mathrm{GateA})$; deletes $\p{Unlocked}(\mathrm{GateA})\notin G$). $\p{Move}(\mathrm{Office},\mathrm{GateA})$: not relevant (adds $\p{At}(\mathrm{GateA})\notin G$). Regression through $\p{Arm}$: $(G-\{\p{Armed}\})\cup\PRE=\{\p{At}(\mathrm{Office}),\p{Locked}(\mathrm{GateA}),\p{Locked}(\mathrm{GateB})\}$.\\
+\textbf{(e)} $h(s_0)=3\le h^{*}(s_0)=6$. Here every action adds \emph{at most one} goal fact, so each missing goal fact needs its own action even when preconditions are ignored. Goal count is then the relaxed cost, and the relaxation never overestimates. In the coffee robot, $\p{Serve}$ added two goal facts at once.
+
+\Ans{1.2}
+(i) False: a goal is a partial state; any state that contains it satisfies it. \
+(ii) True: $h=0$ means every goal fact is in $s$, so $G\subseteq s$. \
+(iii) False: removing preconditions only removes rules, so every real plan still works and the relaxed plan can only be shorter or equal. \
+(iv) True: breadth-first search pops nodes in order of depth, so the first goal it pops has the fewest actions.
+
+\Ans{1.3 (shared resources)}
+\textbf{(a)} No. $\p{StartPrint}(s)$ needs $\p{PrinterFree}$ and deletes it. After Sara starts, $\p{PrinterFree}$ is false, so $\p{StartPrint}(\mathrm{Omar})$ is not applicable. Only $\p{FinishPrint}(\mathrm{Sara})$ adds $\p{PrinterFree}$ back, and it also deletes $\p{Printing}(\mathrm{Sara})$. A fact that one action deletes and another adds back works as a \textbf{shared resource}: it allows one use at a time.\\
+\textbf{(b)} $\p{PrinterFree}$ stays true after a start, so a second $\p{StartPrint}$ is applicable at once. The model then allows two jobs on one printer, and the planner can return a plan that cannot run in the real laboratory. Nothing in the language warns you: a missing delete is a modelling error, not a syntax error.\\
+\textbf{(c)} Name the printers: $\p{PrinterFree}(p)$ for $p\in\{P_1,P_2\}$. $\p{StartPrint}(s,p)$ needs $\p{PrinterFree}(p)$ and $\p{Waiting}(s)$, adds $\p{Printing}(s,p)$, and deletes $\p{PrinterFree}(p)$ and $\p{Waiting}(s)$. $\p{FinishPrint}(s,p)$ adds $\p{PrinterFree}(p)$ back. Two students can now print at the same time on different printers, never on the same one.
+
+% ---------------------------------------------------------------- Chapter 2
+\Ans{2.1 (sleep and passing)}
+\textbf{(a)} $P(\p{pass})=0.42+0.16=0.58$. $P(\p{sleep})=0.42+0.18=0.60$. $P(\p{sleep}\lor\p{pass})=0.60+0.58-0.42=0.76$. Check: $1-P(\neg\p{sleep},\neg\p{pass})=1-0.24=0.76$.\\
+\textbf{(b)} $P(\p{sleep}\cond\p{pass})=0.42/0.58=0.724$; $P(\p{pass}\cond\p{sleep})=0.42/0.60=0.70$. Not equal: the same 0.42 is divided by two different conditions, $P(\p{pass})$ and $P(\p{sleep})$.\\
+\textbf{(c)} $P(\p{pass}\cond\neg\p{sleep})=0.16/0.40=0.40$. Not independent: $P(\p{pass}\cond\p{sleep})=0.70\neq P(\p{pass})=0.58$; or $0.42\neq0.60\times0.58=0.348$.\\
+\textbf{(d)} No. The table shows that the two go together, not why. A third factor, such as good study habits, could raise both.
+
+\Ans{2.2}
+(i) Uncertainty: the bus will or will not arrive in time; we do not know which. \
+(ii) Vagueness: the temperature is known; ``cool'' has no sharp boundary. \
+(iii) Uncertainty: the bone is broken or not; the fact is hidden. \
+(iv) Vagueness: we can count the 9 people; ``long'' has no sharp boundary. \
+(v) Noisy sensors. \ (vi) Laziness. \ (vii) Other agents.
+
+\Ans{2.3}
+(a) $(181-160)/(190-160)=21/30=0.7$. (b) Nothing is hidden: his height is known. 0.7 says how well the word ``tall'' fits 181\,cm (a degree of truth), not a chance that something unknown is true.
+
+% ---------------------------------------------------------------- Chapter 3
+\Ans{3.1 (date-sorting machine)}
+\textbf{(a)} 100 bad dates, 80 flagged. 900 good dates, $0.15\times900=135$ flagged.\\
+\textbf{(b)} $P(\p{flag})=0.8\times0.1+0.15\times0.9=0.215$. $P(\p{bad}\cond\p{flag})=0.08/0.215=0.372$. Prior $P(\p{bad})=0.1$; likelihood $P(\p{flag}\cond\p{bad})=0.8$; evidence $P(\p{flag})=0.215$; posterior 0.372.\\
+\textbf{(c)} The false-flag rate (15\%). It acts on 900 good dates and produces 135 false flags, more than the 80 true ones. Even a perfect camera on bad dates gives only $100/(100+135)=0.426$.\\
+\textbf{(d)} $P(\neg\p{flag})=0.785$; $P(\p{bad}\cond\neg\p{flag})=0.2\times0.1/0.785=0.0255$. About 2.5\% of the dates that pass are bad, down from 10\%.
+
+\Ans{3.2 (lost phone)}
+\textbf{(a)} Likelihood of the miss: Food court $1-0.7=0.3$; Cinema 1; Parking 1. $P(\p{miss})=0.5\times0.3+0.3\times1+0.2\times1=0.65$.\\
+\textbf{(b)} Food court $0.15/0.65=0.231$; Cinema $0.3/0.65=0.462$; Parking $0.2/0.65=0.308$. They add to 1.\\
+\textbf{(c)} The Cinema, now the most likely zone. No: the miss lowers the Food court from 0.5 to 0.231, not to 0, because the guard misses a phone that is there 30\% of the time.
+
+% ---------------------------------------------------------------- Chapter 4
+\Ans{4.1 (late delivery)}
+\textbf{(a)} $P$ 1, $Q$ 2, $R$ 1, $S$ 4, $T$ 2, $U$ 2: \textbf{12}. Full joint $2^6-1=$ \textbf{63}.\\
+\textbf{(b)} The only path between $P$ and $R$ is $P\to Q\to S\leftarrow R$.
+(i) Collider $S$; neither $S$ nor a descendant is observed: blocked, \textbf{d-separated}.
+(ii) $U$ is a descendant of $S$ ($S\to T\to U$): the collider opens, \textbf{not} d-separated.
+(iii) $Q$ is observed, so the chain $P\to Q\to S$ is blocked at $Q$: \textbf{d-separated} (one blocked node is enough).
+(iv) $Q\to S\to T$ is a chain with $S$ observed: blocked, \textbf{d-separated}.
+(v) $P\to Q\to S\to T\to U$: all chains, nothing observed, open: \textbf{not} d-separated.\\
+\textbf{(c)} A bad review makes a late order more likely. A late order needs a cause, so the two causes now compete to explain it: if one is found, the other is usually less needed (each cause makes a late order more likely). That is explaining away, opened by a descendant of the collider.
+
+\Ans{4.2}
+(a) Down: the low battery already explains the dead phone (explaining away). This direction holds because each cause makes a dead phone more likely, as the question states; the tables decide how large the drop is. (b) Up: something else must explain it, and the hot car is the remaining cause. (c) No: $D$ is a collider and it is not observed, so the path is blocked and $B\ci H$.
+
+% ---------------------------------------------------------------- Chapter 5
+\Ans{5.1 (was it the rain?)}
+\textbf{(a)} Drop $W$ and $Y$ (not ancestors of $R$ or $L$). Hidden: $T$ and $O$.\\
+\textbf{(b)} $g(t)=0.1\times0.9+0.9\times0.5=0.54$; \ $g(\neg t)=0.1\times0.7+0.9\times0.05=0.115$.\\
+\textbf{(c)} $P(r,l)=0.3\,(0.8\times0.54+0.2\times0.115)=0.3\times0.455=0.1365$. $P(\neg r,l)=0.7\,(0.2\times0.54+0.8\times0.115)=0.7\times0.2=0.14$. Sum $0.2765=P(l)$. $P(r\cond l)=0.1365/0.2765=0.494$, up from the prior 0.3.\\
+\textbf{(d)} $W$ is now evidence, so it must be kept. Multiply each line by $P(w\cond R)$: $r$: $0.1365\times0.9=0.12285$; $\neg r$: $0.14\times0.1=0.014$. $P(r\cond l,w)=0.12285/0.13685=0.898$.
+
+\Ans{5.2}
+(a) $2^{20}=1\,048\,576$, about one million terms; about $4\times20=80$ products. (b) $0.776/0.997=0.778$ instead of 0.281. She ignored the prior $P(o)=0.1$: the base-rate mistake of Chapter~\ref{sec:bayes}.
+
+% ---------------------------------------------------------------- Chapter 6
+\Ans{6.1 (three-stage job offer)}
+\textbf{(a)} $V(C)=0.8\times10+0.2\times(-5)=7$. Both outcomes end the process, and an end state has value 0, so no other value is needed.\\
+\textbf{(b)} The values after each round:\par\smallskip
+\begin{tabular}[t]{@{}lllll@{}}\toprule
+Round & $V(C)$ & $V(B)$: Go vs Exit & $V(A)$: Go vs Exit\\\midrule
+1 & 7 & $-1+0.9\times0=-1$ vs 3: \textbf{3}, Exit & $-1$ vs 2: \textbf{2}, Exit\\
+2 & 7 & $-1+0.9\times7=5.3$ vs 3: \textbf{5.3}, Go & $-1+0.9\times3=1.7$ vs 2: \textbf{2}, Exit\\
+3 & 7 & 5.3, Go & $-1+0.9\times5.3=3.77$ vs 2: \textbf{3.77}, Go\\\bottomrule
+\end{tabular}\\
+Round 4 gives the same values, so they have converged.\\
+\FigJobChain
+
+\textbf{(c)} Round 3. Each round carries value one step back: the 7 of $C$ reaches $B$ in round 2 and $A$ in round 3. Stopping after round 2 gives the wrong action (Exit) at $A$.\\
+\textbf{(d)} $B$ continues when $-1+7\gamma\ge3$, that is $\gamma\ge4/7\approx0.571$. Then $A$ continues when $-1+\gamma(-1+7\gamma)\ge2$, that is $7\gamma^2-\gamma-3\ge0$, so $\gamma\ge(1+\sqrt{85})/14\approx0.730$. This is above 0.571, so $B$ also continues there. For $\gamma<4/7$, $B$ exits and Go at $A$ gives $-1+3\gamma<2$. Answer: continue at $A$ when $\gamma\ge0.730$.
+
+\Ans{6.2}
+(i) True: every future value is multiplied by 0, so only the immediate reward counts. \
+(ii) False: a plan has no action for the state reached after a slip; a policy has one for every state. \
+(iii) False: $3^4=81$ policies. \
+(iv) False: the values can still be changing, and the best action can change in a later round. Stop when the values stop changing.
+
+% ---------------------------------------------------------------- Chapter 7
+\Ans{7.1 (group project)}
+\textbf{(a)} Against Work: $5>4$, so Slack. Against Slack: $1>0$, so Slack. The same for the column student. Only equilibrium: \textbf{(Slack, Slack)} with $(1,1)$.\\
+\textbf{(b)} Yes, Slack is dominant for both. A prisoner's dilemma: both prefer (Work, Work) $=(4,4)$, but each gains by slacking alone ($4\to5$).\\
+\textbf{(c)} (Work, Work) $=(4,4)$, (Work, Slack) $=(0,3)$, (Slack, Work) $=(3,0)$, (Slack, Slack) $=(1,1)$. Against Work: $4>3$, Work. Against Slack: $1>0$, Slack. Two equilibria: \textbf{(Work, Work)} and \textbf{(Slack, Slack)}. The penalty removes the dominant strategy: each student now works if the partner works.\\
+\textbf{(d)} $3\times4=12$ cells.
+
+\Ans{7.2 (price inspector)}
+\textbf{(a)} No. In (Cheat, Inspect) the payoffs add to $-4+3=-1\neq0$. In a general game both players can lose together.\\
+\textbf{(b)} (Honest, Inspect): the inspector moves to Skip ($-1\to0$). (Honest, Skip): the shop moves to Cheat ($0\to2$). (Cheat, Skip): the inspector moves to Inspect ($-2\to3$). (Cheat, Inspect): the shop moves to Honest ($-4\to0$). No pure equilibrium.\\
+\textbf{(c)} Honest gives the shop 0 whatever the inspector does. Cheat gives $-4q+2(1-q)=2-6q$. Equal when $q=1/3$.\\
+\textbf{(d)} Inspect gives the inspector $-1(1-p)+3p=4p-1$. Skip gives $-2p$. Equal when $p=1/6$. Expected payoffs: shop 0, inspector $-1/3$.\\
+\textbf{(e)} The shop mixes only if both of its strategies pay the same, so the inspector's $q$ must make the \emph{shop} indifferent. The inspector's own payoffs fix the shop's $p$.
+
+% ---------------------------------------------------------------- Mixed
+\Ans{M1}
+(i) Classical planning: write $s_0$, the schemas and the goal, then list the applicable actions. \
+(ii) Bayes' rule: write the prior, the likelihood, and $P(\p{cough})$ as a sum of two terms. \
+(iii) MDP: list states, actions, transitions, rewards and $\gamma$; then value iteration, which returns a policy. \
+(iv) Game theory: write the payoff matrix, then the best responses of both apps. \
+(v) d-separation: grade is a collider (difficulty $\to$ grade $\leftarrow$ study time); it is observed, so the path is open and they can be dependent. \
+(vi) The joint table: sum, then divide.
+
+\Ans{M2}
+(a) Bayes' rule. (b) $P(\p{free})=0.3$. $P(\p{green})=0.95\times0.3+0.10\times0.7=0.355$. $P(\p{free}\cond\p{green})=0.285/0.355=0.803$. (c) Up: the prior of a free space rises from 0.3 to 0.8 (the answer becomes 0.974).
+
+\Ans{M3}
+(a) Expected utility with a discount (the MEU principle). (b) $EU(\text{wait})=0.95\,(0.7\times80+0.3\times10)=0.95\times59=56.05>50$: wait. (c) 56.05.
+
+\Ans{M4}
+(a) He used the likelihood $P(w\cond r)$ as the posterior $P(r\cond w)$: the wrong direction. (b) Only $R$ and $W$ are needed: $R$ is the only ancestor of $W$, and the other nodes are not ancestors of $R$ or $W$, so they sum out. $P(w)=0.3\times0.9+0.7\times0.1=0.34$; $P(r\cond w)=0.27/0.34=0.794$.
+
+\Ans{M5}
+(a) Classical planning. It assumes deterministic actions: every move ends where it should (and the robot sees the full state). (b) An MDP. It returns a policy, an action for every state, so the robot knows what to do after a slip. (c) A two-player game. In each cell, check whether either robot gains by changing alone; a cell where neither gains is a pure Nash equilibrium.
+
+\Ans{O1--O8 (objective questions)}
+\begin{tabularx}{\linewidth}{@{}p{9mm}p{14mm}X@{}}\toprule
+Q & Answer & Why\\\midrule
+O1 & D & Classical planning assumes deterministic actions. A, B, C and E are its assumptions.\\
+O2 & C & $2^4=16$ worlds. (15 is the number of \emph{independent} values: the last one follows from the sum 1.)\\
+O3 & B & The day happened once; there is nothing to repeat. A probability of a single event is a degree of belief. It is not vagueness: ``rain'' is not the doubtful part.\\
+O4 & A, B, C & D is false: a high prior can make the posterior larger than the likelihood. E is false: Bayes' rule needs only the prior, the likelihood and $P(b)$.\\
+O5 & A & One number per row of the table: $2^3=8$ rows.\\
+O6 & B & With $V_0=0$, every $Q$ is only the expected reward of one step; the max picks the best one.\\
+O7 & A, C, D & B is false: a strictly dominated strategy is never a best response. E is false: in a prisoner's dilemma both get less than in another cell.\\
+O8 & A, B, E & C is false: the order changes the work, not the answer. D is false: exact inference is NP-hard in general.\\\bottomrule
+\end{tabularx}
+\newpage

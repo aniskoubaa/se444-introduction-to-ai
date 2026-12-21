@@ -1,0 +1,1303 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 01: Introduction to Artificial Intelligence
+%
+% Teaching story:
+%   one road decision -> define the task -> four views of AI ->
+%   rational agent -> methods and evaluation -> responsibility -> L02
+%
+% Reading: AIMA ch. 1
+% =====================================================================
+
+\input{../../common/preamble}
+\input{../../common/commands}
+
+% Use a short visual pause between the main investigations. The full outline
+% appears once near the beginning, so the dividers only announce the next step.
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Introduction to AI]{Introduction to Artificial Intelligence}
+\subtitle{From One Road Decision to Rational Agents}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 01 --- Reading: AIMA Chapter 1}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. The car's decision problem}
+Represent an agent, its environment, actions, and measure of success.
+\end{block}
+
+\begin{block}{2. Four views of AI}
+Separate human-like behaviour from rational thought and action.
+\end{block}
+
+\begin{block}{3. How to build AI systems}
+Connect different problem representations to suitable AI methods.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{4. Progress, limits, and responsibility}
+Explain why demonstrations are not enough and how systems should be evaluated.
+\end{block}
+
+\begin{block}{5. Summary}
+The practical rules we use for the rest of the course.
+\end{block}
+
+\begin{alertblock}{The question for every agent}
+What should the agent perceive, represent, decide, and evaluate?
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{
+The whole lecture follows one example: a car that must decide what to do at a
+crosswalk. That example gives us the agent model. The agent model then helps us compare
+definitions of AI, choose technical methods, and evaluate their limits.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Learning Outcomes}
+
+By the end of this lecture, you should be able to:
+
+\vspace{0.25cm}
+\begin{enumerate}
+\item \textbf{Represent} an AI task using percepts, state, actions, goals, and
+a performance measure.
+\item \textbf{Distinguish} the four standard views of AI and explain the
+rational-agent perspective.
+\item \textbf{Differentiate} narrow AI from the proposed idea of AGI.
+\item \textbf{Connect} search, logic, probability, planning, decision making,
+and learning to the problems they address.
+\item \textbf{Evaluate} an AI system using correctness, robustness, cost,
+risk, and explicit assumptions.
+\end{enumerate}
+
+\vspace{0.2cm}
+\begin{block}{How you will use these outcomes}
+You should be able to apply these ideas to the autonomous-car example and to
+a new agent problem.
+\end{block}
+
+\note{
+The verbs describe what students will do. They will represent a problem,
+distinguish related concepts, connect methods to needs, and evaluate evidence.
+The lecture therefore asks for reasoning, not only recall.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Artificial Intelligence: Field, Methods, Questions}
+\small
+
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.56\textheight,keepaspectratio]{ai_methods_ecosystem}
+\end{center}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{A field of study}
+AI studies how to build systems that perform tasks associated with intelligent behaviour.
+\end{block}
+
+\begin{block}{A collection of methods}
+Search, logic, planning, probability, machine learning, natural language
+processing, and computer vision.
+\end{block}
+
+\begin{block}{A scientific and philosophical question}
+What does it mean for a system to reason, learn, or understand?
+\end{block}
+\end{column}
+\end{columns}
+
+\note{
+This slide gives students a short map of the field. AI is not one algorithm.
+It is a field that studies intelligent behaviour, a collection of technical
+methods, and a source of scientific and philosophical questions. We will now
+make this broad description concrete through one goal and one agent.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Five Disciplines That Contribute to AI}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+\node[agentbox,fill=accent!22,minimum width=2.4cm,minimum height=1.25cm]
+(ai) {\Large\textbf{AI}};
+\node[agentbox,above left=of ai,fill=secondary!16,minimum width=3.1cm]
+(cs) {\textbf{Computer Science}\\[-1pt]\scriptsize algorithms, software, systems};
+\node[agentbox,above right=of ai,fill=warning!18,minimum width=3.1cm]
+(math) {\textbf{Mathematics}\\[-1pt]\scriptsize logic, optimisation};
+\node[agentbox,left=of ai,fill=success!16,minimum width=3.1cm]
+(stats) {\textbf{Statistics}\\[-1pt]\scriptsize data, uncertainty, evidence};
+\node[agentbox,below left=of ai,fill=accent!14,minimum width=3.1cm]
+(cog) {\textbf{Cognitive Science}\\[-1pt]\scriptsize reasoning, memory, learning};
+\node[agentbox,below right=of ai,fill=danger!12,minimum width=3.1cm]
+(neuro) {\textbf{Neuroscience}\\[-1pt]\scriptsize biological inspiration};
+\foreach \n in {cs,math,stats,cog,neuro}{\draw[edgearrow] (\n) -- (ai);}
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.15cm}
+\begin{block}{The task decides which disciplines a system uses}
+AI combines ideas from several disciplines, but a particular system may use
+only some of them. The task determines which ideas are useful.
+\end{block}
+
+\note{
+AI did not develop from computer science alone. Logic and optimisation come
+from mathematics. Statistics helps with data and uncertainty. Cognitive
+science studies human reasoning, while neuroscience provides biological
+inspiration. These influences are different. For example, biological
+inspiration does not mean an artificial neural network reproduces the brain.
+}
+
+\end{frame}
+
+%=====================================================================
+\section{The Car's Decision Problem}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{What Should the Car Do at the Crosswalk?}
+
+\begin{center}
+\includegraphics[width=0.94\linewidth,height=0.66\textheight,keepaspectratio]{ai_car_crosswalk}
+\end{center}
+
+\vspace{-0.12cm}
+\begin{center}
+\large\textbf{What should the car do next --- and what information does it need?}
+\end{center}
+
+\note{
+We begin with a decision, not a definition. The pedestrian has not entered the
+road. The car must still choose an action. Ask students what the car should do
+and what evidence would support that choice. Their answers create the need for
+perception, representation, prediction, and action selection.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{First, Describe the Expected Behaviour}
+
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{exampleblock}{Case A}
+The pedestrian stays on the pavement.
+
+\vspace{0.15cm}
+\textbf{Expected:} continue carefully.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{alertblock}{Case B}
+The pedestrian starts crossing.
+
+\vspace{0.15cm}
+\textbf{Expected:} slow or stop.
+\end{alertblock}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{block}{Case C}
+The pedestrian is partly hidden.
+
+\vspace{0.15cm}
+\textbf{Expected:} act cautiously.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.35cm}
+
+\begin{center}
+The same car may need a different action because the \alert{state of the
+environment} is different.
+\end{center}
+
+\note{
+Before naming AI, define expected behaviour. The normal case is not enough.
+In Case C the car cannot see if the pedestrian will step out. The program cannot follow
+one fixed action for every case. It must use information about the current
+situation.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Represent the Task Before Choosing a Method}
+
+\begin{columns}[c]
+\begin{column}{0.60\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{ai_task_representation}
+\end{center}
+\end{column}
+\begin{column}{0.36\textwidth}
+\begin{block}{From perception to action}
+\textbf{Percepts:} camera, lidar, and speed data.\\[4pt]
+\textbf{State:} a useful model of the road, people, and motion.\\[4pt]
+\textbf{Actions:} brake, wait, or continue.\\[4pt]
+\textbf{Measure:} safety, legality, and progress.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.15cm}
+\begin{center}
+\scriptsize\textbf{The AI task:} use percepts to select the action expected to
+perform best. A weak representation can make a strong algorithm solve the wrong problem.
+\end{center}
+
+\note{
+Now give names to the parts students already identified. Percepts are the
+information received now. A state is a useful representation of the
+situation. Actions are the available choices. The performance measure tells us
+what counts as success. Representation comes before the algorithm.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Agent--Environment Loop}
+
+\begin{center}
+\begin{tikzpicture}[node distance=3.9cm]
+\node[envbox,minimum width=3.3cm,minimum height=1.5cm] (env) {\faRoad\\[2pt]
+\textbf{Environment}\\[-1pt]\small road, people, weather};
+\node[agentbox,right=of env,minimum width=3.3cm,minimum height=1.5cm] (agent)
+{\faCar\\[2pt]\textbf{Agent}\\[-1pt]\small autonomous car};
+\draw[perceptarrow,bend left=18] (env.north east) to node[above,font=\small]
+{percepts} (agent.north west);
+\draw[actionarrow,bend left=18] (agent.south west) to node[below,font=\small]
+{actions} (env.south east);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.35cm}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{What every agent does}
+\begin{enumerate}
+\item Receives percepts.
+\item Selects an action.
+\item Changes the environment.
+\end{enumerate}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{What may happen inside}
+Rules, search, planning, probability, learning, or a combination of methods.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{
+We use this loop in every lecture of the course. Notice that explicit reasoning
+is not required in the definition. A simple agent may react directly. A more
+capable agent may represent knowledge, search, plan, or learn before selecting
+an action.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Components of an Intelligent Agent}
+\scriptsize
+
+\begin{columns}[c]
+\begin{column}{0.56\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.57\textheight,keepaspectratio]{ai_agent_components_v2}
+\end{center}
+\end{column}
+\begin{column}{0.40\textwidth}
+\begin{block}{Essential components}
+\textbf{Environmental interface}\
+Sensors perceive the environment. Actuators affect it.\\[5pt]
+
+\textbf{Knowledge representation}\
+Stores and organizes information about the world.\\[5pt]
+
+\textbf{Reasoning and planning}\
+Processes information and selects actions that support the goal.\\[5pt]
+
+\textbf{Learning --- optional}\
+May improve performance using data or experience.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{center}
+\scriptsize An intelligent agent needs both an interface to the environment and
+an internal process for selecting actions. Not every agent must learn.
+\end{center}
+
+\vspace{-0.08cm}
+\begin{center}
+\tiny Agent model adapted from Russell and Norvig,
+\textit{Artificial Intelligence: A Modern Approach}, 1st--3rd editions.
+\end{center}
+
+\note{
+Begin with the loop in the picture. Sensors carry percepts from the environment
+to the agent. Actuators carry actions back. Then move inside the agent. It needs
+a useful representation and a process for selecting actions. Learning can
+improve that process, but learning is not required by the basic definition of
+an agent.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What Counts as a Good Decision?}
+
+Suppose the car stops safely, but blocks traffic for ten minutes.
+
+\vspace{0.3cm}
+
+\begin{columns}[T]
+\begin{column}{0.31\textwidth}
+\begin{block}{Safety}
+Did the action avoid harm?
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{block}{Legality}
+Did it respect traffic rules?
+\end{block}
+\end{column}
+\begin{column}{0.31\textwidth}
+\begin{block}{Progress}
+Did it move toward the destination efficiently?
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+
+\begin{alertblock}{Conflicting goals need a performance measure}
+Several goals can conflict. We therefore need a clear \textbf{performance
+measure} before we can judge an action.
+\end{alertblock}
+
+\note{
+A decision cannot be called good without a criterion. Safety comes first in
+this example, but it is not the only requirement. This creates the central
+question of AI: what behaviour should the system try to produce?
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Four Views of AI}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Questions Define the Four Views of AI}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Question 1: the standard}
+Should the system be \textbf{human-like}, or should it aim for
+\textbf{rational} behaviour?
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Question 2: the evidence}
+Do we study its internal \textbf{thinking}, or its observable
+\textbf{acting}?
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.45cm}
+
+\begin{center}
+\Large Human-like or rational? \qquad Thinking or acting?
+\end{center}
+
+\vspace{0.3cm}
+\begin{center}
+\alert{The term ``AI'' does not identify one single goal.}
+\end{center}
+
+\note{
+The road example now helps us ask a deeper question. Should the car imitate a
+human driver, including human limitations? Or should it select the best action
+available? Also, do we need to inspect the internal reasoning, or can we judge
+the behaviour? These two choices create the standard four views.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Four Views on One Grid}
+
+\begin{columns}[c]
+\begin{column}{0.63\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.55\textheight,keepaspectratio]{ai_four_views_infographic}
+\end{center}
+\end{column}
+\begin{column}{0.33\textwidth}
+\scriptsize
+\begin{block}{Four research goals}
+\textbf{Thinking humanly}\
+Cognitive modelling: model how people think.\\[4pt]
+\textbf{Thinking rationally}\
+Laws of thought: derive correct conclusions.\\[4pt]
+\textbf{Acting humanly}\
+Turing Test: behave like a person.\\[4pt]
+\textcolor{success!55!black}{\textbf{Acting rationally}}\
+Rational agent: select the best expected action.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{center}
+\scriptsize SE 444 focuses on \alert{acting rationally}. The other views explain what
+this choice includes and excludes.
+\end{center}
+
+\note{
+Do not read all four boxes at once. Begin at the top left and move clockwise.
+Each view asks a different research question. This course uses the bottom-right
+view because it gives us a practical way to specify and evaluate agents.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{From Four Views to an Engineering Loop}
+
+\begin{center}
+\includegraphics[
+  width=\linewidth,
+  height=0.76\textheight,
+  keepaspectratio
+]{ai_four_views_engineering_loop}
+\end{center}
+
+\vspace{-0.12cm}
+\begin{center}
+\small SE 444 focuses on the central loop: \textbf{perceive, represent,
+decide, act, and evaluate}.
+\end{center}
+
+\note{
+This image connects the four views to the agent loop. It is not a new list to memorize. First point to the
+four views around the edges: thinking humanly, acting humanly, thinking
+rationally, and acting rationally. Then move attention to the car in the
+centre. An engineering system receives percepts, represents the situation,
+selects an action, acts, and evaluates the result. This course mainly studies
+the acting-rationally view, while recognising that human behaviour can still
+provide evidence and design constraints.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Human-Like Intelligence: Two Different Goals}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Thinking humanly}
+Build computational models that reproduce aspects of human cognition.
+\begin{itemize}
+\item memory and attention models
+\item cognitive architectures such as ACT-R
+\item comparison with psychological evidence
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Acting humanly}
+Produce behaviour that people judge as human-like.
+\begin{itemize}
+\item conversation
+\item social interaction
+\item the Turing Test
+\end{itemize}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.25cm}
+
+\begin{alertblock}{Important distinction}
+Artificial neural networks are inspired by biological neurons, but they are
+highly simplified computational models. They are not detailed models of the brain.
+\end{alertblock}
+
+\note{
+Thinking humanly and acting humanly are not the same goal. A system may produce
+human-like output using a process unlike human cognition. The neural-network
+name signals inspiration. It does not prove biological similarity.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Turing Test: Useful Evidence, Limited Conclusion}
+\scriptsize
+
+\begin{columns}[c]
+\begin{column}{0.45\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{ai_turing_test}
+\end{center}
+\end{column}
+\begin{column}{0.51\textwidth}
+\begin{block}{Question and evidence}
+\textbf{Turing's operational question:}\\
+Can an interrogator distinguish a machine from a human through a text
+conversation?
+
+\vspace{0.2cm}
+The test evaluates \textbf{observable conversational behaviour}.
+\vspace{0.2cm}
+
+\textbf{Evidence today:}\\
+In one 2025 five-minute experiment, GPT-4.5 with a human-like persona was chosen
+as the human 73\% of the time.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+
+\begin{alertblock}{What the result does not establish}
+Passing a conversational test does not by itself establish general
+intelligence, reliable reasoning, factual accuracy, or understanding.
+\end{alertblock}
+
+\vspace{-0.05cm}
+\begin{center}
+\tiny Source: Jones and Bergen, ``Large Language Models Pass the Turing Test,'' 2025, arXiv:2503.23674.
+\end{center}
+
+\note{
+Turing replaced a difficult philosophical question with observable evidence.
+That was an important scientific move. But every test measures only what its
+setup defines. A short conversation cannot evaluate every capability we care
+about in an intelligent system.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Thinking Rationally: Correct Inference}
+
+\begin{columns}[c]
+\begin{column}{0.54\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.47\textheight,keepaspectratio]{ai_logic_inference}
+\end{center}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{block}{Formal inference}
+Represent knowledge formally. Apply inference rules that preserve truth.
+\end{block}
+\begin{exampleblock}{A small deduction}
+All pedestrians are road users.\\
+Amal is a pedestrian.\\[2pt]
+$\therefore$ \textbf{Amal is a road user.}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Strength}
+The assumptions and inference steps can be inspected.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Limitation}
+Classical true-or-false logic does not directly express degrees of belief.
+Representation and inference may also become difficult at scale.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{
+The logic is valid only if the premises are correct. In real environments,
+percepts may be incomplete or noisy. Later we will use probability when a
+statement is uncertain, and logic when its structure is the important part.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Acting Rationally: Select the Best Expected Action}
+\scriptsize
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.49\textheight,keepaspectratio]{ai_rational_choice}
+\end{center}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{beamercolorbox}[wd=\linewidth,sep=0.25cm,rounded=true]{block title}
+A \textbf{rational agent} selects the action expected to perform best, given
+its percept history, knowledge, and available actions.
+\end{beamercolorbox}
+\vspace{0.15cm}
+\begin{block}{Three terms in the definition}
+\textbf{Expected:} several outcomes may be possible.\\[4pt]
+\textbf{Performance:} ``best'' depends on the measure.\\[4pt]
+\textbf{Bounded rationality:} information, actions, time, and computation are limited.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{center}
+\alert{Rational does not mean perfect, certain, or all-knowing.}
+\end{center}
+
+\note{
+This is the course definition to retain. Rationality is judged using the
+information available at the time of the decision. A rational action can still
+lead to a bad outcome because the environment is uncertain.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Expected Score of Brake and Continue}
+\small
+
+\begin{center}
+\textbf{Model input:}\quad
+$P(\text{cross})=0.30$ \qquad $P(\text{wait})=0.70$
+\qquad Higher score is better.
+\end{center}
+
+\vspace{0.05cm}
+\begin{columns}[T]
+\begin{column}{0.39\textwidth}
+\begin{block}{Step 1: outcome scores}
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Action} & \textbf{Cross} & \textbf{Wait} \\
+\midrule
+Brake & $9$ & $7$ \\
+Continue & $-100$ & $10$ \\
+\bottomrule
+\end{tabular}
+\vspace{0.08cm}
+
+\scriptsize The value $-100$ models severe harm. All scores are illustrative.
+\end{block}
+\end{column}
+\begin{column}{0.57\textwidth}
+\begin{block}{Step 2: weight outcomes by probability}
+\textbf{Brake:}\quad $0.30(9)+0.70(7)=7.6$\\[7pt]
+\textbf{Continue:}\quad $0.30(-100)+0.70(10)=-23$
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.02cm}
+\begin{columns}[T]
+\begin{column}{0.39\textwidth}
+\begin{exampleblock}{Step 3: decide}
+\centering $7.6>-23$\\[2pt]
+This model selects \textbf{Brake}.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.57\textwidth}
+\begin{alertblock}{Before trusting the result}
+Check the probability estimate, chosen scores, detection failures, and missing outcomes.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{
+First identify the probabilities. They must add to one. Next read the outcome
+scores. Higher is better, and minus one hundred represents severe harm. Now
+calculate one action at a time. Brake gives seven point six. Continue gives
+minus twenty-three. The arithmetic selects brake, but only under these inputs.
+A precise calculation cannot repair a poor probability estimate, a missing
+outcome, or an inappropriate performance measure.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Human-Like Driver Versus Rational Agent}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{Human-like driver}
+May copy common human behaviour:
+\begin{itemize}
+\item hesitation
+\item informal negotiation
+\item occasional error
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{exampleblock}{Rational agent}
+Uses a specified performance measure:
+\begin{itemize}
+\item considers likely outcomes
+\item respects available evidence
+\item selects the best expected action
+\end{itemize}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\begin{center}
+Human behaviour can provide useful evidence. It is not automatically the
+standard for the best action.
+\end{center}
+
+\note{
+Return to the original car. Copying people may help the car interact naturally
+with other road users. But people are not always safe or consistent. The
+rational-agent view lets us define the desired result separately from human
+imitation.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Narrow AI and AGI: Two Scopes}
+\small
+
+\begin{columns}[c]
+\begin{column}{0.52\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{ai_narrow_vs_agi}
+\end{center}
+\end{column}
+\begin{column}{0.44\textwidth}
+\begin{block}{Two different scopes}
+\textcolor{success!55!black}{\textbf{Narrow AI}}\\
+A system designed for a limited task or domain, such as pedestrian detection,
+route planning, game playing, or classification.\\[5pt]
+
+\textcolor{danger}{\textbf{Artificial General Intelligence}}\\
+A proposed system with broad, human-level capability across many intellectual
+tasks and domains. There is no single agreed operational test.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{block}{The scope of SE 444}
+We build and evaluate methods for specific tasks. Broad output does not remove
+the need for task-level evaluation.
+\end{block}
+
+\note{
+Narrow does not necessarily mean simple. A system may support many inputs and
+still have a limited task. AGI is a useful scope distinction, but definitions
+and tests differ. The course focuses on methods we can specify, implement, and
+evaluate.
+}
+
+\end{frame}
+
+%=====================================================================
+\section{How to Build AI Systems}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{One Agent, Several Possible Methods}
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{ai_methods_ecosystem}
+\end{center}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{The SE 444 roadmap}
+\begin{itemize}
+\item \textbf{Search} explores alternatives.
+\item \textbf{Logic} represents knowledge.
+\item \textbf{Probability} handles uncertainty.
+\item \textbf{Planning} connects actions over time.
+\item \textbf{Decision methods} compare outcomes.
+\item \textbf{Learning} improves from data or experience.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.08cm}
+\begin{center}
+\small Perceive $\rightarrow$ represent $\rightarrow$ decide $\rightarrow$ act $\rightarrow$ new percepts.
+\end{center}
+
+\note{
+The agent loop stays the same, but the internal method changes with the
+problem. This course does not teach a single AI algorithm. It develops several
+ways to represent information and select actions.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{AI, Machine Learning, and Deep Learning: Nested Scopes}
+
+\begin{center}
+\includegraphics[
+  width=\linewidth,
+  height=0.79\textheight,
+  keepaspectratio
+]{ai_ml_dl_scopes_evolution}
+\end{center}
+
+\note{
+Students often use AI, machine learning, and deep learning as if they were
+synonyms. Begin with the nested regions. Artificial intelligence is the broad
+field. Machine learning is one family of AI methods, and deep learning is one
+family inside machine learning. Search, logic, rules, and planning remain AI
+methods even when they do not learn from data. Then read the timeline as a
+simplified history of changing emphasis, not as exact starting dates or
+replacement phases. Earlier methods still exist and are often combined with
+newer ones. Generative AI commonly uses deep-learning models, but not every
+deep-learning system is generative.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Machine Learning Paradigms}
+
+\begin{center}
+\includegraphics[
+  width=0.90\linewidth,
+  height=0.76\textheight,
+  keepaspectratio,
+  trim=0 0 0 108,
+  clip
+]{ai_three_machine_learning_paradigms}
+\end{center}
+
+\note{
+This is a course preview, not a complete machine-learning lesson. Ask one
+question: what learning signal is available? On the left, the spam example
+shows supervised learning from examples paired with known labels. In the
+centre, the customer example shows unsupervised learning from data without
+target labels. The method searches for useful groups or other structure. On
+the right, the robot shows reinforcement learning through action and
+evaluative feedback. A penalty can be represented as a negative reward. Reward
+is not a correct target label, and it may be an incomplete proxy for the final
+objective. These settings therefore create different learning and evaluation
+problems.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{When to Use Rules and When to Use Learning}
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.63\textheight,keepaspectratio]{ai_perception_uncertainty}
+\end{center}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{Use explicit rules when}
+The requirement is known and stable, such as a traffic law or a safety limit.
+\end{block}
+
+\begin{exampleblock}{Use learning when}
+Useful patterns must be estimated from examples, such as detecting a partly
+hidden pedestrian in rain.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{center}
+\small\textbf{Combined system:} a learned model estimates what is present;
+rules and planning constrain what the agent may do next.
+\end{center}
+
+\note{
+The image adds difficult conditions to our original scene. Rules remain useful
+for requirements that engineers can state precisely. Learning helps estimate
+patterns that are difficult to enumerate. A real system can use both. Learning
+does not remove the need for constraints, planning, or evaluation.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{From Problem to Representation to Method}
+
+\begin{center}
+\includegraphics[
+  width=\linewidth,
+  height=0.79\textheight,
+  keepaspectratio,
+  trim=0 0 0 76,
+  clip
+]{ai_problem_representation_method}
+\end{center}
+
+\note{
+Read this visual from left to right, not from top to bottom. Begin with one
+problem, identify the information structure that represents it, and only then
+name a possible method. For example, route finding uses states, actions, and
+path cost, which creates a search problem. Emphasise that the method is a
+candidate, not an automatic answer. Its assumptions and evaluation criteria
+must still be checked. The same application may contain several rows at once.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{AI Applications Combine Capabilities and Domain Knowledge}
+\scriptsize
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{ai_applications_ecosystem_v2}
+\end{center}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{AI capabilities}
+Vision, language processing, prediction, planning, and autonomous control.
+\end{block}
+
+\begin{block}{Application domains}
+Healthcare, finance, transportation, manufacturing, education, robotics, and games.
+\end{block}
+
+\begin{alertblock}{Capability vs.\ application}
+An application domain usually combines several capabilities and requires
+domain-specific knowledge and evaluation.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{
+Separate a capability from an application. Computer vision is a capability.
+Medical diagnosis is an application that may use vision, language, probability,
+and decision support together. The domain also determines the cost of errors,
+the required evidence, and the people affected by a result.
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Progress, Limits, and Responsibility}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{AI History: Growth, AI Winters, Renewal}
+
+\begin{center}
+\includegraphics[width=0.94\linewidth,height=0.42\textheight,keepaspectratio]{ai_history_progress}
+\end{center}
+
+\vspace{-0.05cm}
+\begin{center}
+\scriptsize
+\textbf{1950--56:} Turing and Dartmouth \quad
+\textbf{1970s--90s:} limits, expert systems, AI winters \quad
+\textbf{2010s--20s:} deep learning and foundation models
+\end{center}
+
+\vspace{0.12cm}
+\begin{block}{Why funding and confidence fell}
+Expectations rose faster than capability. Technical limits, computational
+cost, brittle systems, and disappointing commercial results reduced funding and confidence.
+\end{block}
+
+\note{
+The line is a teaching model, not a quantitative measurement. The important
+pattern is repeated growth, high expectations, exposed limitations, and
+renewed methods. The AI winters were not caused by one factor alone.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why AI Was Harder Than Early Researchers Expected}
+\scriptsize
+
+\begin{columns}[c]
+\begin{column}{0.59\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{ai_complexity_then_now_v2}
+\end{center}
+\end{column}
+\begin{column}{0.37\textwidth}
+\begin{block}{From controlled scenes to real environments}
+\textbf{Controlled:} few objects, fixed lighting, and limited actions.\\[4pt]
+\textbf{Real:} variation, occlusion, uncertainty, and many possible objects.
+\end{block}
+
+\begin{exampleblock}{Simon's chess prediction}
+In 1957, Herbert Simon predicted a computer chess champion within ten years.
+Deep Blue defeated Garry Kasparov in 1997.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.05cm}
+\begin{center}
+\scriptsize A task that feels easy to a person may depend on many hidden capabilities.
+\end{center}
+
+\note{
+The left side removes most sources of uncertainty. The right side restores the
+variation present in an ordinary room. This difference helps explain why early
+demonstrations led to forecasts that were too optimistic. The chess prediction
+was eventually achieved, but about forty years later rather than within ten.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Why Progress Accelerated}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{block}{More computation}
+GPUs and specialised accelerators made large-scale numerical work practical.
+\end{block}
+
+\begin{block}{More digital data}
+Images, text, sensors, and online services supplied training and evaluation data.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Improved methods}
+Better architectures, optimisation, probabilistic models, and engineering practices accumulated.
+\end{block}
+
+\begin{block}{Investment and deployment}
+Research, software tools, infrastructure, and real applications reinforced one another.
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.25cm}
+\begin{center}
+\small These factors developed over decades. Their interaction accelerated progress.
+\end{center}
+
+\note{
+Avoid the idea that AI suddenly began to work on one date. Hardware, data,
+algorithms, investment, and software ecosystems developed at different times.
+Their interaction allowed larger experiments and wider deployment.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Benchmark Results Versus Real-World Reliability}
+
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\begin{exampleblock}{Strong on some defined tasks}
+Modern systems meet or exceed established human baselines on several controlled
+benchmarks in vision, language, and scientific reasoning.
+\end{exampleblock}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{alertblock}{Still weak on some ordinary tasks}
+Performance can fall with unusual inputs, new environments, adversarial
+conditions, or tasks that require reliable multi-step action.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.35cm}
+
+\begin{center}
+\Large\textbf{Capability is uneven. Evaluation must match the real task.}
+\end{center}
+
+\vspace{0.25cm}
+\begin{center}
+\tiny Source: Stanford HAI, \textit{AI Index Report 2026}, Technical Performance.
+\end{center}
+
+\note{
+This uneven pattern is sometimes called jagged capability. A benchmark result
+is evidence about a defined dataset and metric. It does not automatically
+establish reliability in every real environment.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Demonstration Versus Evaluation}
+\small
+
+\begin{columns}[c]
+\begin{column}{0.58\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.49\textheight,keepaspectratio]{ai_evaluation_conditions}
+\end{center}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{block}{Test the conditions}
+Day and night. Clear weather and rain. Visible and occluded pedestrians.
+\end{block}
+\begin{block}{Measure the system}
+\textbf{Correctness}, \textbf{robustness}, computational \textbf{cost}, and
+the \textbf{risk} created by each error.
+\end{block}
+\begin{alertblock}{Include failures}
+Test rare, high-cost events and sensor or model failure.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{-0.02cm}
+\begin{center}
+\alert{Testing whether the system works} is part of the AI solution.
+\end{center}
+
+\note{
+A successful video is one example, not an evaluation. Good evaluation covers
+the expected environment and deliberately tests difficult cases. The measure
+must also reflect the cost of different errors.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Questions to Ask After a System Failure}
+
+\begin{columns}[c]
+\begin{column}{0.55\textwidth}
+\begin{center}
+\includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{ai_engineering_review}
+\end{center}
+\end{column}
+\begin{column}{0.41\textwidth}
+\begin{block}{Ask after every failure}
+\begin{itemize}
+\item Was the event represented correctly?
+\item Did the model fail on this input?
+\item Was the evaluation incomplete?
+\item Could a person detect and challenge the error?
+\item Who is responsible for correction?
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.1cm}
+\begin{center}
+\small Safety, fairness, privacy, transparency, and accountability are
+\textbf{system requirements}, not a separate final topic.
+\end{center}
+
+\note{
+Return once more to the road problem. An error affects passengers,
+pedestrians, engineers, operators, and the public. Ethics becomes concrete
+when we ask who is affected, what evidence is recorded, and how the system is
+corrected.
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Closing}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary: Rational Agents and the Practical Rule}
+
+\begin{block}{We started with}
+A car that had to select an action using incomplete information.
+\end{block}
+
+\begin{exampleblock}{Now we know}
+AI can pursue human-like thinking, human-like behaviour, rational inference, or
+rational action. SE 444 focuses on agents that select the best expected action available.
+\end{exampleblock}
+
+\begin{alertblock}{The practical rule}
+Define the problem, representation, assumptions, and evaluation measure before
+choosing the AI method.
+\end{alertblock}
+
+\vspace{-0.08cm}
+\begin{center}
+\textbf{Next problem:} What exactly does an agent perceive, and how do the
+properties of its environment change what rational behaviour requires?
+\vspace{0.02cm}
+\small That is Lecture 02: \textbf{Intelligent Agents}.
+\end{center}
+
+\note{
+We can now describe why the road decision is an AI problem and how the
+rational-agent view evaluates it. But our definition still contains open
+terms: percept history, actions, environment, and performance measure. Lecture
+02 makes those terms precise enough to design an agent.
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{1cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.8cm]
+    {\large Reading for next time: \textbf{AIMA Chapters 1--2}}\\[1.2cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,154 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.82in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,booktabs,enumitem,fancyhdr,xcolor,needspace}
+\definecolor{quizblue}{HTML}{182A80}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.32em}
+\setlist[enumerate]{topsep=0.2em,itemsep=0.2em,parsep=0pt,leftmargin=2em}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{AI 444 --- Artificial Intelligence}
+\fancyhead[R]{Quiz 1}
+\fancyfoot[C]{Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\begin{document}
+\begin{center}{\Large\bfseries AI 444 --- Artificial Intelligence}\\[0.3em]
+{\large Quiz 1 --- Female Section}\\[0.2em]\end{center}
+\vspace{1em}
+\begin{tabular}{|p{0.21\linewidth}|p{0.68\linewidth}|}\hline
+\textbf{Student ID:} & \rule{0pt}{0.37in}\\\hline
+\textbf{Student Name:} & \rule{0pt}{0.37in}\\\hline
+\end{tabular}\par\bigskip
+\begin{tabular}{@{}ll@{}}
+\textbf{Course:} & AI 444 --- Artificial Intelligence\\
+\textbf{Instructor:} & Dr. Anis Koubaa\\
+\textbf{Term:} & Fall 2026\\
+\textbf{Duration:} & 20 minutes\\
+\textbf{Total Marks:} & 10 points\\
+\end{tabular}
+\section*{\color{quizblue}Quiz Structure Overview}
+\begin{tabular}{@{}lrrr@{}}\toprule
+Question type & Quantity & Marks each & Total\\\midrule
+Multiple Choice (MCQ) & 5 & 1 & 5\\
+Multiple Select (MSQ) & 5 & 1 & 5\\
+\midrule\textbf{Total} & \textbf{10} & & \textbf{10}\\\bottomrule
+\end{tabular}
+\section*{\color{quizblue}Instructions}
+\begin{itemize}[leftmargin=1.5em]
+\item MCQ questions have exactly one correct answer.
+\item MSQ questions may have more than one correct answer; select every correct option.
+\item Each question carries one mark.
+\end{itemize}
+\clearpage
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 1 --- MCQ (Accessible)}
+Researchers build a typing assistant and compare its memory limits and error patterns with measured human cognition. Which view of AI best describes their goal?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The project follows acting humanly because its main objective is making the assistant's visible responses indistinguishable from responses produced by people.
+\item The project follows acting rationally because it judges success only by whether each selected action maximizes expected performance under available evidence.
+\item The project follows thinking humanly because its main evidence is whether the system's internal processing resembles measured patterns of human cognition.
+\item The project studies narrow AI, which is itself one of the four standard views formed by combining thinking, acting, humanly, and rationally.
+\item The project follows thinking rationally because it evaluates whether every internal conclusion follows correctly from explicitly represented premises and inference rules.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 2 --- MCQ (Accessible)}
+A warehouse search reaches storage room R through two different routes. Which statement correctly distinguishes the underlying state from the corresponding search nodes?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Room R is one state, while two search nodes may represent it with different parents, routes, depths, and accumulated path costs.
+\item Each route creates a new physical state R, so the state space must contain separate copies whenever path histories are different.
+\item Room R becomes a search node only after expansion, while generated but unexpanded occurrences belong exclusively to the underlying state space.
+\item The two search nodes must have equal path costs because every node representing the same state stores identical search information.
+\item A reached set stores complete paths rather than states, so it cannot identify that both nodes correspond to the same warehouse room.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 3 --- MSQ (Accessible)}
+A robot returns misplaced books to shelves in a university library. Which statements correctly assign elements of its PEAS description? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The performance measure may include correctly shelved books, low collision risk, and limited completion time because these quantities describe successful behavior.
+\item The environment should contain the robot's search procedure and condition-action rules because PEAS describes the software operating inside the agent.
+\item Shelf cameras and barcode readers are sensors because they convert physical information about locations and books into percepts available to the program.
+\item Wheels and a robotic gripper are actuators because they allow the selected actions to change the robot's position and move books.
+\item Goal-based search is an actuator because it produces the action sequence that eventually places each detected book on its assigned shelf.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 4 --- MSQ (Medium)}
+An emergency speech-command system succeeds once in a quiet laboratory. Which additional evidence would support a responsible evaluation? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Test commands across noise levels, accents, microphones, and speaking distances that represent conditions expected during the system's actual emergency use.
+\item Record another polished demonstration with the same speaker because repeated success under one controlled condition establishes robustness across realistic environments.
+\item Measure false acceptance and false rejection separately because these errors can create different operational costs and safety consequences for users.
+\item Report only average accuracy because a single combined percentage completely describes reliability, including rare failures and differences among deployment conditions.
+\item Examine sensor failures, preserve evidence for investigation, and provide a human override because evaluation includes recovery and accountability after errors.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 5 --- MCQ (Medium)}
+A greenhouse controller receives the same current humidity reading twice, but the correct action depends on whether humidity has been rising or falling. What is the simplest sufficient architecture?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item A simple reflex agent is sufficient because identical current percepts should always activate the same condition-action rule without consulting earlier readings.
+\item A goal-based agent is required because every use of stored information necessarily involves searching through alternative future sequences before acting.
+\item A utility-based agent is required because remembering whether humidity rose or fell always requires probabilities and numerical utility values for outcomes.
+\item A model-based reflex agent is sufficient because internal state can record the humidity trend before a rule selects the appropriate response.
+\item A learning agent is required because no fixed transition or sensor model can represent information derived from a sequence of humidity readings.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 6 --- MSQ (Medium)}
+Depth-limited search starts at S with children A and B. A is a leaf; B has goal child G at depth two. The limit is one. Which statements are correct?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The search generates G but refuses to test it because goal tests are prohibited for every node located beyond the selected limit.
+\item The search returns cutoff rather than failure because nodes at the depth limit could have descendants that were deliberately not explored.
+\item The result proves that no solution exists because every node placed on the frontier at depth one has already been examined completely.
+\item Increasing the limit to two allows the search to generate and recognize G, assuming the same tree and successor ordering remain unchanged.
+\item The frontier must be a FIFO queue because depth-limited search explores every node at one depth before entering the next depth.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 7 --- MCQ (Critical Thinking)}
+Consider edges S\ensuremath{\to}A with cost 8, A\ensuremath{\to}G with cost 8, S\ensuremath{\to}B with cost 2, B\ensuremath{\to}C with cost 2, and C\ensuremath{\to}G with cost 2. What happens?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item BFS and UCS both return S-A-G with cost 16 because reaching a goal at depth two always proves that its path cost is minimal.
+\item BFS returns S-A-G with cost 16, while UCS returns S-B-C-G with cost 6 because depth and accumulated path cost order nodes differently.
+\item BFS returns S-B-C-G with cost 6, while UCS returns S-A-G because UCS prefers paths containing fewer actions regardless of their costs.
+\item Both algorithms return S-B-C-G with cost 6 because positive edge costs guarantee that the shallowest goal is also the cheapest goal.
+\item Neither algorithm can return a solution because unequal positive edge costs violate the completeness assumptions of both breadth-first and uniform-cost search.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 8 --- MSQ (Critical Thinking)}
+An outdoor inspection drone receives delayed camera images, is displaced unpredictably by wind, and shares airspace with other independently controlled drones. Which classifications are justified?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item The environment is static because the drone's software can pause its own computation even while wind and other aircraft continue changing positions.
+\item The environment is partially observable because delayed camera images may not reveal the drone's complete current situation when an action is selected.
+\item The environment is single-agent and discrete because only the inspected structure matters, while positions and movements have finitely many exact values.
+\item The environment is stochastic because the same commanded movement can produce different resulting positions when wind conditions vary unpredictably during flight.
+\item The environment is sequential because an early movement changes later positions, remaining battery, and the actions available for completing the inspection.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 9 --- MCQ (Critical Thinking)}
+IDS searches a binary tree. It completes limits zero, one, and two. At limit three, the goal is the first depth-three node reached. How many nodes are popped in total?
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item IDS pops eleven nodes because previously examined nodes remain stored between iterations and therefore are not selected again during deeper searches.
+\item IDS pops eighteen nodes because every limit-three node must be generated before depth-first search may test the first node at that depth.
+\item IDS pops seven nodes because only the deepest completed iteration contributes to time complexity, while all earlier iterations are ignored entirely.
+\item IDS pops twenty-six nodes because each completed iteration contains twice as many nodes as the next iteration of depth-limited search.
+\item IDS pops fifteen nodes: one, three, and seven in completed iterations, followed by four nodes along the first branch reaching the goal.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\Needspace{17\baselineskip}
+\subsection*{\color{quizblue}Question 10 --- MSQ (Critical Thinking)}
+Which algorithm selections are justified by the stated requirements and assumptions? Select all correct options.
+\begin{enumerate}[label=\textbf{\Alph*.}]
+\item Use IDS when step costs are equal, the shallowest goal depth is unknown, completeness matters, and available frontier memory is strongly limited.
+\item Use tree-search DFS on a cyclic state space when completeness is essential because its LIFO frontier guarantees eventual return from every repeated cycle.
+\item Use BFS whenever all costs are positive but unequal because positivity alone makes the first generated shallowest goal the least expensive solution.
+\item Use UCS when positive step costs differ and the returned solution must minimize total path cost rather than the number of actions.
+\item Consider bidirectional search when one goal state is known, predecessors can be generated, and reducing an exponential depth exponent would be valuable.
+\end{enumerate}
+\textbf{Answer:} \rule{1.8in}{0.4pt}\par\medskip
+\end{document}

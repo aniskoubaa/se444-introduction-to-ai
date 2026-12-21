@@ -1,0 +1,2238 @@
+% =====================================================================
+% SE 444 -- Introduction to Artificial Intelligence (Fall 2026)
+% Lecture 07a: Knowledge-Based Agents
+%
+% Teaching story:
+%   Two equations, and a student finds x1 without trying any value ->
+%   that is inference, not search -> L03-L06 searched; now the agent
+%   REASONS -> a knowledge-based agent = knowledge base + inference
+%   engine -> what is inside a KB (sentences, facts, rules, axioms);
+%   a KB is not a database -> the three operations: Tell, Ask, Act ->
+%   the declarative idea: tell the agent what is TRUE, not what to DO
+%   -> the monster cave, explored step by step: "no wind" is already
+%   knowledge; wind at (2,1); a smell at (1,2); the agent PROVES a
+%   hole at (3,1), then the monster at (1,3) -> every conclusion came
+%   from percepts it never saw
+%   directly: that is entailment, informally -> to do this mechanically
+%   we need a formal language: Lecture 07b.
+%
+% Spine example: the monster cave, 4x4, explored in five steps, one
+% board per step. The second example, used once, is the pair of
+% equations on frame 4.
+%
+% Vocabulary: this is AIMA's cave, with the words changed for students
+% reading in a second language. Monster, not the book's creature name;
+% hole, wind and smell instead of pit, breeze and stench; shine instead
+% of glitter; cry instead of scream. The logic is unchanged, so the AIMA
+% figures still map square for square.
+%
+% Legacy source: legacy/L07a_knowledge_based_agents/text.md (49 slides,
+% from SE444-Lecture-71-Knowledge-Based-Agents.pptx).
+% Preserved: history of logic, the three modelling paradigms, the KB
+% agent architecture, the four fundamental concepts, KB vs database,
+% the hospital example, Tell/Ask/Act, the declarative approach, the two
+% levels of analysis, the agent program, the monster cave (PEAS,
+% environment properties, the exploration steps), inference, the
+% inference engine, the types of inference.
+% Consolidated: the legacy entailment block (slides 29-43, 15 slides)
+% is reduced to ONE intuition frame here. Entailment, models, syntax
+% and semantics are defined formally in L07b, and repeating them twice
+% is what made the legacy pair of lectures overlap.
+% Corrected: the legacy history slide says Goedel proved "no logical
+% system can be both complete and consistent". That is false as
+% written; the theorem is about consistent formal systems strong enough
+% for arithmetic. The frame states it correctly.
+%
+% Style contract (same as L07b version 2): ONE topic per frame, at most
+% two cards, at most three bullets per card, bold lead-in plus a short
+% description, B1--B2 English, explanations in \note{} not on the slide.
+%
+% Reading: Russell & Norvig (2021), AIMA 4th ed., ch. 7.1--7.2
+% =====================================================================
+
+\input{../../../common/preamble}
+\input{../../../common/commands}
+
+\AtBeginSection[]{
+\begin{frame}[plain]
+\begin{center}
+\vfill
+{\usebeamercolor[fg]{structure}\large\bfseries
+Part \insertsectionnumber}\par
+\vspace{0.35cm}
+{\color{primary}\Huge\bfseries
+\insertsectionhead}\par
+\vspace{0.45cm}
+{\color{secondary}\rule{0.58\linewidth}{1.6pt}}
+\vfill
+\end{center}
+\end{frame}
+}
+
+\title[Knowledge-Based Agents]{Knowledge-Based Agents}
+\subtitle{Representing What an Agent Knows}
+
+% ---------------------------------------------------------------------
+% Local helpers.
+\newenvironment{cardlist}
+  {\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\topsep}{0pt}
+   \setlength{\parskip}{0pt}}
+  {\end{itemize}}
+
+% ---- The cave board --------------------------------------------------
+% \caveboard[scale]{overlay} draws the 4x4 cave; the overlay places marks
+% with \wc{col}{row} as the centre of a square. A cell is 1.25cm and a
+% mark is 1.05cm, so the grid line stays visible between two marks.
+\newcommand{\wc}[2]{({(#1-0.5)*1.25},{(#2-0.5)*1.25})}
+\newcommand{\caveboard}[2][0.90]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[primary!4] (0,0) rectangle (5,5);
+  \draw[primary!45,thin] (0,0) grid[step=1.25cm] (5,5);
+  \draw[primary!70,thick] (0,0) rectangle (5,5);
+  % Coordinates run along the two axes, not inside the squares, so a
+  % mark never hides the name of the square it sits on.
+  \foreach \c in {1,2,3,4}{%
+    \node[font=\tiny,text=primary!60] at ({(\c-0.5)*1.25},-0.30) {\c};}
+  \foreach \r in {1,2,3,4}{%
+    \node[font=\tiny,text=primary!60] at (-0.30,{(\r-0.5)*1.25}) {\r};}
+  \node[font=\tiny,text=primary!60] at (-0.30,-0.30) {$\scriptstyle(c,r)$};
+  #2
+\end{tikzpicture}}
+% A 3x3 board, used only to show the two rules of the cave.
+\newcommand{\minicave}[2][0.90]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[primary!4] (0,0) rectangle (3.75,3.75);
+  \draw[primary!45,thin] (0,0) grid[step=1.25cm] (3.75,3.75);
+  \draw[primary!70,thick] (0,0) rectangle (3.75,3.75);
+  #2
+\end{tikzpicture}}
+% Marks on a board. Every mark has the same size, so colour is the only
+% variable the student has to read: green safe, amber possible, red known
+% hazard, cyan the agent, grey not yet visited.
+\tikzset{
+  wbase/.style={minimum size=0.94cm,rounded corners=2pt,inner sep=0pt,
+    thick,align=center,font=\tiny\bfseries},
+  wok/.style={wbase,fill=success!25,draw=success!65!black},
+  wmaybe/.style={wbase,fill=warning!30,draw=warning!70!black},
+  wbad/.style={wbase,fill=danger!25,draw=danger},
+  wagent/.style={wbase,fill=accent!35,draw=primary,very thick},
+  wfog/.style={wbase,fill=primary!25,draw=primary!35},
+  wgold/.style={wbase,fill=warning!70,draw=warning!85!black},
+  wvisit/.style={circle,fill=secondary,text=white,inner sep=0.8pt,
+    minimum size=0.30cm,font=\tiny\bfseries},
+  wpercept/.style={font=\scriptsize\bfseries,text=primary},
+  wstep/.style={->,>=Stealth,very thick,secondary!85},
+}
+% Legend and sensor strip, both placed under a board.
+\newcommand{\cavelegend}{{\scriptsize\textbf{A} agent \quad \textbf{H} hole
+  \quad \textbf{M} monster \quad \textbf{G} gold\par}}
+% \visit{col}{row}{n} puts the order of a visit in the corner of a square.
+\newcommand{\visit}[3]{\node[wvisit] at
+  ({(#1-0.5)*1.25+0.42},{(#2-0.5)*1.25+0.42}) {#3};}
+\newcommand{\pathnote}{{\tiny\color{primary!60}\textbf{1 2 3} = order of
+  the squares the agent has visited\par}}
+\newcommand{\yes}{{\color{success!72!black}\faCheckCircle}}
+\newcommand{\no}{{\color{primary!30}\faTimesCircle}}
+\newcommand{\sensors}[3]{{\scriptsize #1~smell \quad #2~wind \quad
+  #3~shine\par}}
+
+% ---- The belief state the agent held BEFORE this step ---------------
+% A colour-only thumbnail of the board: no letters, no axis labels. Put
+% next to the full board it shows what the step actually changed, so the
+% inference is visible as a difference and not only as a claim.
+\tikzset{
+  tmark/.style={minimum size=0.94cm,rounded corners=2pt,inner sep=0pt,
+    thick},
+  tok/.style={tmark,fill=success!25,draw=success!65!black},
+  tmaybe/.style={tmark,fill=warning!30,draw=warning!70!black},
+  tbad/.style={tmark,fill=danger!25,draw=danger},
+  tagent/.style={tmark,fill=accent!35,draw=primary,very thick},
+}
+\newcommand{\thumbcave}[2][0.345]{%
+\begin{tikzpicture}[scale=#1,every node/.style={transform shape}]
+  \fill[primary!4] (0,0) rectangle (5,5);
+  \draw[primary!35,thin] (0,0) grid[step=1.25cm] (5,5);
+  \draw[primary!60,thick] (0,0) rectangle (5,5);
+  #2
+\end{tikzpicture}}
+% \beliefpair{before marks}{the full board}
+\newcommand{\beliefpair}[2]{%
+\begin{minipage}[c]{0.26\linewidth}\centering
+  {\tiny\color{primary!55}\textbf{knew before}\par}\vspace{2pt}
+  \thumbcave{#1}
+\end{minipage}%
+\begin{minipage}[c]{0.08\linewidth}\centering
+  {\color{secondary}$\boldsymbol{\rightarrow}$}
+\end{minipage}%
+\begin{minipage}[c]{0.64\linewidth}\centering
+  {\tiny\color{primary!55}\textbf{knows now}\par}\vspace{2pt}
+  #2
+\end{minipage}}
+
+% ---- The knowledge base, shown as a console -------------------------
+% The web demo (ai_web_demos/lecture07-logical-agents/demos/kb-agent-demo.php)
+% shows the KB as a growing log with a coloured verb on every line. The
+% slides use the same grammar so the two match: TELL writes a sentence,
+% ASK queries, INFERRED marks a line nobody wrote. Lines from earlier
+% time steps stay on screen, dimmed, so the student sees the KB grow.
+\definecolor{kbtellc}{RGB}{86,156,214}
+\definecolor{kbaskc}{RGB}{255,189,46}
+\definecolor{kbinfc}{RGB}{80,220,150}
+\newcommand{\kbtell}{{\color{kbtellc}\bfseries TELL}}
+\newcommand{\kbask}{{\color{kbaskc}\bfseries ASK}}
+\newcommand{\kbinf}{{\color{kbinfc}\bfseries INFERRED}}
+\newcommand{\kbold}[1]{{\color{termfg!62!black}#1}}
+\newcommand{\kbnote}[1]{{\color{termcom}// #1}}
+\newcommand{\kboldnote}[1]{{\color{termfg!48!black}// #1}}
+\newcommand{\kbout}{{\color{termfg!55}$\rightarrow$}}
+\newtcolorbox{kbconsole}[1][]{enhanced, colback=termbg, colframe=termedge,
+  boxrule=0.5pt, arc=6pt, outer arc=6pt,
+  left=6pt, right=6pt, top=3.5pt, bottom=3.5pt,
+  title={\termdots\hfill{\scriptsize Knowledge Base}},
+  colbacktitle=termbar, coltitle=termfg, toptitle=2.5pt, bottomtitle=2.5pt,
+  lefttitle=8pt, titlerule=0pt,
+  fontupper=\ttfamily\tiny\color{termfg},
+  before skip=1pt, after skip=3pt, #1}
+
+% Flowchart styles (same visual grammar as L05, L06 and L07b).
+\tikzset{
+  fbase/.style={draw=primary,thick,font=\scriptsize,align=center,
+    inner sep=3pt},
+  fproc/.style={fbase,fill=secondary!12,minimum height=0.55cm},
+  farr/.style={->,>=Stealth,thick,primary!80},
+  flab/.style={font=\tiny\bfseries,text=primary!70},
+}
+
+% ---- Small reusable figure parts ------------------------------------
+% \drumat{(x,y)}{label} draws a database drum, the usual picture for a
+% store. Used wherever a slide talks about the KB as a container.
+\newcommand{\drumat}[2]{%
+  \begin{scope}[shift={#1}]
+    \fill[secondary!16] (-0.92,-0.72) rectangle (0.92,0.52);
+    \draw[secondary!65,thick] (-0.92,-0.72) -- (-0.92,0.52);
+    \draw[secondary!65,thick] (0.92,-0.72) -- (0.92,0.52);
+    \fill[secondary!30] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (0,0.52) ellipse (0.92 and 0.24);
+    \draw[secondary!65,thick] (-0.92,-0.72) arc (180:360:0.92 and 0.24);
+    \node[font=\scriptsize\bfseries,text=primary] at (0,-0.12) {#2};
+  \end{scope}}
+\tikzset{
+  chip/.style={draw=primary!60,fill=white,rounded corners=3pt,
+    font=\scriptsize,inner sep=3.5pt,align=center},
+  chipg/.style={chip,draw=success!65!black,fill=success!12},
+  chipr/.style={chip,draw=danger!70,fill=danger!10},
+  chipy/.style={chip,draw=warning!75!black,fill=warning!18},
+  flabi/.style={font=\tiny\bfseries,text=primary!65},
+}
+
+\begin{document}
+
+%---------------------------------------------------------------------
+\begin{frame}
+\titlepage
+\begin{center}
+\small\textit{Lecture 07a --- Reading: Russell \& Norvig (2021),}\\
+\small\textit{Artificial Intelligence: A Modern Approach, 4th ed., ch.~7.1--7.2}
+\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lecture Outline}
+
+\vspace{0.25cm}
+\centering
+\begin{tikzpicture}[scale=1.117,every node/.style={transform shape},
+  badge/.style={circle,fill=secondary,text=white,font=\small\bfseries,
+                minimum size=0.60cm,inner sep=0pt},
+  ttl/.style={font=\normalsize\bfseries,text=primary,anchor=west},
+  bdy/.style={font=\small,text=primary!80,anchor=west}]
+
+  \def\rowa{5.00}\def\rowb{3.75}\def\rowc{2.50}\def\rowd{1.25}\def\rowe{0.00}
+  \draw[secondary!45,line width=2pt] (0,\rowa) -- (0,\rowe);
+
+  \node[badge] at (0,\rowa) {1};
+  \node[ttl] at (0.50,\rowa) {Why an agent should reason};
+  \node[bdy] at (0.50,{\rowa-0.46}) {Two equations give $x_1$ in two
+    steps, with no trial values.};
+
+  \node[badge] at (0,\rowb) {2};
+  \node[ttl] at (0.50,\rowb) {Inside a knowledge-based agent};
+  \node[bdy] at (0.50,{\rowb-0.46}) {A \textbf{knowledge base} and an
+    \textbf{inference engine}.};
+
+  \node[badge] at (0,\rowc) {3};
+  \node[ttl] at (0.50,\rowc) {The Tell / Ask / Act cycle};
+  \node[bdy] at (0.50,{\rowc-0.46}) {Tell, Ask, Act: the KB holds what
+    is \textbf{true}, not what to do.};
+
+  \node[badge] at (0,\rowd) {4};
+  \node[ttl] at (0.50,\rowd) {The monster cave};
+  \node[bdy] at (0.50,{\rowd-0.46}) {One cave, four steps, and a
+    \textbf{proof} that a square is safe.};
+
+  \node[badge] at (0,\rowe) {5};
+  \node[ttl] at (0.50,\rowe) {From reasoning to formal logic};
+  \node[bdy] at (0.50,{\rowe-0.46}) {Syntax and semantics for the
+    sentences, in Lecture 07b.};
+\end{tikzpicture}
+
+\note{%
+Lectures 03 to 06 gave our agent a way to search. It could try moves, compare
+them, and back out of dead ends. Today the agent does something different: it
+reasons. The lecture has five parts. Part 1 shows the difference between
+searching for an answer and deriving one. Part 2 opens the agent and names its
+two pieces. Part 3 gives the three operations that drive it. Part 4 puts the
+agent into a cave with a monster in it, and watches it prove that a square is
+safe. Part 5 names what is still missing: a formal language, which Lecture
+07b builds.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Learning Outcomes}
+
+\vspace{0.06cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{By the end of this lecture you can}
+\small
+\begin{cardlist}
+\item \textbf{Explain} why reasoning is not searching.
+\item \textbf{Name} the parts of a knowledge-based agent.
+\item \textbf{Describe} Tell, Ask and Act.
+\end{cardlist}
+\end{block}
+
+\begin{block}{And you can also}
+\small
+\begin{cardlist}
+\item \textbf{Compare} a knowledge base with a database.
+\item \textbf{Specify} the monster cave with PEAS.
+\item \textbf{Trace} the agent's reasoning in the cave.
+\end{cardlist}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{exampleblock}{Evidence of learning}
+\small You are given a cave and a sequence of percepts.
+\begin{cardlist}
+\item \textbf{Mark} which squares are safe, and say why.
+\item \textbf{Name} the percept that proved each one.
+\item \textbf{Show} one square that is still unknown.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+These are the six things the examination will ask. The three on the left are
+about the architecture: why reasoning is different from searching, what the
+agent is made of, and what its three operations do. The three below are about
+using it. The green card on the right is the examination question itself. You
+are given a cave and a list of percepts, and you must mark the safe squares
+and justify every mark. Justify is the key word. A square marked safe without
+a reason earns nothing, because the whole point of today is that the agent can
+explain itself.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Why an Agent Should Reason}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Finding $x_1$: Search or Reasoning?}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.294,every node/.style={transform shape},
+  lane/.style={font=\scriptsize\bfseries},
+  try/.style={draw=danger!55,fill=danger!8,rounded corners=2pt,
+    font=\tiny,inner sep=2.5pt,minimum width=0.95cm}]
+  \node[lane,text=danger!80!black] at (0,2.15) {By search};
+  \foreach \y/\t in {1.6/{(0,0)},1.1/{(1,2)},0.6/{(3,4)},0.1/{(5,1)}}{
+    \node[try] at (0,\y) {\t};
+    \node[font=\tiny,text=danger] at (0.85,\y) {\faTimes};}
+  \node[font=\tiny,text=primary!60,align=center] at (0.1,-0.5)
+    {$\ldots$ no end\\to the list};
+
+  \node[lane,text=success!55!black] at (3.1,2.15) {By reasoning};
+  \node[chipg] (e1) at (3.1,1.5) {add the two\\equations};
+  \node[chipg] (e2) at (3.1,0.55) {$2x_1 = 14$};
+  \node[chipg] (e3) at (3.1,-0.3) {$x_1 = 7$};
+  \draw[farr] (e1) -- (e2);
+  \draw[farr] (e2) -- (e3);
+  \node[font=\tiny,text=success!50!black] at (3.1,-0.85) {two steps};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{The problem}
+\small \centering $x_1 + x_2 = 10$ \quad $x_1 - x_2 = 4$
+
+\vspace{2pt} what is $x_1$?
+\end{block}
+
+\vspace{0.14cm}
+\begin{block}{A truth-preserving rule}
+\small Applying a \textbf{truth-preserving rule} can replace a search
+through possibilities.
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Start with a puzzle you can already solve. Two equations, and the question is
+the value of x one. One way to answer it is to try pairs of numbers until both
+equations hold. That is search, and it is what Lectures 03 to 06 did: generate
+candidates, test them, keep going. Here the space of candidates is infinite,
+so that method is hopeless. The other way is on the right. Add the two
+equations. The x two terms cancel, and two x one equals fourteen, so x one is
+seven. Two steps, and we tried nothing. Notice what made it work: adding two
+true equations gives another true equation. We call such a step
+truth-preserving, and the whole lecture is about giving an agent steps like
+that.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{A Short History of Logic}
+
+\vspace{0.22cm}
+\centering
+% Node width must be smaller than the spacing, or the boxes collide:
+% text width 2.5cm at scale 0.78 is 1.95cm, and the spacing is 2.18cm.
+\begin{tikzpicture}[scale=0.839,every node/.style={transform shape},
+  ev/.style={draw=secondary,fill=secondary!10,rounded corners=3pt,
+    text width=2.5cm,align=center,font=\scriptsize,inner sep=4pt},
+  yr/.style={font=\scriptsize\bfseries,text=primary}]
+  \draw[secondary!50,line width=2pt] (-0.4,0) -- (15.4,0);
+  \foreach \x in {0.6,3.4,6.2,9.0,11.8,14.6}
+    \fill[secondary] (\x,0) circle (3pt);
+
+  \node[yr] at (0.6,0.45)  {4th C BC};
+  \node[ev,anchor=north] at (0.6,-0.2)
+    {\textbf{Aristotle}\\ rules of valid argument};
+
+  \node[yr] at (3.4,0.45)  {8th--12th C};
+  \node[ev,anchor=north] at (3.4,-0.2)
+    {\textbf{Al-Farabi, Ibn Sina,\\ Ibn Rushd}\\ kept and extended it};
+
+  \node[yr] at (6.2,0.45)  {13th C};
+  \node[ev,anchor=north] at (6.2,-0.2)
+    {\textbf{Aquinas}\\ logic inside theology};
+
+  \node[yr] at (9.0,0.45)  {17th C};
+  \node[ev,anchor=north] at (9.0,-0.2)
+    {\textbf{Descartes}\\ reasoning for certainty};
+
+  \node[yr] at (11.8,0.45) {19th--20th C};
+  \node[ev,anchor=north] at (11.8,-0.2)
+    {\textbf{Boole, Frege, G\"odel}\\ logic becomes mathematics};
+
+  \node[yr] at (14.6,0.45) {1950s--};
+  \node[ev,anchor=north] at (14.6,-0.2)
+    {\textbf{AI}\\ logic becomes an algorithm};
+\end{tikzpicture}
+
+\vspace{0.30cm}
+\begin{block}{G\"odel's incompleteness theorem}
+\small G\"odel (1931): any consistent formal system strong enough for
+arithmetic has \textbf{true statements it cannot prove}. Reasoning has
+limits.
+\end{block}
+
+\note{%
+Logic is not a computing invention. Aristotle wrote down the rules of a valid
+argument in the fourth century before Christ. Those writings reached us
+through the Islamic golden age: Al-Farabi, Ibn Sina and Ibn Rushd preserved
+them, translated them and extended them, and Ibn Rushd's commentaries are how
+medieval Europe read Aristotle at all. Aquinas then used logic inside
+theology, and Descartes made careful reasoning the basis of modern science.
+In the nineteenth century Boole and Frege turned logic into mathematics, which
+is what made it mechanical. Now read the bottom card carefully, because it is
+often quoted wrongly. Goedel did not prove that logic fails. He proved that any
+consistent system strong enough to describe arithmetic contains true
+statements that it cannot prove. Reasoning is powerful, and it has limits.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Ways to Model a Problem}
+
+\vspace{0.14cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+\textbf{Model} & \textbf{You think in terms of} & \textbf{Course} \\
+\midrule
+State-based & states, actions, costs &
+  Lectures 03--05: search, games \\
+Variable-based & variables and constraints &
+  Lecture 06: CSPs \\
+\rowcolor{secondary!10}
+\textbf{Logic-based} & \textbf{sentences and inference rules} &
+  \textbf{Lecture 07: this one} \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.28cm}
+\begin{block}{What changes today}
+\small The agent no longer explores a space of states. It
+\textbf{stores sentences} and \textbf{derives} new ones.
+\end{block}
+
+\note{%
+It helps to see where today sits in the course. There are three standard ways
+to model a problem. The state-based view was Lectures 03 to 05: you describe
+states, actions and costs, and you search. The variable-based view was Lecture
+06: you describe variables and the constraints between them, and you assign
+values. The third view is today's: you describe the world with sentences, and
+you apply inference rules to get new sentences. Each view brings its own
+algorithms, and part of becoming an engineer is choosing the view before
+choosing the algorithm. Route planning is natural as a search problem. Timetabling
+is natural as a CSP. Diagnosis and verification are natural in logic.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What a Reflex Agent Cannot Do}
+
+\vspace{0.10cm}
+\centering
+\begin{tikzpicture}[scale=1.397,every node/.style={transform shape},
+  rbox/.style={draw=primary,thick,rounded corners=2pt,align=center,
+    font=\scriptsize,minimum height=0.8cm,inner sep=4pt},
+  rarr/.style={->,>=Stealth,thick,primary!80}]
+  \node[rbox,fill=accent!25]    (p) at (0,0)   {percept\\\textbf{now}};
+  \node[rbox,fill=secondary!15] (r) at (3.6,0) {table of rules\\written by
+    the designer};
+  \node[rbox,fill=success!20]   (a) at (7.4,0) {action};
+  \draw[rarr] (p) -- (r);
+  \draw[rarr] (r) -- (a);
+  \node[rbox,dashed,draw=danger!70,fill=danger!6,text=danger!80!black]
+    (m) at (3.6,-1.7) {memory of earlier percepts};
+  \node[font=\normalsize,text=danger] at (5.8,-1.7) {\faTimes};
+  \draw[dashed,danger!55] (m) -- (r);
+\end{tikzpicture}
+
+\vspace{0.14cm}
+\begin{block}{What the reflex agent lacks}
+\small Two percepts, received at \textbf{different times}, never meet.
+Nothing in the agent \textbf{combines} them.
+\end{block}
+
+\vspace{0.08cm}
+\begin{exampleblock}{In a clinic}
+\small ``A fever'' and ``a cough'' are weak clues alone.
+\textbf{Together} they suggest one illness: flu.
+\end{exampleblock}
+
+\note{%
+Lecture 02 built reflex agents, and we should say exactly what they cannot do.
+Read the diagram from left to right. A percept arrives, the agent looks it up
+in a table of rules written by the designer, and an action comes out. Now look
+at the dashed box underneath, and at the cross beside it. There is no memory of
+earlier percepts in this design, and that is the failure the first card names. Two percepts received at different times never meet, because
+nothing inside the agent puts them together. The green card is the example we
+will use for the rest of this part. A fever on its own fits a hundred
+illnesses. A cough on its own fits a hundred. Put the two together and the
+list is short. An agent that cannot combine percepts can never do that. Part
+four uses the same idea in the monster cave.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{Inside a Knowledge-Based Agent}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Definition: Knowledge-Based Agent}
+
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.42\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.208,every node/.style={transform shape},
+  bx/.style={draw=primary,thick,rounded corners=3pt,align=center,
+    font=\small,minimum height=0.95cm,minimum width=2.5cm}]
+  \node[bx,fill=secondary!14] (kb) at (0,2.0)
+    {\textbf{Knowledge base}\\[1pt]{\scriptsize what is known}};
+  \node[bx,fill=accent!20] (ie) at (0,0.2)
+    {\textbf{Inference engine}\\[1pt]{\scriptsize what follows}};
+  \node[bx,fill=success!18,minimum width=1.9cm] (ac) at (0,-1.5)
+    {\textbf{Action}};
+  \draw[farr] (kb) -- node[flab,right,xshift=1pt] {sentences} (ie);
+  \draw[farr] (ie) -- node[flab,right,xshift=1pt] {answer} (ac);
+  % routed around the boxes, not bent across them
+  \draw[farr,rounded corners=5pt]
+    (ie.west) -- (-2.05,0.2) -- (-2.05,2.0) -- (kb.west);
+  \node[flab,align=center,anchor=east] at (-2.15,1.1) {new\\sentences};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.54\textwidth}
+\begin{block}{A knowledge-based agent}
+\small An agent that keeps an explicit \textbf{knowledge base} of
+sentences about the world, and chooses its action by \textbf{reasoning}
+over them.
+\end{block}
+
+\vspace{0.14cm}
+\begin{exampleblock}{What each part does}
+\small The knowledge base \textbf{stores} sentences. The inference engine
+\textbf{derives} new ones.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the definition. A knowledge-based agent keeps an explicit knowledge
+base, which is a set of sentences about the world, and it chooses its action by
+reasoning over those sentences. Look at the diagram. On the left, the knowledge
+base holds what the agent knows. In the middle, the inference engine works out
+what follows from it. On the right, an action. And notice the arrow curving
+back: what the engine derives can be added to the knowledge base, so the agent
+knows more than it was told. The green card says what each part does. The
+knowledge base stores sentences. The inference engine derives new sentences
+from them. Neither is useful without the other.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Knowledge Base and Its Language}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.37\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.439,every node/.style={transform shape}]
+  \node[chip] (p) at (0,2.05) {{\tiny a fact}\\ $\mathit{Fever}(\mathrm{Ali})$};
+  \node[chip] (r) at (0,1.05) {{\tiny a rule}\\ fever $\land$ cough
+    $\limplies$ flu};
+  \drumat{(0,-1.15)}{knowledge base}
+  % One spine behind both chips: a fact and a rule are two sentences, and
+  % both of them go into the KB. An arrow from the rule alone would say the
+  % fact stays outside.
+  \begin{scope}[on background layer]
+    \draw[farr] (p.south) -- (0,-0.35);
+  \end{scope}
+  \node[flabi,anchor=west] at (0.18,0.25) {written in the KRL};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.59\textwidth}
+\begin{block}{Knowledge base (KB)}
+\small
+\begin{cardlist}
+\item \textbf{Definition}: a set of \textbf{sentences} about the world.
+\item \textbf{Holds}: facts and rules.
+\item \textbf{Changes}: it grows as the agent perceives.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{block}{Knowledge representation language (KRL)}
+\small
+\begin{cardlist}
+\item \textbf{Definition}: the formal language the sentences are written in.
+\item \textbf{Must be}: expressive enough to say what matters, simple
+      enough to reason with.
+\item \textbf{Examples}: propositional logic (07b), first-order logic.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Two of the four words you need. First, the knowledge base: a set of sentences
+about the world. Two kinds of sentence live there. Facts are about one
+situation: Ali has a fever today. Rules are about every
+situation: a fever with a cough means flu. The knowledge base grows as the
+agent perceives. Second, the language those sentences are written in, called
+the knowledge representation language. It has a trade-off you will meet
+again and again: a richer language says more, and a richer language is harder
+to reason with. Propositional logic, in Lecture 07b, sits at the simple end.
+First-order logic sits further along.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Inference and Background Knowledge}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.37\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.257,every node/.style={transform shape}]
+  \node[chipy] (bk) at (-1.25,1.5) {background\\knowledge};
+  \node[chip]  (pc) at (1.25,1.5)  {percepts\\so far};
+  \node[fproc,fill=secondary!18,minimum width=3.4cm] (en) at (0,0.1)
+    {inference};
+  \node[chipg] (out) at (0,-1.3) {a sentence nobody\\wrote down};
+  \draw[farr] (bk.south) -- (-1.25,0.45);
+  \draw[farr] (pc.south) -- (1.25,0.45);
+  \draw[farr] (en.south) -- (out.north);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.59\textwidth}
+\begin{block}{Inference}
+\small
+\begin{cardlist}
+\item \textbf{Definition}: deriving new sentences from the ones already held.
+\item \textbf{Sound}: it never derives something false from true
+      sentences.
+\item \textbf{Complete}: it can derive everything that follows.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{block}{Background knowledge}
+\small
+\begin{cardlist}
+\item \textbf{Definition}: what the agent knows before it perceives anything.
+\item \textbf{In a clinic}: the rules linking symptoms to an illness.
+\item \textbf{Why it matters}: without rules, a percept means nothing.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+The other two words. Inference is the step of deriving new sentences from the
+sentences you already hold. Two properties of an inference procedure matter,
+and Lecture 07b will define them properly. Sound means it never derives a
+false sentence from true ones; it does not lie. Complete means it can derive
+everything that really follows; it does not get stuck. Then background
+knowledge: what the agent holds before any percept arrives. In a clinic, that
+is the medical rules, such as a fever with a cough meaning flu. Without
+those rules, a percept is only a sensation. A reading of thirty-nine degrees
+means nothing to an agent that was never told what a fever indicates.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Inside a Knowledge Base}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.35\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.602,every node/.style={transform shape},
+  band/.style={minimum width=2.7cm,minimum height=0.62cm,
+    font=\scriptsize\bfseries,text=primary,rounded corners=2pt,
+    draw=primary!45}]
+  \node[band,fill=success!18] (f) at (0,1.3)  {facts};
+  \node[band,fill=secondary!18] (r) at (0,0.6) {rules};
+  \node[band,fill=warning!22] (a) at (0,-0.1) {axioms};
+  \draw[primary!55,thick,rounded corners=4pt]
+    (-1.5,-0.52) rectangle (1.5,1.72);
+  \node[flabi] at (0,-0.78) {one knowledge base};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.61\textwidth}
+\begin{block}{Three kinds of sentence}
+\small
+\begin{cardlist}
+\item \textbf{Facts}: true in \emph{this} situation. \
+      $\mathit{Fever}(\mathrm{Ali})$
+\item \textbf{Rules}: true in \emph{every} situation. \
+      fever $\land$ cough $\limplies$ flu
+\item \textbf{Axioms}: taken as true without proof.
+\end{cardlist}
+\end{block}
+
+\vspace{0.04cm}
+\begin{exampleblock}{Properties of every sentence}
+\small
+\begin{cardlist}
+\item \textbf{Formal}: it follows the syntax of the language.
+\item \textbf{Explicit}: it states one claim.
+\item \textbf{Truth-bearing}: it is true or false in a situation.
+\end{cardlist}
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.06cm}
+\begin{block}{Summary}
+\small A knowledge base \textbf{stores} facts, rules and axioms. The agent
+\textbf{reasons} with them.
+\end{block}
+
+\note{%
+Open the knowledge base and you find three kinds of sentence. Facts describe
+this situation: Ali has a fever today. Rules describe every
+situation: wherever there is a fever with a cough, there is flu. Axioms are the
+sentences we accept without proof, the starting point of all reasoning; the
+medical rules are axioms for our agent. On the right are the properties
+every sentence must have. It is formal, so it obeys the syntax of the
+language. It is explicit, so it states one claim and not a feeling. And it is
+truth-bearing: in any given situation it is true or false. A question is not a
+sentence in this sense, and neither is a command.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Knowledge Base vs Database}
+
+\vspace{0.16cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+ & \textbf{Database} & \textbf{Knowledge base} \\
+\midrule
+Holds & records: numbers, strings & facts, rules, relationships \\
+Query & retrieval: ``list all patients'' & inference: ``does Ali have flu?'' \\
+Answer & what was \textbf{stored} & what \textbf{follows} \\
+\rowcolor{secondary!10}
+New facts & \textbf{never} & \textbf{yes}, by reasoning \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.30cm}
+\begin{block}{The main difference: new facts}
+\small A database returns what you put in. A knowledge base returns what
+you put in \textbf{plus what follows from it}.
+\end{block}
+
+\note{%
+Students often ask how this differs from a database, and the table answers it
+row by row. A database holds records: numbers, strings, dates. A knowledge base
+holds facts, rules and the relationships between them. A database query
+retrieves: list all patients from Riyadh. A knowledge base query infers: does
+this patient have flu? And look at the last row, which is the real difference.
+A database can never return a row you did not store. A knowledge base returns
+what you stored plus everything that follows from it. The bottom card states
+this difference. A database stores. A knowledge base stores and derives.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{When a Database Becomes a Knowledge Base}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.213,every node/.style={transform shape}]
+  \node[chip] (r1) at (0,2.45) {\textit{Patient}(Ali, $39^\circ$, cough)};
+  \node[chip] (r2) at (0,1.70) {\textit{Disease}(flu, cough, fever)};
+  \node[chipy] (ru) at (0,0.90) {fever $\land$ cough $\limplies$ flu};
+  \node[fproc,fill=secondary!18,minimum width=2.4cm] (en) at (0,-0.25)
+    {a reasoner};
+  \node[chipg] (out) at (0,-1.30) {Ali probably has flu};
+  % A rail, so all three stored sentences reach the reasoner. Without it
+  % the two records point at nothing and the rule looks like the only input.
+  \draw[primary!50,thick] (r1.west) -- (-2.45,2.45);
+  \draw[primary!50,thick] (r2.west) -- (-2.45,1.70);
+  \draw[primary!50,thick] (ru.west) -- (-2.45,0.90);
+  \draw[primary!50,thick] (-2.45,2.45) -- (-2.45,-0.25);
+  \draw[farr] (-2.45,-0.25) -- (en.west);
+  \draw[farr] (en.south) -- (out.north);
+  \node[flabi,anchor=north,align=center] at (0,-1.75)
+    {white: the database \quad amber: the rule you add};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{The database alone}
+\small It can \textbf{list} Ali's record. It cannot say what is wrong with
+him.
+\end{block}
+
+\vspace{0.14cm}
+\begin{block}{Two things turn data into knowledge}
+\small
+\begin{cardlist}
+\item \textbf{Meaning}: the relations between the records are stored too.
+\item \textbf{A reasoner}: something that applies the rules.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the same point with a hospital example. On the left, an ordinary
+database. It holds Ali's temperature and his symptoms, and it holds a
+description of flu. Ask it anything and it reads a row back to you. It cannot
+tell you what is wrong with Ali, because nothing connects the two tables. On
+the right, we add one sentence: fever and cough together mean flu. And we add
+something that applies such sentences. Now the same stored data produces a
+conclusion that no row contains. So the bottom card names the two ingredients.
+Meaning, which is the relations between the records, and a reasoner that uses
+them. Data plus rules plus a reasoner equals knowledge.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{The Tell / Ask / Act Cycle}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{The Cycle: Perceive, Tell, Ask, Act}
+
+\vspace{0.14cm}
+\centering
+\begin{tikzpicture}[scale=0.99,every node/.style={transform shape},
+  st/.style={draw=primary,thick,rounded corners=4pt,align=center,
+    font=\small,minimum height=1.05cm,minimum width=2.45cm}]
+  \node[st,fill=accent!22]    (p) at (0,0)    {\textbf{1. Perceive}\\
+    {\scriptsize sensors}};
+  \node[st,fill=secondary!15] (t) at (3.5,0)  {\textbf{2. Tell}\\
+    {\scriptsize add to the KB}};
+  \node[st,fill=warning!25]   (a) at (7.0,0)  {\textbf{3. Ask}\\
+    {\scriptsize what should I do?}};
+  \node[st,fill=success!20]   (x) at (10.5,0) {\textbf{4. Act}\\
+    {\scriptsize actuators}};
+  \draw[farr] (p) -- (t); \draw[farr] (t) -- (a); \draw[farr] (a) -- (x);
+  \draw[farr] (x.south) to[out=-90,in=-90]
+    node[flab,below] {the world has changed} (p.south);
+\end{tikzpicture}
+
+\vspace{0.22cm}
+\begin{block}{Every time step}
+\small The same four operations run again at \textbf{every} time step,
+and the knowledge base keeps what it learned.
+\end{block}
+
+\note{%
+This is the loop the agent runs at every time step. The rest of Part 3 looks at the two
+middle boxes. Step one: the sensors deliver a percept. In a clinic that is a
+temperature, a cough, a test result. Step two: Tell. The percept is written into the
+knowledge base as a sentence. Step three: Ask. The agent queries the knowledge
+base for the action it should take, and the inference engine works out the
+answer. Step four: Act, and the world changes, so the loop runs again. The
+bottom card holds the part that makes this an intelligent agent rather than a
+plain loop: the knowledge base keeps every sentence it was told. Each time step
+starts with more sentences than the last.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Tell: Writing a Percept into the KB}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.37\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.405,every node/.style={transform shape}]
+  \node[chip] (s) at (0,1.9) {the thermometer\\reads $39^\circ$};
+  \node[chipy] (t) at (0,0.75) {$\mathit{Fever}(\mathrm{Ali})$};
+  \drumat{(0,-1.4)}{knowledge base}
+  \draw[farr] (s.south) -- (t.north);
+  \draw[farr] (t.south) -- (0,-0.38);
+  \node[flabi,anchor=west] at (0.25,1.35) {put into words};
+  \node[flabi,anchor=west] at (0.25,0.18) {\textsc{Tell}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.59\textwidth}
+\begin{block}{Tell($\kb$, sentence)}
+\small
+\begin{cardlist}
+\item \textbf{Takes}: a sentence in the agent's language.
+\item \textbf{Does}: adds it to the knowledge base.
+\item \textbf{When}: whenever a percept arrives, or an action is taken.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{alertblock}{Tell also records each action}
+\small Actions are recorded too, so it can reason about \textbf{what it
+already did} and \textbf{what it already tried}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Tell takes a sentence and adds it to the knowledge base. The hard part is not
+the operation; it is the translation. The sensor reports a current, or a
+reading, or a pixel pattern, and the agent must turn that into a sentence in
+its own language. In a clinic, the thermometer reads thirty-nine degrees and
+the agent writes: Ali has a fever. Note the name: the reading alone is not
+enough, the agent must record who was measured. The red card holds a detail
+students skip. The agent also tells the knowledge base about its own actions.
+Without that, it cannot work out which tests it already ordered, and it will
+ask for the same one twice.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ask: Querying What Follows}
+\vspace{0.02cm}
+\begin{columns}[c]
+\begin{column}{0.37\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.291,every node/.style={transform shape}]
+  \drumat{(0,1.95)}{knowledge base}
+  \node[chip] (q) at (0,0.35) {does Ali have flu?};
+  \draw[farr] (0,1.2) -- (q.north);
+  \node[chipg] (y) at (-1.45,-0.9) {Yes};
+  \node[chipr] (n) at (0,-0.9) {No};
+  \node[chipy] (u) at (1.5,-0.9) {Unknown};
+  \draw[farr] (q.south) -- (y.north);
+  \draw[farr] (q.south) -- (n.north);
+  \draw[farr] (q.south) -- (u.north);
+  \node[flabi,anchor=west] at (0.18,0.86) {\textsc{Ask}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.59\textwidth}
+\begin{block}{Ask($\kb$, question)}
+\small
+\begin{cardlist}
+\item \textbf{Takes}: a question, such as \emph{does Ali have flu?}
+\item \textbf{Does}: returns the answer that \textbf{follows} from the
+      $\kb$.
+\item \textbf{Key point}: the answer need not be stored anywhere.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Three possible answers}
+\small \textbf{Yes}, it follows. \quad \textbf{No}, its opposite
+follows. \quad \textbf{Unknown}, neither follows.
+\end{exampleblock}
+
+\vspace{0.04cm}
+\begin{alertblock}{``Unknown'': a useful answer}
+\small It tells the agent to \textbf{gather more percepts} instead of
+guessing.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Ask is the interesting one. In the picture, one question goes in and three possible answers come out. It takes a question, and it returns what follows
+from the knowledge base. Read the third bullet again: the answer need not be
+stored anywhere. Nobody wrote down that Ali has flu; the agent works
+it out. Now the green card, and please notice the third answer. A query can
+come back yes, or no, or unknown. Unknown means neither the claim nor its
+opposite follows from what the agent knows. Students treat unknown as a
+failure. It is not. It is the correct answer when the knowledge is incomplete,
+and it tells the agent what to do next: go and perceive more, rather than
+guess.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Agent Program}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.30\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.411,every node/.style={transform shape}]
+  \node[chip,fill=secondary!14,draw=secondary!60,minimum width=2.3cm]
+    (a) at (0,2.1) {\textsc{Tell}\\{\tiny what I saw}};
+  \node[chipy,minimum width=2.3cm] (b) at (0,1.05)
+    {\textsc{Ask}\\{\tiny what to do}};
+  \node[chip,fill=secondary!14,draw=secondary!60,minimum width=2.3cm]
+    (c) at (0,0) {\textsc{Tell}\\{\tiny what I did}};
+  \node[chipg,minimum width=2.3cm] (d) at (0,-1.05)
+    {$t \leftarrow t+1$\\{\tiny and again}};
+  \draw[farr] (a) -- (b); \draw[farr] (b) -- (c); \draw[farr] (c) -- (d);
+  \node[flabi,anchor=north,align=center] at (0,-1.7)
+    {the next step starts with\\a bigger knowledge base};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.66\textwidth}
+\begin{block}{One time step, in pseudocode}
+\footnotesize
+\begin{tabbing}
+\hspace{0.5cm}\=\hspace{0.5cm}\=\kill
+\textbf{function} KB-Agent(\textit{percept}) \textbf{returns} an action \\
+\> \textsc{Tell}($\kb$, \textsc{Make-Percept-Sentence}(\textit{percept}, $t$)) \\
+\> \textit{action} $\leftarrow$ \textsc{Ask}($\kb$,
+   \textsc{Make-Action-Query}($t$)) \\
+\> \textsc{Tell}($\kb$, \textsc{Make-Action-Sentence}(\textit{action}, $t$)) \\
+\> $t \leftarrow t + 1$ \\
+\> \textbf{return} \textit{action}
+\end{tabbing}
+\end{block}
+
+\vspace{0.14cm}
+\begin{exampleblock}{Read the three Tell / Ask lines}
+\small \textbf{Tell} what I saw. \quad \textbf{Ask} what to do. \quad
+\textbf{Tell} what I did.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+This is the whole agent, and it is six lines. The percept arrives as an
+argument. The first line turns it into a sentence, with a time stamp, and tells
+the knowledge base. The second line builds a query, asks the knowledge base,
+and gets an action back. The third line records the action, again with a time
+stamp. Then the clock advances and the action is returned. Look at how little
+the program does. There is no reasoning in it anywhere. All of the
+intelligence sits inside Ask, which is to say inside the inference engine. That
+is the design we are learning: a small program, and a large body of knowledge.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Declarative Approach}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.105,every node/.style={transform shape},
+  hd/.style={font=\scriptsize\bfseries},
+  sm/.style={chip,font=\tiny,minimum width=2.15cm}]
+  % procedural
+  \node[hd,text=danger!80!black] at (-1.45,2.25) {procedural};
+  \node[sm] (p1) at (-1.45,1.6) {a new situation};
+  \node[sm,draw=danger!70,fill=danger!10] (p2) at (-1.45,0.5)
+    {you write\\new code};
+  \node[sm] (p3) at (-1.45,-0.75) {behaviour};
+  \draw[farr] (p1) -- (p2);
+  \draw[farr] (p2) -- (p3);
+  \node[font=\scriptsize,text=danger] at (-0.1,0.5) {\faTimes};
+  % declarative
+  \node[hd,text=success!55!black] at (1.75,2.25) {declarative};
+  \node[sm] (d1) at (1.75,1.6) {a new situation};
+  \node[sm,draw=success!65!black,fill=success!12] (d2) at (1.75,0.5)
+    {the same\\knowledge base};
+  \node[sm] (d3) at (1.75,-0.75) {behaviour\\\emph{derived}};
+  \draw[farr] (d1) -- (d2);
+  \draw[farr] (d2) -- (d3);
+  \node[font=\scriptsize,text=success!55!black] at (3.1,0.5) {\faCheck};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.50\textwidth}
+\begin{block}{Advantages}
+\small Knowledge can be \textbf{added} without rewriting the program, and
+it can be \textbf{read} and checked by a human.
+\end{block}
+
+\vspace{0.14cm}
+\begin{alertblock}{Disadvantages}
+\small Deriving the action takes \textbf{time}, and a wrong sentence
+produces a wrong conclusion \textbf{everywhere}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+This slide names the design choice behind everything today. The procedural
+approach is what you have done in programming classes: you write the behaviour,
+step by step. Every new situation needs new code. The declarative approach
+writes down what is true, and lets the agent derive the behaviour. The bottom
+cards give both sides honestly. Engineers like it because knowledge can be
+added without touching the program, and because a sentence can be read and
+checked by a domain expert who cannot read code. The price is in the red card:
+deriving takes time, and one wrong sentence makes every conclusion that uses
+it wrong.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Two Levels of Description}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.44\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.208,every node/.style={transform shape},
+  lvl/.style={draw=primary,thick,rounded corners=3pt,text width=4.1cm,
+    align=center,font=\scriptsize,inner sep=5pt}]
+  \node[lvl,fill=secondary!14] (k) at (0,1.15)
+    {\textbf{Knowledge level}\\[2pt]\emph{what} the agent knows\\[2pt]
+     ``fever $\land$ cough $\Rightarrow$ flu''};
+  \node[lvl,fill=primary!8] (i) at (0,-1.15)
+    {\textbf{Implementation level}\\[2pt]\emph{how} it is stored\\[2pt]
+     clause list, tree, string};
+  \draw[<->,>=Stealth,thick,primary!70] (k.south) -- (i.north);
+  \node[flabi,anchor=south] at (0,2.25) {a domain expert checks this};
+  \node[flabi,anchor=north] at (0,-2.25) {your team changes this};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{The same agent, described twice}
+\small
+\begin{cardlist}
+\item \textbf{Knowledge level}: what it knows, in words anyone can read.
+\item \textbf{Implementation level}: data structures, memory, speed.
+\end{cardlist}
+\end{block}
+
+\vspace{0.14cm}
+\begin{exampleblock}{Why the split helps}
+\small You can \textbf{check the knowledge} with a domain expert, and
+\textbf{tune the implementation} separately.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+One more distinction, and it is useful in practice. At the knowledge level we
+describe what the agent knows: it knows that a fever with a cough means flu.
+Nothing here says how that is stored. At the implementation level we describe
+the data structure and the algorithm: the sentence is a clause in a list, and
+the engine resolves clauses in some order. Why separate them? The green card
+answers it. A doctor can check the knowledge level of a medical system without
+reading a line of code, and your team can change the implementation for speed
+without changing what the system knows. Mixing the two is how systems become
+impossible to maintain.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{The Monster Cave}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Inside the Cave}
+
+\vspace{0.04cm}
+\centering
+% trim removes the white margin the generator leaves around the drawing,
+% so the cave itself fills the slide.
+\includegraphics[height=0.655\textheight,keepaspectratio,
+  trim=105 22 205 18,clip]{images/monster_cave_scene_v2_a.png}
+
+\vspace{0.04cm}
+\begin{alertblock}{What the agent perceives}
+\small It knows only the square it stands on.
+\end{alertblock}
+
+\note{%
+This is the world we will spend the rest of the lecture in: a cave of four by
+four squares, with stone walls around it. Look at what is in it. The robot in
+the bottom-left corner is our agent, and that square is always safe. Two
+squares to its right there is a deep hole; an agent that walks in never comes
+back. Up in the left column there is a monster, which eats anything entering
+its square. Next to the monster there is a bag of gold, and that is what the
+agent came for. Now look at the two kinds of line. Wind comes out of the hole
+into the squares around it. Smell spreads from the monster into the squares
+around it. Wind and smell are the only signs the agent can perceive. The red
+card states the difficulty: the agent never receives this picture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Monster Cave: the Task}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.44\textwidth}
+\centering
+\caveboard[1.084]{%
+  \node[wagent] at \wc{1}{1} {A};
+  \node[wbad]   at \wc{3}{1} {H};
+  \node[wbad]   at \wc{3}{3} {H};
+  \node[wbad]   at \wc{4}{4} {H};
+  \node[wbad]   at \wc{1}{3} {M};
+  \node[wgold]  at \wc{2}{3} {G};
+}
+
+\vspace{0.04cm}
+\cavelegend
+\end{column}
+\begin{column}{0.52\textwidth}
+\begin{block}{The cave}
+\small
+\begin{cardlist}
+\item \textbf{A $4\times4$ grid} of squares, with walls around it.
+\item \textbf{Hidden}: deep holes, one monster, one bag of gold.
+\item \textbf{Start}: $(1,1)$, always safe.
+\end{cardlist}
+\end{block}
+
+\begin{block}{The agent's goal}
+\small
+\begin{cardlist}
+\item \textbf{Take the gold} and climb out at $(1,1)$.
+\item \textbf{Stay alive}: a hole or the monster ends the game.
+\end{cardlist}
+\end{block}
+\end{column}
+\end{columns}
+
+\note{%
+Meet the world we will spend the rest of the lecture in. It is a four by four
+cave. Some squares hold a deep hole, and an agent that walks into one never
+comes back. One square holds a monster, which eats anyone entering its square.
+One square holds gold. The agent starts in the bottom-left square, one-one,
+and that square is always safe. Its job is simple to say: take the gold, come
+back to one-one, climb out, and do not die on the way. Keep this picture in
+your head. On the next slides the agent does not have this picture.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Two Rules of the Cave}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\centering
+\minicave[1.134]{%
+  \node[wbad]   at \wc{2}{2} {H};
+  \node[wmaybe] at \wc{1}{2} {wind};
+  \node[wmaybe] at \wc{3}{2} {wind};
+  \node[wmaybe] at \wc{2}{1} {wind};
+  \node[wmaybe] at \wc{2}{3} {wind};
+}
+
+\vspace{0.06cm}
+{\small \textbf{Wind} blows in the four squares\\ next to a hole.\par}
+\end{column}
+\begin{column}{0.47\textwidth}
+\centering
+\minicave[1.134]{%
+  \node[wbad]   at \wc{2}{2} {M};
+  \node[wmaybe] at \wc{1}{2} {smell};
+  \node[wmaybe] at \wc{3}{2} {smell};
+  \node[wmaybe] at \wc{2}{1} {smell};
+  \node[wmaybe] at \wc{2}{3} {smell};
+}
+
+\vspace{0.06cm}
+{\small \textbf{Smell} fills the four squares\\ next to the monster.\par}
+\end{column}
+\end{columns}
+
+\vspace{0.12cm}
+\begin{block}{Each rule works in both directions}
+\small Wind $\Rightarrow$ a hole next door. \textbf{No wind $\Rightarrow$
+no hole next door.} The same for smell and the monster.
+\end{block}
+
+\note{%
+Two rules, and the whole lecture depends on them. A deep hole sends wind into
+the four squares around it, so the agent feels wind in a square next to a hole.
+The monster has a strong smell, and the agent smells it in the four squares
+around the monster. Diagonal squares do not count: only the four squares that
+share a wall. Read the picture first, left to right, then the card at the
+bottom slowly, because it is the key to every proof today. The rule is not only
+wind implies a hole somewhere next door. It
+also runs backwards: if there is no wind here, then no neighbour holds a hole.
+That second direction is what lets an agent prove a square is safe without ever
+entering it.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Five Things the Agent Can Sense}
+
+\vspace{0.16cm}
+\centering
+\includegraphics[width=0.97\linewidth,trim=25 320 28 308,clip]%
+  {images/cave_percepts_icons.png}
+
+\vspace{0.10cm}
+\begin{block}{What each one tells the agent}
+\small \textbf{Smell}: the monster is next door. \textbf{Wind}: a hole is
+next door. \textbf{Shine}: the gold is here. \textbf{Bump}: a wall.
+\textbf{Cry}: the monster has died.
+\end{block}
+
+\note{%
+Five sensors, and five short words. Smell means the monster is in one of the
+four squares next to this one. Wind means a hole is in one of the four squares
+next to this one. Shine means the gold is in this very square, not next door.
+Bump means the agent has walked into a wall, which is how it learns where the
+edges are. Cry is heard once, if the agent shoots its single arrow and hits the
+monster. Today we use the first three. And notice what is not in this list:
+there is no sensor that reports a hole, and no sensor that reports the monster.
+The agent never senses a hazard. It only ever senses a sign of one.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What the Agent Sees}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\centering
+{\small\textbf{What we see}\par}
+\vspace{0.06cm}
+\caveboard[0.805]{%
+  \node[wagent] at \wc{1}{1} {A};
+  \node[wbad]   at \wc{3}{1} {H};
+  \node[wbad]   at \wc{3}{3} {H};
+  \node[wbad]   at \wc{4}{4} {H};
+  \node[wbad]   at \wc{1}{3} {M};
+  \node[wgold]  at \wc{2}{3} {G};
+}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+{\small\textbf{What the agent sees}\par}
+\vspace{0.06cm}
+\caveboard[0.805]{%
+  \foreach \c in {1,2,3,4}{\foreach \r in {1,2,3,4}{%
+    \node[wfog] at \wc{\c}{\r} {};}}
+  \node[wagent] at \wc{1}{1} {A};
+}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+\begin{alertblock}{The agent perceives one square}
+\small The agent perceives \textbf{only the square it stands on}. Every
+other square has to be worked out.
+\end{alertblock}
+
+\note{%
+Here is the difficulty of the whole lecture, in one picture. On the left is the
+cave as we see it, with every hazard drawn. On the right is the cave as the
+agent has it: one square, and grey everywhere else. The agent never receives
+this map. It receives a smell, or a wind, or nothing at all, in the single
+square it is standing on. So let me ask you the question that decides the rest
+of the lecture. Can an agent that sees one square ever know that a far square
+is dangerous? [pause] It can, and in four steps we will watch it do exactly
+that. This is what partially observable means, in a world small enough for us
+to check every conclusion by hand.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Monster Cave: PEAS}
+\vspace{0.04cm}
+\begin{columns}[c]
+\begin{column}{0.43\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.238,every node/.style={transform shape}]
+  \draw[primary!40,thick,rounded corners=5pt,fill=primary!4]
+    (-2.4,-1.95) rectangle (2.4,1.95);
+  \node[flabi,anchor=north west] at (-2.35,1.9) {the cave};
+  \node[chip,fill=accent!25,draw=primary,very thick,minimum width=1.9cm]
+    (ag) at (0,0) {agent};
+  \node[flabi] at (0,1.78) {sensors: what comes in};
+  \node[chipg,anchor=north] (se) at (0,1.58)
+    {{\tiny smell \textbullet\ wind \textbullet\ shine}\\
+     {\tiny bump \textbullet\ cry}};
+  \node[flabi] at (0,-1.82) {actuators: what goes out};
+  \node[chipy,anchor=south] (ac) at (0,-1.66)
+    {{\tiny forward \textbullet\ turn \textbullet\ grab}\\
+     {\tiny shoot \textbullet\ climb out}};
+  \draw[farr] (se.south) -- (ag.north);
+  \draw[farr] (ag.south) -- (ac.north);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.53\textwidth}
+\begin{block}{Performance}
+\small
+\begin{cardlist}
+\item $+1000$ for the gold, $-1000$ for dying.
+\item $-1$ per action, $-10$ for the arrow.
+\end{cardlist}
+\end{block}
+
+\vspace{0.08cm}
+\begin{block}{Environment}
+\small
+\begin{cardlist}
+\item A $4\times4$ grid: holes, one monster, one gold.
+\item Walls on all four sides.
+\end{cardlist}
+\end{block}
+
+\vspace{0.08cm}
+\begin{exampleblock}{Sensors in, actuators out}
+\small Five things come \textbf{in}, six things go \textbf{out}. Read them
+off the picture.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+Lecture 02 said to specify a task with PEAS, so let us do that here.
+Performance: a thousand points for leaving with the gold, minus a thousand for
+dying, minus one for every action, minus ten for the arrow. Notice that the
+cost per action makes a careful agent that wanders for ever a bad agent.
+Environment: the four by four grid with its hazards and its walls. Actuators:
+move, turn, grab, shoot, climb. And the sensors, which are the interesting
+part. Smell in any square next to the monster. Wind in any square next to a
+hole. Shine in the square with the gold. These links between a hazard and a
+neighbouring percept are the rules that make reasoning possible.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Monster Cave: Environment Properties}
+
+\vspace{0.16cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{8.3cm}@{}}
+\toprule
+\textbf{Property} & \textbf{Why} \\
+\midrule
+Partially observable & the agent perceives only its own square \\
+Deterministic & every action has one predictable outcome \\
+Sequential & what it does now changes what it can do later \\
+Static & holes and the monster do not move \\
+Discrete & squares and turns, not continuous space \\
+Single-agent & the monster is a hazard, not a player with a plan \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{alertblock}{Why the agent needs inference}
+\small \textbf{Partially observable}. If the agent could see the whole
+cave, it would need no inference at all.
+\end{alertblock}
+
+\note{%
+Classify the environment with the taxonomy from Lecture 02. It is partially
+observable, deterministic, sequential, static, discrete and single-agent. Take
+the last one first: the monster never moves and has no plan, so this is not a
+game against an opponent; it is a hazard, like a hole. Static and deterministic
+together mean that a fact the agent proves stays true, which is what makes a
+knowledge base useful here. And now the red card, which is the point of the
+whole classification. The property that makes inference necessary is partial
+observability. An agent that could see the whole cave would just walk to the
+gold. Our agent sees one square, and must derive the rest.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Reading the Knowledge Base}
+
+\vspace{0.06cm}
+\begin{columns}[T]
+\begin{column}{0.465\textwidth}
+\begin{kbconsole}[title={\termdots\hfill{\scriptsize Three verbs}}]
+\kbtell~~~\kbnote{write a sentence into the KB}\\[1pt]
+\kbask~~~~\kbnote{ask what follows from it}\\[1pt]
+\kbinf~\kbnote{a line nobody wrote}
+\end{kbconsole}
+\end{column}
+\begin{column}{0.495\textwidth}
+\begin{kbconsole}[title={\termdots\hfill{\scriptsize Three sentence shapes}}]
+Percept(\lbrack Wind\rbrack,1)~~\kbnote{sensed at time 1}\\[1pt]
+Location(Agent,\lbrack 2,1\rbrack,1)\\[1pt]
+Action(Forward,1)~~\kbnote{what it did}
+\end{kbconsole}
+\end{column}
+\end{columns}
+
+\vspace{0.14cm}
+\begin{block}{Every sentence carries a square and a time}
+\small $\lbrack c,r \rbrack$ names the square, column then row. The number
+after it is the \textbf{time step}. Without them, a wind has no square.
+\end{block}
+
+\vspace{0.06cm}
+\begin{exampleblock}{Watch the black panel on the next five slides}
+\small It is the agent's knowledge base, and it only grows. Old lines turn
+grey but are never deleted.
+\end{exampleblock}
+
+\note{%
+Before we walk the cave, learn to read the black panel, because it appears on
+every slide from here to the end of this part. It is the agent's knowledge
+base, written the way our own web demo writes it. Three verbs. Tell, in blue,
+writes a sentence into the knowledge base. Ask, in yellow, asks the knowledge
+base a question. Inferred, in green, marks a line that nobody wrote: the
+machine worked it out. Watch for the green lines, because they are the whole
+point of this lecture. On the right are the three shapes a sentence takes: a
+percept, a location, an action. And read the first card carefully. Every
+sentence carries a square and a time step. Square two-one, time one. A wind
+with no square attached is useless, because the agent cannot tell which
+squares are next to the hole. The last card says that the panel only grows.
+Old lines turn grey, but nothing is ever deleted.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Step 1: No Percept at (1,1)}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\beliefpair{%
+  \node[tagent] at \wc{1}{1} {};
+}{%
+\caveboard[0.796]{%
+  \node[wagent] at \wc{1}{1} {A};
+  \node[wok]    at \wc{2}{1} {OK};
+  \node[wok]    at \wc{1}{2} {OK};
+}}
+
+\vspace{0.06cm}
+\sensors{\no}{\no}{\no}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{kbconsole}
+\kbnote{t = 0, the agent stands at (1,1)}\\[1pt]
+\kbtell~Location(Agent,\lbrack 1,1\rbrack,0)\\[1pt]
+\kbtell~Percept(\lbrack~\rbrack,0)~~\kbnote{nothing at all}\\[1pt]
+\kbinf~NoHole(\lbrack 2,1\rbrack), NoHole(\lbrack 1,2\rbrack)\\[1pt]
+\kbinf~NoMonster(\lbrack 2,1\rbrack), NoMonster(\lbrack 1,2\rbrack)\\[1pt]
+\kbask~~Safe(\lbrack 2,1\rbrack)? \kbout~\textbf{Yes}\\[1pt]
+\kbtell~Action(Forward,0)
+\end{kbconsole}
+
+\begin{exampleblock}{Two squares proved safe}
+\small $(1,2)$ and $(2,1)$ hold \textbf{nothing dangerous}. The agent may
+enter either one.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.04cm}
+\begin{block}{An absent percept gives information}
+\small \textbf{No} smell and \textbf{no} wind are percepts too. Four green lines came out of
+a percept that reported nothing.
+\end{block}
+
+\note{%
+The agent stands at one-one, and its sensors report nothing at all. No smell,
+no wind, no shine. Read the three grey marks under the board: every sensor
+reports nothing. On the left is the small board: everything the agent knew a moment
+ago, which is one blue square, the one it stands on. Now here is the question I
+want you to think about. Has the agent
+learned anything? [pause] It has learned a great deal, and the black panel
+shows it. The two blue lines are what the agent was told: it is at one-one, and
+it perceived an empty list. Then look at the four green lines, which nobody
+wrote. The rule says smell appears next to the monster. There is no smell here,
+so the monster is not next door. The rule says wind appears next to a hole.
+There is no wind, so no hole is next door. Therefore both neighbours, one-two
+and two-one, are safe, and we colour them green on the board. Then comes the
+yellow line: the agent asks whether two-one is safe, and the knowledge base
+answers yes. Read the bottom card, because beginners miss this every year. An
+absent percept is information. Nothing was reported, and four new sentences
+appeared.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Step 2: Wind at (2,1)}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\beliefpair{%
+  \node[tagent] at \wc{1}{1} {};
+  \node[tok] at \wc{2}{1} {};
+  \node[tok] at \wc{1}{2} {};
+}{%
+\caveboard[0.796]{%
+  \node[wok]    at \wc{1}{1} {OK};
+  \node[wagent] at \wc{2}{1} {A\\wind};
+  \node[wok]    at \wc{1}{2} {OK};
+  \node[wmaybe] at \wc{2}{2} {H?};
+  \node[wmaybe] at \wc{3}{1} {H?};
+  \visit{1}{1}{1}\visit{2}{1}{2}
+}}
+
+\vspace{0.06cm}
+\sensors{\no}{\yes}{\no}
+\pathnote
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{kbconsole}
+\kboldnote{t = 0 ~ 7 sentences, all kept}\\[1pt]
+\kbnote{t = 1, the agent moved east}\\[1pt]
+\kbtell~Location(Agent,\lbrack 2,1\rbrack,1)\\[1pt]
+\kbtell~Percept(\lbrack Wind\rbrack,1)\\[1pt]
+\kbinf~Hole(\lbrack 2,2\rbrack) $\vee$ Hole(\lbrack 3,1\rbrack)\\[1pt]
+\kbinf~NoMonster(\lbrack 2,2\rbrack)~\kbnote{no smell here}\\[1pt]
+\kbask~~Safe(\lbrack 2,2\rbrack)? \kbout~\textbf{Unknown}
+\end{kbconsole}
+
+\begin{alertblock}{Neither square may be entered}
+\small \textbf{Unknown} is not a failure. The agent does not guess: it goes
+back and tries the other safe square.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+The agent moves east to two-one, and now it feels wind. Compare the two boards
+for a second: the small one on the left is what it knew before this step, two
+green squares, and the big one is after. Look at the top line of
+the panel, in grey: everything from time zero is still there. The rule says
+wind means a hole in one of the neighbouring squares, and one-one is already
+known to be safe, so the green line records a choice of two: a hole in two-two
+or a hole in three-one. That is the first time our agent knows something
+without knowing it exactly. Can it enter either square? [pause] No, and the
+knowledge base says so itself. The yellow line asks whether two-two is safe,
+and the answer comes back unknown. Unknown is not a failure; it is the honest
+answer when the knowledge is incomplete, and it tells the agent to go and
+perceive more rather than risk losing a thousand points. So it walks back. Notice
+the other green line: there was no smell here, so no monster in two-two. We
+use that sentence again in step five.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Step 3: Smell at (1,2)}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\beliefpair{%
+  \node[tok] at \wc{1}{1} {};
+  \node[tagent] at \wc{2}{1} {};
+  \node[tok] at \wc{1}{2} {};
+  \node[tmaybe] at \wc{2}{2} {};
+  \node[tmaybe] at \wc{3}{1} {};
+}{%
+\caveboard[0.796]{%
+  \node[wok]    at \wc{1}{1} {OK};
+  \node[wok]    at \wc{2}{1} {OK\\wind};
+  \node[wagent] at \wc{1}{2} {A\\smell};
+  \node[wmaybe] at \wc{2}{2} {H?\\M?};
+  \node[wmaybe] at \wc{3}{1} {H?};
+  \node[wmaybe] at \wc{1}{3} {M?};
+  \visit{1}{1}{1}\visit{2}{1}{2}\visit{1}{2}{3}
+}}
+
+\vspace{0.06cm}
+\sensors{\yes}{\no}{\no}
+\pathnote
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{kbconsole}
+\kboldnote{t = 0, 1 ~ 14 sentences, all kept}\\[1pt]
+\kbnote{t = 3, back through (1,1), then north}\\[1pt]
+\kbtell~Location(Agent,\lbrack 1,2\rbrack,3)\\[1pt]
+\kbtell~Percept(\lbrack Smell\rbrack,3)\\[1pt]
+\kbinf~Monster(\lbrack 1,3\rbrack) $\vee$ Monster(\lbrack 2,2\rbrack)\\[1pt]
+\kbinf~NoHole(\lbrack 1,3\rbrack), NoHole(\lbrack 2,2\rbrack)
+\end{kbconsole}
+
+\begin{exampleblock}{Two percepts, from two squares}
+\small The KB now holds the wind from $(2,1)$ \textbf{and} the smell from
+$(1,2)$. The next slide puts them together.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The agent walks back through one-one and up to one-two. The small board on the
+left carries two amber squares: things it suspects but cannot settle. Two percepts arrive
+here. There is a smell, so the monster is in a neighbouring square; one-one is
+excluded because the agent has stood there, so the green line says: the monster
+is in one-three or in two-two. And there is no wind, so neither of those
+squares holds a hole. Now look at the grey line at the top of the panel.
+Fourteen sentences from the earlier time steps, still there, still usable.
+This is the key moment of the lecture. The agent is holding a
+percept it received in square two-one, and a percept it received in square
+one-two, at a different time, in a different place. A reflex agent cannot do
+this: each percept would have fired its rule and been forgotten. Our agent
+keeps both, and on the next slide it combines them.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Step 4: The Hole at (3,1)}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\beliefpair{%
+  \node[tok] at \wc{1}{1} {};
+  \node[tok] at \wc{2}{1} {};
+  \node[tagent] at \wc{1}{2} {};
+  \node[tmaybe] at \wc{2}{2} {};
+  \node[tmaybe] at \wc{3}{1} {};
+  \node[tmaybe] at \wc{1}{3} {};
+}{%
+\caveboard[0.796]{%
+  \node[wok]    at \wc{1}{1} {OK};
+  \node[wok]    at \wc{2}{1} {OK\\wind};
+  \node[wagent] at \wc{1}{2} {A\\smell};
+  \node[wok]    at \wc{2}{2} {no\\hole};
+  \node[wbad]   at \wc{3}{1} {H};
+  \node[wmaybe] at \wc{1}{3} {M?};
+  \visit{1}{1}{1}\visit{2}{1}{2}\visit{1}{2}{3}
+}}
+
+\vspace{0.06cm}
+\pathnote
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{kbconsole}
+\kbnote{no new percept: the agent only thinks}\\[1pt]
+\kbold{Hole(\lbrack 2,2\rbrack) $\vee$ Hole(\lbrack 3,1\rbrack)}~\kbnote{from t=1}\\[1pt]
+\kbold{NoHole(\lbrack 2,2\rbrack)}~\kbnote{from t=3}\\[1pt]
+\kbinf~Hole(\lbrack 3,1\rbrack)~~\kbnote{one option removed}\\[1pt]
+\kbask~~Hole(\lbrack 3,1\rbrack)? \kbout~\textbf{Yes}
+\end{kbconsole}
+
+\begin{exampleblock}{The hole is at $(3,1)$}
+\small One option is removed, so the other one is certain ---
+\textbf{proved}, not guessed.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\vspace{0.04cm}
+\begin{alertblock}{The agent has never been near $(3,1)$}
+\small It located a hole two squares away, from two percepts, with no new
+sensor reading.
+\end{alertblock}
+
+\note{%
+Now we combine. Look at the small board first: three amber squares, three
+open questions. Then look at the big one, where two of them are settled, and
+notice that no new percept arrived at all: the agent
+only thinks. The two grey lines are old sentences, read again from the
+knowledge base. The first came from two-one at time one: a hole in two-two or
+in three-one. The second came from one-two at time three: no hole in two-two.
+Put them side by side. Two-two is ruled out by the second, so the hole must be
+at three-one, and that is the green line. Then the agent asks the question
+directly, and the answer is yes. Look at the board: that square is now red, and
+the agent has never been anywhere near it. That is the red card at the bottom.
+The agent knows where a hole is, two squares away, and no sensor ever told it
+so.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Step 5: The Monster at (1,3)}
+
+\vspace{0.04cm}
+\begin{columns}[T]
+\begin{column}{0.50\textwidth}
+\centering
+\beliefpair{%
+  \node[tok] at \wc{1}{1} {};
+  \node[tok] at \wc{2}{1} {};
+  \node[tagent] at \wc{1}{2} {};
+  \node[tok] at \wc{2}{2} {};
+  \node[tbad] at \wc{3}{1} {};
+  \node[tmaybe] at \wc{1}{3} {};
+}{%
+\caveboard[0.796]{%
+  \node[wok]    at \wc{1}{1} {OK};
+  \node[wok]    at \wc{2}{1} {OK\\wind};
+  \node[wagent] at \wc{1}{2} {A\\smell};
+  \node[wok]    at \wc{2}{2} {OK};
+  \node[wbad]   at \wc{3}{1} {H};
+  \node[wbad]   at \wc{1}{3} {M};
+  \visit{1}{1}{1}\visit{2}{1}{2}\visit{1}{2}{3}
+}}
+
+\vspace{0.06cm}
+\cavelegend
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{kbconsole}
+\kbold{Monster(\lbrack 1,3\rbrack) $\vee$ Monster(\lbrack 2,2\rbrack)}~\kbnote{t=3}\\[1pt]
+\kbold{NoMonster(\lbrack 2,2\rbrack)}~\kbnote{from t=1}\\[1pt]
+\kbinf~Monster(\lbrack 1,3\rbrack)\\[1pt]
+\kbinf~Safe(\lbrack 2,2\rbrack)~~\kbnote{no hole, no monster}\\[1pt]
+\kbask~~Safe(\lbrack 2,2\rbrack)? \kbout~\textbf{Yes}~\kbnote{was Unknown at t=1}
+\end{kbconsole}
+
+\begin{exampleblock}{The monster is at $(1,3)$, and $(2,2)$ is safe}
+\small The same question, a different answer. Nothing changed in the cave ---
+only what the agent \textbf{knows}.
+\end{exampleblock}
+\end{column}
+\end{columns}
+
+\note{%
+The same move again, with the other hazard. One amber square is left on the
+small board, and this step closes it. At two-one there was no smell, so
+the monster is not in two-two. The smell at one-two left one-three or two-two.
+One is now excluded, so the monster is at one-three. And now put step four and
+step five together: two-two holds no hole, and two-two holds no monster, so
+two-two is safe, and the agent walks in on a proof. Now read the last yellow
+line, because it is the key line on this slide. The agent asks exactly the
+same question it asked in step two: is two-two safe? Then the answer was
+unknown. Now the answer is yes. Nothing in the cave changed. No wall moved, no
+hazard moved. Only what the agent knows changed, and the knowledge base is
+what made that change.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{The Knowledge Base After Five Steps}
+
+\vspace{0.08cm}
+\begin{columns}[T]
+\begin{column}{0.545\textwidth}
+\begin{kbconsole}[title={\termdots\hfill{\scriptsize Told: percepts}}]
+Location(Agent,\lbrack 1,1\rbrack,0)\\[1pt]
+Percept(\lbrack~\rbrack,0)\\[1pt]
+Location(Agent,\lbrack 2,1\rbrack,1)\\[1pt]
+Percept(\lbrack Wind\rbrack,1)\\[1pt]
+Location(Agent,\lbrack 1,2\rbrack,3)\\[1pt]
+Percept(\lbrack Smell\rbrack,3)
+\end{kbconsole}
+\end{column}
+\begin{column}{0.415\textwidth}
+\begin{kbconsole}[title={\termdots\hfill{\scriptsize Inferred}}]
+\kbinf~NoHole(\lbrack 1,2\rbrack)\\[1pt]
+\kbinf~NoMonster(\lbrack 1,2\rbrack)\\[1pt]
+\kbinf~Hole(\lbrack 3,1\rbrack)\\[1pt]
+\kbinf~Monster(\lbrack 1,3\rbrack)\\[1pt]
+\kbinf~Safe(\lbrack 2,2\rbrack)\\[1pt]
+\kbnote{\ldots and more}
+\end{kbconsole}
+\end{column}
+\end{columns}
+
+\vspace{0.10cm}
+\begin{block}{Three percepts on the left, five conclusions on the right}
+\small The agent sensed \textbf{three} things and ended up knowing the
+position of \textbf{both} hazards. None of them was ever sensed.
+\end{block}
+
+\note{%
+Let us look at the whole knowledge base at once, split in two. On the left,
+every sentence the world put there: three locations, three percepts. That is
+all the agent was ever given. On the right, what the agent produced by
+thinking: where there is no hole, where there is no monster, where the hole is,
+where the monster is, which square is safe. Count them. Three percepts in,
+and the exact position of both hazards out, neither of which any sensor can
+detect. That ratio is the reason we build knowledge-based agents instead of
+bigger sensors. And notice one last thing: the left panel can only be filled by
+walking around and taking risks. The right panel needs no move at all.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Things the Agent Used}
+
+\vspace{0.16cm}
+\begin{block}{Three ingredients}
+\small
+\begin{cardlist}
+\item \textbf{Background knowledge}: the rules linking percepts to
+      hazards.
+\item \textbf{A memory of percepts}: each one kept, with the square it
+      came from.
+\item \textbf{Inference}: a step that combines two sentences into a
+      third.
+\end{cardlist}
+\end{block}
+
+\vspace{0.14cm}
+\begin{exampleblock}{The agent can explain itself}
+\small Asked why $(2,2)$ is safe, it names the two percepts it used. A
+reflex agent cannot.
+\end{exampleblock}
+
+\vspace{0.08cm}
+\begin{alertblock}{Still missing}
+\small We did all of this \textbf{in English}. A machine needs a
+\textbf{formal} language.
+\end{alertblock}
+
+\note{%
+Step back and name what the agent needed. First, background knowledge: the
+rules of the cave, which it had before it moved. Second, a memory of percepts,
+each one stored with the square it came from; without the square, the wind is
+useless. Third, inference: a step that takes two stored sentences and produces
+a third. Those three together are a knowledge-based agent. The green card is
+the practical benefit. Ask this agent why two-two is safe, and it can name the
+two percepts and the two rules it used. Now read the red card, because it
+leads to the next lecture. We did all of this reasoning in English, on a
+slide, with a human brain. A machine cannot. It needs the same reasoning in a
+formal language.%
+}
+
+\end{frame}
+
+%=====================================================================
+\section{From Reasoning to Formal Logic}
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Inference: Knowing More Than You Were Told}
+
+\vspace{0.16cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{4.1cm}@{}}
+\toprule
+\textbf{Percept} & \textbf{Rule used} & \textbf{Derived} \\
+\midrule
+no wind at $(1,1)$ & wind $\Leftrightarrow$ hole next door &
+  no hole in $(1,2)$, $(2,1)$ \\
+wind at $(2,1)$ & wind $\Leftrightarrow$ hole next door &
+  hole in $(2,2)$ or $(3,1)$ \\
+\rowcolor{secondary!10}
+smell at $(1,2)$ & smell $\Leftrightarrow$ monster next door &
+  monster in $(1,3)$ or $(2,2)$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{block}{Inference}
+\small The process of deriving \textbf{new} sentences from the sentences
+already in the knowledge base.
+\end{block}
+
+\note{%
+Let us name what we did in Part 4. Each row of this table is one inference. On
+the left, a percept the agent received. In the middle, a rule it already held.
+On the right, a sentence that is now true although nobody stated it. That is
+the definition in the bottom card: inference derives new sentences from the
+sentences you already hold. Look at the first row again. The agent perceived
+nothing, and derived two facts about two squares it had never entered. This is
+why a knowledge-based agent is stronger than a table of rules: the knowledge
+it was given is not the knowledge it ends up with.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Entailment, Informally}
+
+\vspace{0.14cm}
+\centering
+\begin{tikzpicture}[scale=1.294,every node/.style={transform shape}]
+  \draw[primary!30,fill=primary!4,rounded corners=8pt]
+    (-4.3,-1.95) rectangle (4.3,1.95);
+  \node[font=\tiny,text=primary!60,anchor=north west] at (-4.15,1.85)
+    {every world the agent can imagine};
+  \fill[secondary!16,draw=secondary!70,thick] (0.5,-0.15) ellipse
+    (3.3 and 1.45);
+  \node[font=\scriptsize,text=secondary!65!black] at (2.25,0.55)
+    {$\alpha$ is true};
+  \fill[success!25,draw=success!65!black,thick] (-0.8,-0.15) ellipse
+    (1.55 and 1.0);
+  \node[font=\scriptsize,text=success!35!black] at (-0.8,-0.15)
+    {$\kb$ is true};
+\end{tikzpicture}
+
+\vspace{0.18cm}
+\begin{block}{Entailment, in words}
+\small Every world in which $\kb$ holds is a world in which $\alpha$
+holds. Then $\kb \entails \alpha$: the agent \textbf{knows} $\alpha$.
+\end{block}
+
+\note{%
+One word remains, entailment, and every Ask depends on it. Look at the
+picture. The large grey area is every world the agent can imagine. The blue
+area holds the worlds where our question alpha is true. The green area, inside
+it, holds the worlds where everything in the knowledge base is true. Now read
+the picture. Every green point is also a blue point. So there is no
+world in which the agent's knowledge holds and alpha is false. When that
+happens we say the knowledge base entails alpha, and we write it with a double
+turnstile. Keep this picture. In Lecture 07b the same idea becomes the formal
+definition, and the areas become rows of a truth table.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Entailment Example: Rain and Wet Ground}
+\vspace{0.06cm}
+\begin{columns}[c]
+\begin{column}{0.40\textwidth}
+\centering
+\begin{tikzpicture}[scale=1.291,every node/.style={transform shape}]
+  \draw[primary!45,thick,rounded corners=4pt] (-2.1,-1.5) rectangle (2.1,1.5);
+  \node[flabi,anchor=north west] at (-2.05,1.45) {every possible world};
+  \fill[success!14,draw=success!65!black,thick]
+    (0,0.05) ellipse (1.72 and 1.05);
+  \node[font=\tiny,text=success!45!black,align=center] at (0,0.65)
+    {worlds where the\\ground is wet};
+  \fill[secondary!22,draw=secondary!70,thick]
+    (0,-0.25) ellipse (0.95 and 0.52);
+  \node[font=\tiny,text=primary] at (0,-0.25) {$\kb$ holds};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.56\textwidth}
+\begin{exampleblock}{A tiny knowledge base}
+\small
+\begin{cardlist}
+\item \textbf{Known}: if it rains, the ground gets wet.
+\item \textbf{Known}: it is raining.
+\item \textbf{Therefore}: the ground is wet. Nobody said so.
+\end{cardlist}
+\end{exampleblock}
+
+\vspace{0.05cm}
+\begin{block}{Why this is not a guess}
+\small Every world inside the small shape is inside the big one. There is
+\textbf{no world} where the $\kb$ holds and the ground is dry.
+\end{block}
+
+\vspace{0.04cm}
+\begin{alertblock}{Still informal}
+\small ``\emph{Must} be true'' needs a precise meaning: \textbf{07b}.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\note{%
+Here is the standard example, and it is worth doing slowly. The agent knows two
+sentences: rain makes the ground wet, and it is raining. Ask it whether the
+ground is wet. Nobody ever told it that the ground is wet, so where would the
+answer come from? [pause] From the two sentences together. Now the middle card
+says why this is not a guess. Try to imagine a world where rain makes the
+ground wet, and it is raining, and the ground is dry. You cannot. There is no
+such world, and that is exactly what the picture on the last slide showed. Now
+read the red card. We have been using the word must, and must is not a
+definition. Making it precise needs a formal language
+with a formal notion of truth, and that is where Lecture 07b begins.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Three Ways to Compute What Follows}
+
+\vspace{0.16cm}
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{5.4cm}@{}}
+\toprule
+\textbf{Method} & \textbf{Driven by} & \textbf{Idea} \\
+\midrule
+Forward chaining & the data & start from the facts, derive consequences \\
+Backward chaining & the goal & start from the question, look for support \\
+Model checking & truth & test every world where the $\kb$ holds \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.26cm}
+\begin{block}{Where each one appears}
+\small Model checking: \textbf{Lecture 07b}. \quad Forward and backward
+chaining: \textbf{07c}. \quad Resolution: \textbf{07d}.
+\end{block}
+
+\note{%
+There is more than one way to compute what follows, and you will meet all of
+them in this part of the course. Forward chaining is driven by the data: start
+from the facts you have and keep deriving consequences until the answer
+appears. Backward chaining is driven by the goal: start from the question and
+look for facts that would support it. Model checking is driven by truth: list
+every world in which the knowledge base holds, and see whether the query holds
+in all of them. The bottom card says where each one is built. Today we only
+needed the idea; the algorithms come next.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{What the Agent Still Needs}
+
+\vspace{0.18cm}
+\begin{alertblock}{We reasoned in English}
+\small
+\begin{cardlist}
+\item \textbf{``A wind means a hole next door''} --- which squares are
+      ``next door''?
+\item \textbf{``It must be true''} --- what does \emph{must} mean,
+      exactly?
+\end{cardlist}
+\end{alertblock}
+
+\vspace{0.16cm}
+\begin{block}{Two things a machine needs}
+\small
+\begin{cardlist}
+\item \textbf{Syntax}: rules saying which strings are sentences.
+\item \textbf{Semantics}: rules saying when a sentence is true.
+\end{cardlist}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Next: Lecture 07b}
+\small \textbf{Propositional logic} --- the simplest language with both.
+\end{exampleblock}
+
+\note{%
+So what is missing? Read the red card. We kept saying that a wind means a hole
+next door, and we relied on a human to know which squares count as next door.
+We kept saying a conclusion must be true, and we relied on a human to
+understand that word. A machine cannot do either. It needs two sets of
+rules. Syntax: which strings of symbols count as sentences. Semantics: when a
+sentence is true. Those two are the subject of Lecture 07b, and the language we
+build there is propositional logic, the simplest one that has both.%
+}
+
+\end{frame}
+
+%=====================================================================
+%  Closing
+%=====================================================================
+
+%---------------------------------------------------------------------
+\begin{frame}{Summary of Lecture 07a}
+
+\vspace{0.16cm}
+\begin{block}{Three key points}
+\small
+\begin{cardlist}
+\item \textbf{Reasoning is not searching}: a truth-preserving step can
+      replace a search through possibilities.
+\item \textbf{An agent = knowledge base + inference engine}: it is told
+      what is \textbf{true}, not what to \textbf{do}.
+\item \textbf{Percepts combine}: two observations, made at different
+      times, prove a fact neither one gives alone.
+\end{cardlist}
+\end{block}
+
+\vspace{0.14cm}
+\begin{alertblock}{The problem we have not solved}
+\small Every step today was argued in \textbf{English}. \ \textbf{Lecture
+07b}: a formal language, and a precise meaning for ``it must be true''.
+\end{alertblock}
+
+\note{%
+Three things to keep. First: reasoning is not searching. The two equations at
+the start gave us x one in two steps, with no trial at all. Second: a
+knowledge-based agent is a knowledge base plus an inference engine, and we tell
+it what is true rather than what to do. That one design choice is why knowledge
+can be added without rewriting the program. Third, and it is what the cave
+showed: percepts combine. The wind in two-one and the smell in one-two were
+each not enough alone, and together they located a hole and a monster. Then the
+red card. Everything today was argued in English, by us. Lecture 07b gives the
+machine a language of its own.%
+}
+
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[plain]
+\begin{center}
+    \vspace{0.8cm}
+    {\Huge\bfseries\color{primary} Questions?}\\[0.9cm]
+    \small Next: \textbf{Lecture 07b} --- Propositional logic: syntax,
+    semantics and entailment.\\
+    Reading: Russell \& Norvig (2021), AIMA 4th ed., ch.~7.3--7.5\\[0.9cm]
+    \small
+    \faEnvelope\ \ \texttt{akoubaa@alfaisal.edu} \qquad
+    \faGlobe\ \ \url{https://aniskoubaa.org/se444/}
+\end{center}
+\end{frame}
+
+\end{document}
