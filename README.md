@@ -2,7 +2,7 @@
 
 Alfaisal University, College of Engineering · Instructor: Prof. Anis Koubaa
 
-Course page: **https://aniskoubaa.org/se444/** · Slides open in the browser from https://aniskoubaa.github.io/se444-introduction-to-ai/
+Course page: **https://aniskoubaa.org/introduction-to-ai/** · Slides open in the browser from https://aniskoubaa.github.io/se444-introduction-to-ai/
 
 Public teaching material: lecture slides with their LaTeX source, handouts, practice sheets, lecture videos (English and Arabic) and the exams with model solutions.
 
@@ -95,4 +95,4 @@ Two `pdflatex` passes per deck; TeX Live 2024 or newer. Lecture decks, handouts,
 
 Course material © Anis Koubaa, licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). You may share and adapt it for non-commercial use with attribution.
 
-Earlier edition (Fall 2025): https://github.com/aniskoubaa/introduction_to_ai_course · its course page: https://aniskoubaa.org/se444/fall2025.html
+Earlier edition (Fall 2025): https://github.com/aniskoubaa/introduction_to_ai_course · its course page: https://aniskoubaa.org/se444/
