@@ -1010,7 +1010,7 @@
   {
    "id": "midterm1",
    "title": "Midterm 1",
-   "covers": "L01 to L04 (genetic algorithms excluded)",
+   "covers": "L01 to L04 (no genetic algorithms)",
    "files": [
     {
      "label": "Exam",
@@ -1191,6 +1191,32 @@
      "github": "https://github.com/aniskoubaa/se444-introduction-to-ai/blob/main/assessments/final/review_notes/SE444_Previous_Final_Exam_Fall2025.pdf"
     }
    ]
+  }
+ ],
+ "start": [
+  {
+   "icon": "fas fa-flag",
+   "title": "New here?",
+   "text": "Course overview (L00 slides)",
+   "url": "https://aniskoubaa.github.io/se444-introduction-to-ai/lectures/L00_course_overview/SE444_L00_course_overview.pdf"
+  },
+  {
+   "icon": "fas fa-graduation-cap",
+   "title": "Final exam",
+   "text": "Study guide for L09 to L12",
+   "url": "https://aniskoubaa.github.io/se444-introduction-to-ai/assessments/final/final_study_guide/SE444_Final_Study_Guide.pdf"
+  },
+  {
+   "icon": "fab fa-youtube",
+   "title": "Watch",
+   "text": "All lectures in one playlist",
+   "url": "https://www.youtube.com/playlist?list=PLSKV4IeiGjrE"
+  },
+  {
+   "icon": "fas fa-helicopter",
+   "title": "Course project",
+   "text": "Desert Rescue Drone (L14)",
+   "url": "#unit-course-project"
   }
  ]
 }
